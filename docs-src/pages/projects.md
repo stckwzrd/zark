@@ -79,11 +79,11 @@ A `git` dependency is recorded in `zark.lock` next to `zark.toml`: the URL, the 
 ```sh
 zark update              # resolve every git dependency again and rewrite zark.lock
 zark fetch               # put the locked commits into .zark/deps (no resolution; for CI and offline)
-zark add URL [--rev R]   # add a git dependency to zark.toml and lock it
+zark add URL [--rev R]   # add a git dependency and lock it (no --rev: the default branch)
 zark remove NAME         # drop a dependency from zark.toml and zark.lock
 ```
 
-- `zark update` is the only command that moves a dependency to a new commit; it also replaces the entry when you change `rev` in `zark.toml`.
+- `zark update` is the only command that moves a dependency to a new commit; it also replaces the entry when you change `rev` in `zark.toml`. A dependency without `rev` follows the default branch of its repository.
 - If `zark.toml` asks for a `rev` that `zark.lock` does not have, or the fetched tree is not at the locked commit, the build stops and asks for `zark update`.
 - One name is one source and one commit: reaching it with two different `rev` values, or from two different git URLs, is an error.
 - `path` dependencies are not locked; they are edited in place.
