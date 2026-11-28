@@ -305,7 +305,24 @@ The `[build]` table of `zark.toml` (paths are relative to the manifest):
 | `flags` | default Zark flags (`-O`, `--release`, …) |
 | `out` | output path of `zark build` |
 
-A project whose `package.main` file does not exist but that lists `sources` is built from those sources alone.
+A project whose `package.main` file does not exist but that lists `sources` is built from those sources alone. A `sources` entry may put a `*` in the file name (`"src/*.c"`): every matching file of that directory is compiled, in name order, and a pattern that matches nothing is an error.
+
+### Dependencies and `zark.lock`
+
+The `[dependencies]` table of `zark.toml` maps an import name to a package:
+
+```text
+[dependencies]
+utils = "../utils"                                   # a path
+json = { path = "../json" }                          # also a path
+http = { git = "https://.../http.zk", rev = "v1.2" } # rev is a tag, a branch or a commit; without rev, the default branch
+```
+
+A dependency is imported by its name: `import "utils"` loads its lib file, `import "utils/x"` a file next to it. A dependency with its own `zark.toml` brings its dependencies, C sources and libraries along.
+
+A dependency table may also carry the C keys of `[build]` — `include`, `sources`, `libs`, `lib-dirs`, `defines`, `cflags`, `pkg-config` — with paths relative to the dependency's directory. This is how a C library is taken from git: it puts its headers on the include path, its sources into the build and its libraries on the link line, and `import "lib.h" as lib;` binds them. `zark add <url> --c` writes such an entry and fills `include` with the directory it found (`include`, `.` or `src`).
+
+`git` dependencies are pinned in `zark.lock`, next to `zark.toml`: for each one it stores the URL, the requested `rev` and the exact commit `rev` resolved to. `build`, `run`, `test` and the language server use the locked commit, so a branch or a tag that moves does not change what is compiled, and a fetched tree that is not at the locked commit is an error. `zark update` is the only command that moves a dependency to a new commit (it also replaces the entry when `rev` changes); `zark fetch` puts the locked commits into `.zark/deps` without resolving; `zark add <url> [--rev R] [--c]` and `zark remove <name>` edit the manifest and the lock; without `--rev` the dependency follows the default branch. One name resolves to one commit: reaching the same dependency through two paths with different `rev` values is an error. `path` dependencies are not locked.
 
 ### Object cache
 

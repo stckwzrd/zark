@@ -51,8 +51,42 @@ import "utils/strings" as us;   // a file next to it (.zk may be left out)
 ```
 
 - `path` dependencies point to a directory on disk.
-- `git` dependencies are cloned into `.zark/deps/NAME` the first time a command needs them (`rev` is a tag or branch). Delete the directory to fetch again.
+- `git` dependencies are cloned into `.zark/deps/NAME` the first time a command needs them (`rev` is a tag, a branch or a commit); when `zark.lock` lists the dependency, its tree is checked out at the locked commit.
 - A dependency with its own `zark.toml` brings its own dependencies, C sources and libraries along. Without a manifest, its lib file is `src/lib.zk` or `lib.zk`.
 - Imports that start with `./` or `../` are always relative files, so a dependency name never hides them.
+
+### C libraries from git
+
+A `git` dependency can describe its C side with the same keys as `[build]`; the paths are relative to the dependency:
+
+```text
+[dependencies]
+stb = { git = "https://github.com/nothings/stb", rev = "master", include = ["."] }
+zlib = { git = "https://github.com/madler/zlib", rev = "v1.3.1", include = ["."], sources = ["*.c"] }
+```
+
+```zark fragment
+import "stb_image.h" as stb;
+import "zlib.h" as z;
+```
+
+`zark add URL --c` writes the `include` key for you: it fetches the dependency, looks for headers in `include/`, then in the repository root, then in `src/`, and prints how many C files it saw. A header-only library needs nothing more; a library built from its sources takes `sources = ["*.c"]` (or `"src/*.c"`, the `*` matches files of one directory), and `libs` adds `-l` entries.
+
+### Locking and updating
+
+A `git` dependency is recorded in `zark.lock` next to `zark.toml`: the URL, the requested `rev`, and the exact commit it resolved to. `zark build`, `run`, `test` and the language server use that commit, so a branch or a tag that moves does not change what you build.
+
+```sh
+zark update              # resolve every git dependency again and rewrite zark.lock
+zark fetch               # put the locked commits into .zark/deps (no resolution; for CI and offline)
+zark add URL [--rev R]   # add a git dependency and lock it (no --rev: the default branch)
+zark remove NAME         # drop a dependency from zark.toml and zark.lock
+```
+
+- `zark update` is the only command that moves a dependency to a new commit; it also replaces the entry when you change `rev` in `zark.toml`. A dependency without `rev` follows the default branch of its repository.
+- If `zark.toml` asks for a `rev` that `zark.lock` does not have, or the fetched tree is not at the locked commit, the build stops and asks for `zark update`.
+- One name is one source and one commit: reaching it with two different `rev` values, or from two different git URLs, is an error.
+- `path` dependencies are not locked; they are edited in place.
+- Commit `zark.lock`: it is what teammates and CI build.
 
 The language server reads the same manifest, so imports of dependencies are found in the editor too.
