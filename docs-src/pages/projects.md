@@ -55,6 +55,23 @@ import "utils/strings" as us;   // a file next to it (.zk may be left out)
 - A dependency with its own `zark.toml` brings its own dependencies, C sources and libraries along. Without a manifest, its lib file is `src/lib.zk` or `lib.zk`.
 - Imports that start with `./` or `../` are always relative files, so a dependency name never hides them.
 
+### C libraries from git
+
+A `git` dependency can describe its C side with the same keys as `[build]`; the paths are relative to the dependency:
+
+```text
+[dependencies]
+stb = { git = "https://github.com/nothings/stb", rev = "master", include = ["."] }
+zlib = { git = "https://github.com/madler/zlib", rev = "v1.3.1", include = ["."], sources = ["*.c"] }
+```
+
+```zark fragment
+import "stb_image.h" as stb;
+import "zlib.h" as z;
+```
+
+`zark add URL --c` writes the `include` key for you: it fetches the dependency, looks for headers in `include/`, then in the repository root, then in `src/`, and prints how many C files it saw. A header-only library needs nothing more; a library built from its sources takes `sources = ["*.c"]` (or `"src/*.c"`, the `*` matches files of one directory), and `libs` adds `-l` entries.
+
 ### Locking and updating
 
 A `git` dependency is recorded in `zark.lock` next to `zark.toml`: the URL, the requested `rev`, and the exact commit it resolved to. `zark build`, `run`, `test` and the language server use that commit, so a branch or a tag that moves does not change what you build.

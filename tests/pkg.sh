@@ -64,8 +64,33 @@ python3 -c 'import sys,re; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(re
 "$ZARK" update >/dev/null 2>&1
 [ "$("$ZARK" run 2>/dev/null)" = 42 ] || { echo "FAIL: a changed rev did not replace the lock entry"; exit 1; }
 
+python3 -c 'import sys,re; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(re.sub(r"rev = \"v1\"", "rev = \"main\"", s))' zark.toml
+"$ZARK" update >/dev/null 2>&1
+dep_before=$(grep -A3 '^\[package.dep\]$' zark.lock | grep '^commit')
+dep_value=$("$ZARK" run 2>/dev/null)
+echo 'const auto VALUE = 123;' > "$tmp/dep/src/lib.zk"
+( cd "$tmp/dep" && git add -A && commit v3 )
+mkdir -p "$tmp/lib3/src"
+printf '[package]\nname = "lib3"\nversion = "0.1.0"\nlib = "src/lib.zk"\n' > "$tmp/lib3/zark.toml"
+echo 'const auto THREE = 3;' > "$tmp/lib3/src/lib.zk"
+( cd "$tmp/lib3" && git init -q -b main && git add -A && commit lib3 )
+"$ZARK" add "$tmp/lib3" --rev main >/dev/null 2>&1
+dep_after=$(grep -A3 '^\[package.dep\]$' zark.lock | grep '^commit')
+[ "$dep_before" = "$dep_after" ] || { echo "FAIL: add moved another dependency"; exit 1; }
+[ "$("$ZARK" run 2>/dev/null)" = "$dep_value" ] || { echo "FAIL: add rebuilt with a moved dependency"; exit 1; }
+
 python3 -c 'import sys,re; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(re.sub(r"^dep = .*\n", "", s, flags=re.M))' zark.toml
 "$ZARK" update >/dev/null 2>&1
 if grep -q '^\[package.dep\]' zark.lock; then echo "FAIL: update kept a dependency the manifest no longer has"; exit 1; fi
+
+mkdir -p "$tmp/clib/include" "$tmp/clib/src"
+printf 'int cadd(int a, int b);\n' > "$tmp/clib/include/clib.h"
+printf '#include "clib.h"\nint cadd(int a, int b) { return a + b; }\n' > "$tmp/clib/src/clib.c"
+( cd "$tmp/clib" && git init -q -b main && git add -A && commit clib )
+"$ZARK" add "$tmp/clib" --rev main --c >/dev/null 2>&1
+grep -q 'include = \["include"\]' zark.toml || { echo "FAIL: add --c did not find the include directory"; exit 1; }
+python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace("include = [\"include\"]", "include = [\"include\"], sources = [\"src/*.c\"]"))' zark.toml
+printf 'import "clib.h" as clib;\n!void main() { println(clib::cadd(40, 2)); }\n' > src/main.zk
+[ "$("$ZARK" run 2>/dev/null)" = 42 ] || { echo "FAIL: a C dependency did not compile and link"; exit 1; }
 
 echo "pkg ok"
