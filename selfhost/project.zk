@@ -452,6 +452,10 @@ struct Manifest {
                         return error.CompileFailed;
                     }
                     const auto lp = &st.lock.items[li];
+                    if (lp.url != git) {
+                        eprintln("{manifest}: error: dependency '{name}' asks for '{git}', zark.lock has '{lp.url}'; run `zark update`");
+                        return error.CompileFailed;
+                    }
                     if (lp.rev != rev) {
                         eprintln("{manifest}: error: dependency '{name}' requests '{rev}', zark.lock pins '{lp.rev}'; run `zark update`");
                         return error.CompileFailed;
