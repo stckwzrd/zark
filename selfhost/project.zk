@@ -327,6 +327,15 @@ struct Manifest {
     List<str> by_value;
 }
 
+/// a git url that points at a path is made absolute: "../lib" -> "/abs/lib"
+str canon_git(Allocator a, str base, str url) {
+    if (url.len == 0) { return url; }
+    if (str_find(url, "://") >= 0) { return url; }
+    if (url[0] == '/') { return path::normalize(a, url) catch url; }
+    if (url[0] == '.') { return path::join(a, [base, url]) catch url; }
+    return url;
+}
+
 /// the directory with a zark.toml, searching upward from `start`; "" when there is none
 !str find_project(Allocator a, str start) {
     auto dir = path::absolute(a, start) catch { return ""; };
@@ -407,7 +416,7 @@ struct Manifest {
             ddir = path::join(a, [dir, spec.s])?;
         } else if (spec.kind is .Table) {
             const auto local = toml_str(spec, "path", "", manifest)?;
-            const auto git = toml_str(spec, "git", "", manifest)?;
+            const auto git = canon_git(a, dir, toml_str(spec, "git", "", manifest)?);
             const auto rev = toml_str(spec, "rev", "", manifest)?;
             if (local.len > 0) {
                 ddir = path::join(a, [dir, local])?;
@@ -662,13 +671,26 @@ str clip12(str s) {
 
 struct PkgState { List<LockPkg> lock; Map<str> resolved; bool locked; bool updating; bool refresh; }
 
-!PkgState load_state(Allocator a, str dir) {
-    const auto lock = read_lock(a, dir)?;
-    return PkgState{ .lock = lock, .resolved = Map<str>::init(a), .locked = fs::is_file(path::join(a, [dir, "zark.lock"])?), .updating = false, .refresh = false };
+!PkgState load_state(Allocator a, str dir, bool rebuild) {
+    const auto lp = path::join(a, [dir, "zark.lock"])?;
+    const auto locked = fs::is_file(lp);
+    auto lock = List<LockPkg>::init(a);
+    if (locked) {
+        if (rebuild) {
+            lock = read_lock(a, dir) catch |e| {
+                eprintln("warning: ignoring a broken zark.lock ({e}); zark update rebuilds it");
+                List<LockPkg>::init(a)
+            };
+        } else {
+            lock = read_lock(a, dir)?;
+        }
+    }
+    return PkgState{ .lock = lock, .resolved = Map<str>::init(a), .locked = locked, .updating = false, .refresh = false };
 }
 
-!i32 pkg_update_core(Allocator a, str pdir, bool refresh) {
-    auto st = load_state(a, pdir)?;
+!i32 pkg_update_core(Allocator a, str pdir, bool refresh, LockPkg* seed) {
+    auto st = load_state(a, pdir, true)?;
+    if (seed != null && lock_index(st.lock.slice(), seed->name) < 0) { st.lock.push(*seed)?; }
     st.updating = true;
     st.refresh = refresh;
     const auto proj = load_project(a, pdir, true, 0, &st) catch { return 1; };
@@ -704,7 +726,7 @@ struct PkgState { List<LockPkg> lock; Map<str> resolved; bool locked; bool updat
 !i32 pkg_update(Allocator a) {
     const auto pdir = find_project(a, ".") catch "";
     if (pdir.len == 0) { eprintln("error: no zark.toml here or above"); return 1; }
-    return pkg_update_core(a, pdir, true);
+    return pkg_update_core(a, pdir, true, null);
 }
 
 !void toml_dep_line(Allocator a, List<u8>* b, str name, str url, str rev, str[] incs) {
@@ -724,6 +746,27 @@ struct PkgState { List<LockPkg> lock; Map<str> resolved; bool locked; bool updat
 }
 
 /// appends a git dependency; false when the name is already there
+/// is `name` already a key of the [dependencies] table?
+!bool toml_has_dep(Allocator a, str path, str name) {
+    const auto src = read_file(a, path)?;
+    auto section = "";
+    auto start = 0;
+    auto i = 0;
+    while (i <= src.len) {
+        if (i == src.len || src[i] == '\n') {
+            const auto t = str_trim(src[start..i]);
+            if (t.len >= 2 && t[0] == '[' && t[t.len - 1] == ']') { section = t; }
+            if (section == "[dependencies]" && t.len > name.len && str_starts_with(t, name)) {
+                const auto ch = t[name.len];
+                if (ch == ' ' || ch == '=') { return true; }
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    return false;
+}
+
 !bool toml_add_dep(Allocator a, str path, str name, str url, str rev, str[] incs) {
     const auto src = read_file(a, path)?;
     auto b = List<u8>::init(a);
@@ -793,17 +836,27 @@ struct PkgState { List<LockPkg> lock; Map<str> resolved; bool locked; bool updat
     if (url.len == 0) { eprintln("usage: zark add <git-url> [--rev REV] [--c]"); return 1; }
     const auto pdir = find_project(a, ".") catch "";
     if (pdir.len == 0) { eprintln("error: no zark.toml here or above"); return 1; }
-    auto base = url;
+    const auto gurl = canon_git(a, pdir, url);
+    auto base = gurl;
     if (str_ends_with(base, ".git")) { base = base[0..base.len - 4]; }
     auto name = base;
     const auto slash = str_rfind_byte(base, '/');
     if (slash >= 0) { name = base[slash + 1..]; }
     if (name.len == 0) { eprintln("error: cannot derive a package name from '{url}'"); return 1; }
     const auto manifest = path::join(a, [pdir, "zark.toml"])?;
+    if (toml_has_dep(a, manifest, name)?) {
+        eprintln("error: dependency '{name}' is already in zark.toml; remove it first");
+        return 1;
+    }
+    const auto ddir = path::join(a, [pdir, ".zark/deps", name])?;
+    _ = ensure_dep(a, name, gurl, rev, "", ddir) catch {
+        _ = run(a, ["rm", "-rf", ddir]);
+        eprintln("error: cannot fetch {url}");
+        return 1;
+    };
+    const auto commit = git_out(a, ["git", "-C", ddir, "rev-parse", "HEAD"])?;
     auto incs = List<str>::init(a);
     if (c) {
-        const auto ddir = path::join(a, [pdir, ".zark/deps", name])?;
-        _ = ensure_dep(a, name, url, rev, "", ddir) catch { eprintln("error: cannot fetch {url}"); return 1; };
         const auto found = c_include_dirs(a, ddir)?;
         incs.append(found.slice())?;
         if (incs.len == 0) { eprintln("warning: no C header in {url}; write `include = [\".\"]` by hand"); }
@@ -813,12 +866,13 @@ struct PkgState { List<LockPkg> lock; Map<str> resolved; bool locked; bool updat
             println("C files: {root_c} here, {src_c} in src/; add `sources = [\"*.c\"]` or `[\"src/*.c\"]` to compile them");
         }
     }
-    if (!toml_add_dep(a, manifest, name, url, rev, incs.slice())?) {
+    if (!toml_add_dep(a, manifest, name, gurl, rev, incs.slice())?) {
         eprintln("error: dependency '{name}' is already in zark.toml; remove it first");
         return 1;
     }
     println("added {name}");
-    return pkg_update_core(a, pdir, false);
+    auto seed = LockPkg{ .name = name, .url = gurl, .rev = rev, .commit = commit };
+    return pkg_update_core(a, pdir, false, &seed);
 }
 
 /// `zark remove <name>`: drop the dependency from the manifest and the lock

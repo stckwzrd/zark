@@ -84,7 +84,8 @@ zark remove NAME         # drop a dependency from zark.toml and zark.lock
 ```
 
 - `zark update` is the only command that moves a dependency to a new commit; it also replaces the entry when you change `rev` in `zark.toml`. A dependency without `rev` follows the default branch of its repository.
-- If `zark.toml` asks for a `rev` that `zark.lock` does not have, or the fetched tree is not at the locked commit, the build stops and asks for `zark update`.
+- If `zark.toml` asks for a `rev` that `zark.lock` does not have, the build stops and asks for `zark update`. Otherwise a build fetches the locked commit and checks it out, so local edits under `.zark/deps` are lost; a commit that cannot be fetched is an error.
+- `zark add` fetches the dependency first: when that fails, `zark.toml` and `zark.lock` stay as they were. A `git` URL that is a relative path is written absolute.
 - One name is one source and one commit: reaching it with two different `rev` values, or from two different git URLs, is an error.
 - `path` dependencies are not locked; they are edited in place.
 - Commit `zark.lock`: it is what teammates and CI build.
