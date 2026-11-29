@@ -70,6 +70,13 @@ import "stb_image.h" as stb;
 import "zlib.h" as z;
 ```
 
+A real one: `rxi/log.c` keeps its header and its source in `src/`, so both keys point there and `import "log.h"` binds the logger:
+
+```text
+[dependencies]
+log = { git = "https://github.com/rxi/log.c", rev = "master", include = ["src"], sources = ["src/*.c"] }
+```
+
 `zark add URL --c` writes the `include` key for you: it fetches the dependency, looks for headers in `include/`, then in the repository root, then in `src/`, and prints how many C files it saw. A header-only library needs nothing more; a library built from its sources takes `sources = ["*.c"]` (or `"src/*.c"`, the `*` matches files of one directory), and `libs` adds `-l` entries.
 
 ### Locking and updating
