@@ -93,4 +93,22 @@ python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.rep
 printf 'import "clib.h" as clib;\n!void main() { println(clib::cadd(40, 2)); }\n' > src/main.zk
 [ "$("$ZARK" run 2>/dev/null)" = 42 ] || { echo "FAIL: a C dependency did not compile and link"; exit 1; }
 
+mkdir -p "$tmp/reldep/src" "$tmp/relapp/src"
+printf '[package]\nname = "reldep"\nversion = "0.1.0"\nlib = "src/lib.zk"\n' > "$tmp/reldep/zark.toml"
+echo 'const auto REL = 5;' > "$tmp/reldep/src/lib.zk"
+( cd "$tmp/reldep" && git init -q -b main && git add -A && commit reldep )
+printf '[package]\nname = "relapp"\nversion = "0.1.0"\nmain = "src/main.zk"\n' > "$tmp/relapp/zark.toml"
+printf 'import "reldep" as reldep;\n!void main() { println(reldep::REL); }\n' > "$tmp/relapp/src/main.zk"
+( cd "$tmp/relapp" && "$ZARK" add ../reldep --rev main >/dev/null 2>&1 )
+( cd "$tmp/relapp" && [ "$("$ZARK" run 2>/dev/null)" = 5 ] ) || { echo "FAIL: a relative git url did not resolve"; exit 1; }
+
+printf 'this is not toml\n' >> zark.lock
+"$ZARK" update >/dev/null 2>&1 || { echo "FAIL: update did not rebuild a broken zark.lock"; exit 1; }
+[ "$("$ZARK" run 2>/dev/null)" = 42 ] || { echo "FAIL: a rebuilt zark.lock did not build"; exit 1; }
+
+cp zark.toml keep.toml
+cp zark.lock keep.lock
+if "$ZARK" add "$tmp/nope" --rev main >/dev/null 2>&1; then echo "FAIL: add accepted a missing repository"; exit 1; fi
+cmp -s zark.toml keep.toml && cmp -s zark.lock keep.lock || { echo "FAIL: a failed add changed the manifest or the lock"; exit 1; }
+
 echo "pkg ok"
