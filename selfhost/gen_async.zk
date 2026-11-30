@@ -186,7 +186,7 @@ void Gen::set_await(Expr* e) {
         this.file = s.file;
         this.dbg = s.dbg;
         this.last_line = s.last_line;
-        copy_raw(&this.body, &s.body);
+        copy_raw(&this.code, &s.code);
         copy_raw(&this.allocas, &s.allocas);
         copy_raw(&this.scopes, &s.scopes);
         copy_raw(&this.loops, &s.loops);
@@ -225,7 +225,7 @@ void Gen::set_await(Expr* e) {
     file = decl.file;
     dbg = decl.file.len > 0 && decl.file[0] != '<';
     last_line = 0;
-    body = this.sb();
+    code = List<Ins*>::init(a);
     allocas = this.sb();
     scopes = List<Scope>::init(a);
     loops = List<Loop>::init(a);
@@ -333,7 +333,7 @@ void Gen::set_await(Expr* e) {
             sprint(w, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %asn{k}\nasn{k}:\n")?;
         }
     }
-    w.append(body.slice())?;
+    this.print_code(w)?;
     this.emit_colds(w)?;
     w.append("}\n\n")?;
 }
@@ -441,14 +441,14 @@ void Gen::set_await(Expr* e) {
         }
     }
     if (x == null) { return this.resolve_type_at(e.ty, e.line); }
-    const auto saved_body = body.len;
+    const auto saved_body = this.mark();
     const auto saved_label = cur_label;
     const auto saved_term = terminated;
     const auto saved_line = last_line;
     const auto saved_moved = this.snap();
     const auto saved_colds = this.colds_copy()?;
     defer {
-        body.len = saved_body;
+        this.reset(saved_body);
         cur_label = saved_label;
         terminated = saved_term;
         last_line = saved_line;

@@ -13,7 +13,7 @@ bool Gen::ct_plain(Type* t) {
 }
 
 !Type* Gen::ct_type(Expr* e) {
-    const auto saved_body = body.len;
+    const auto saved_body = this.mark();
     const auto saved_allocas = allocas.len;
     const auto saved_ntmp = ntmp;
     const auto saved_nlbl = nlbl;
@@ -31,7 +31,7 @@ bool Gen::ct_plain(Type* t) {
             af.slots.len = saved_slots;
             af.frame.si.fields.len = saved_slots;
         }
-        body.len = saved_body;
+        this.reset(saved_body);
         allocas.len = saved_allocas;
         ntmp = saved_ntmp;
         nlbl = saved_nlbl;

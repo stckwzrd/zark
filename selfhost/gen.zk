@@ -2,6 +2,7 @@
 // Mirrors src/codegen.zig.
 
 import "parser.zk";
+import "ir.zk";
 
 enum TK { Int, Float, Bool, Void, Ptr, Slice, Array, Strct, Enm, Errun, ErrVal, Null, Func, Closure }
 
@@ -35,6 +36,7 @@ struct StructInst {
 
 struct EnumInfo { EnumDecl* decl; str names_global; }
 
+struct CodeMark { i64 n; i64 tail; }
 struct Value { Type* ty; str v; }
 struct Addr { Type* ty; str v; bool imm; }
 struct Var { str ptr; Type* ty; bool mutable; }
@@ -144,7 +146,7 @@ struct Gen {
     List<u8> funcs_out;
     i64 nstr;
 
-    List<u8> body;
+    List<Ins*> code;
     List<u8> allocas;
     i64 ntmp;
     i64 nlbl;
@@ -451,12 +453,34 @@ struct Gen {
             const auto l = this.new_label("dead")?;
             this.label(l)?;
         }
-        return &body;
+        return this.rawtext();
+    }
+
+    !List<u8>*rawtext() {
+        if (code.len > 0 && code.items[code.len - 1].op.len == 0) { return &code.items[code.len - 1].raw; }
+        const auto r = a.create<Ins>()?;
+        r.raw = List<u8>::init(a);
+        code.push(r)?;
+        return &r.raw;
+    }
+
+    CodeMark mark() {
+        if (code.len > 0 && code.items[code.len - 1].op.len == 0) { return CodeMark{ .n = code.len, .tail = code.items[code.len - 1].raw.len }; }
+        return CodeMark{ .n = code.len, .tail = -1 };
+    }
+
+    void reset(CodeMark m) {
+        code.len = m.n;
+        if (m.tail >= 0) { code.items[m.n - 1].raw.len = m.tail; }
+    }
+
+    !void print_code(List<u8>* w) {
+        for (auto x : code) { if (x.op.len == 0) { w.append(x.raw.slice())?; } }
     }
 
     !void label(str name) {
-        if (!terminated) { sprint(&body, "  br label %{name}\n")?; }
-        sprint(&body, "{name}:\n")?;
+        if (!terminated) { sprint(this.rawtext()?, "  br label %{name}\n")?; }
+        sprint(this.rawtext()?, "{name}:\n")?;
         last_line = 0;
         cur_label = name;
         terminated = false;
@@ -974,7 +998,7 @@ struct Gen {
         file = decl.file;
         dbg = decl.file.len > 0 && decl.file[0] != '<';
         last_line = 0;
-        body = this.sb();
+        code = List<Ins*>::init(a);
         allocas = this.sb();
         scopes = List<Scope>::init(a);
         loops = List<Loop>::init(a);
@@ -1046,7 +1070,7 @@ struct Gen {
         w.append("entry:\n")?;
         if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
         w.append(allocas.slice())?;
-        w.append(body.slice())?;
+        this.print_code(w)?;
         this.emit_colds(w)?;
         w.append("}\n\n")?;
     }
@@ -1230,7 +1254,7 @@ struct Gen {
     g.decls_out = List<u8>::init(a);
     g.funcs_out = List<u8>::init(a);
     g.c_thunks = List<FnInst*>::init(a);
-    g.body = List<u8>::init(a);
+    g.code = List<Ins*>::init(a);
     g.allocas = List<u8>::init(a);
     g.cts = Map<Expr*>::init(a);
     g.moved = List<MoveRec>::init(a);

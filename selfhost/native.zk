@@ -4,25 +4,11 @@
 // aggregates are passed by pointer and returned through a hidden sret pointer.
 
 import "x64.zk";
+import "ir.zk";
 import "std/thread" as thread;
 
 extern i64 vrt_sysconf(i32 name);
 
-enum LK { I, F32, F64, P, V, S, A }
-
-struct LT {
-    LK k;
-    i64 bits;
-    i64 size;
-    i64 align;
-    List<LT*> fields;
-    List<i64> offs;
-    i64 n;
-    LT* elem;
-}
-
-bool is_agg(LT* t) { return t.k == LK::S || t.k == LK::A; }
-bool is_flt(LT* t) { return t.k == LK::F32 || t.k == LK::F64; }
 
 // ------------------------------------------------------------------ line cursor
 struct Cur { str s; i64 i;
@@ -94,39 +80,6 @@ struct Cur { str s; i64 i;
 }
 
 // ------------------------------------------------------------------ instructions
-struct Arg { LT* ty; str v; i64 id1; LT* byval; i64 ext; i64 al; }
-struct PhiIn { str v; str pred; }
-
-struct Ins {
-    str op;
-    str dest;
-    LT* ty;       // result type / main operand type
-    LT* ty2;      // cast target, store value type...
-    str a;
-    str b;
-    str c;
-    LT* tb;       // type of b (insertvalue elem, select)
-    str pred;
-    i64 n;
-    List<Arg> args;     // call args, gep indices
-    List<PhiIn> phis;
-    str l1;
-    str l2;
-    str callee;
-    bool cabi;        // `call ccc`: a C function returning a small struct in registers
-    bool variadic;
-    i64 nfixed;
-    i64 rd;
-    i64 ra;
-    i64 id1;
-    i64 ia1;
-    i64 ib1;
-    i64 ic1;
-    i64 cl1;
-    i64 line;
-}
-
-struct Block { str label; List<Ins*> ins; }
 struct AggIn { LT* ty; i64 dst; i64 ptr; }
 struct Iv { str name; i64 start; i64 end; i64 w; i64 reg; bool alloca; bool bad; i64 alias; bool nocall; }
 struct LoopR { i64 s; i64 e; }

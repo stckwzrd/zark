@@ -1008,7 +1008,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
 }
 
 !void Gen::gen_c_thunk(FnInst* fi) {
-    const auto sv_body = share_list(&body);
+    const auto sv_code = share_list(&code);
     const auto sv_allocas = share_list(&allocas);
     const auto sv_ntmp = ntmp;
     const auto sv_nlbl = nlbl;
@@ -1016,7 +1016,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
     const auto sv_last = last_line;
     const auto sv_term = terminated;
     const auto sv_af = af;
-    body = this.sb();
+    code = List<Ins*>::init(a);
     allocas = this.sb();
     ntmp = 0;
     nlbl = 0;
@@ -1024,7 +1024,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
     last_line = 0;
     terminated = false;
     af = null;
-    defer body = sv_body;
+    defer code = sv_code;
     defer allocas = sv_allocas;
     defer ntmp = sv_ntmp;
     defer nlbl = sv_nlbl;
@@ -1180,7 +1180,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
     const auto w = &funcs_out;
     w.append(hdr.slice())?;
     w.append(allocas.slice())?;
-    w.append(body.slice())?;
+    this.print_code(w)?;
     w.append("}\n\n")?;
 }
 
