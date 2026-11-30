@@ -129,7 +129,7 @@ i64 sum(i64[] xs) {
 i32 main() {
     i64[4] arr = [1, 2, 3, 4];
     i64 acc = 0;
-    for (i64 i = 0; i < 10; i++) {
+    for (i64 i : 0..10) {
         if (i % 2 == 0) { continue; }
         acc += i;
     }
@@ -144,8 +144,7 @@ i32 main() {
 The forms of `for`:
 
 - `for (T x : seq)` iterates over an array, slice or list;
-- `for (T i : a..b)` is a range from `a` to `b`, with `b` excluded;
-- `for (T i = a; i < b; i++)` and `i <= b`, with a step of only `i++`, `++i` or `i += 1`. It is the same range. Write any other C loops with `while`.
+- `for (T i : a..b)` is a range from `a` to `b`, with `b` excluded. The C form `for (T i = a; i < b; i++)` is not accepted: write the range, or `while` for any other loop.
 
 `++`, `--` and all the compound assignments are there: `+= -= *= /= %= |= &= ^= <<= >>=`. `i++` is a statement, not an expression.
 
@@ -162,7 +161,7 @@ A loop can carry a label (`outer: for (...)`) for `break outer;` and `continue o
 }
 
 ?i64 find(i64[] xs, i64 want) {
-    for (i64 i = 0; i < xs.len; i++) {
+    for (i64 i : 0..xs.len) {
         if (xs[i] == want) { return i; }
     }
     return null;

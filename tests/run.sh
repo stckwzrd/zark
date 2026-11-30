@@ -65,10 +65,10 @@ fuzz_crash() {
 }
 
 fuzz_lsp() {
-  if ZARK="$ZARK" python3 tools/fuzz_lsp.py --quick >/dev/null 2>&1; then pass=$((pass+1)); echo "ok   fuzz_lsp"
-  else fail=$((fail+1)); echo "FAIL fuzz_lsp"; ZARK="$ZARK" python3 tools/fuzz_lsp.py --quick 2>&1 | tail -20; fi
-  if ZARK="$ZARK" python3 tools/fuzz_lsp.py --count 1 --seed 5111 >/dev/null 2>&1; then pass=$((pass+1)); echo "ok   fuzz_lsp regress"
-  else fail=$((fail+1)); echo "FAIL fuzz_lsp regress"; ZARK="$ZARK" python3 tools/fuzz_lsp.py --count 1 --seed 5111 2>&1 | tail -10; fi
+  if ZARK="$ZARK" python3 tools/fuzz_lsp.py --quick --timeout 60 >/dev/null 2>&1; then pass=$((pass+1)); echo "ok   fuzz_lsp"
+  else fail=$((fail+1)); echo "FAIL fuzz_lsp"; ZARK="$ZARK" python3 tools/fuzz_lsp.py --quick --timeout 60 2>&1 | tail -20; fi
+  if ZARK="$ZARK" python3 tools/fuzz_lsp.py --count 1 --seed 5111 --timeout 60 >/dev/null 2>&1; then pass=$((pass+1)); echo "ok   fuzz_lsp regress"
+  else fail=$((fail+1)); echo "FAIL fuzz_lsp regress"; ZARK="$ZARK" python3 tools/fuzz_lsp.py --count 1 --seed 5111 --timeout 60 2>&1 | tail -10; fi
 }
 
 fuzz_own() {

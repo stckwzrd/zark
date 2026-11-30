@@ -575,48 +575,9 @@ bool Parser::new_member(bool is_union) {
         s.name_off = nt.off;
         return this.finish_for_clause(t, s);
     }
-    _ = this.expect(Tag::eq)?;
-    const auto lo = this.parse_expr()?;
-    _ = this.expect(Tag::semi)?;
-    const auto c = this.parse_expr()?;
-    _ = this.expect(Tag::semi)?;
-    auto ok = c.k == EK::Binary && (c.op == Tag::lt || c.op == Tag::le) && c.l.k == EK::Ident && c.l.name == nt.text;
-    auto step_ok = false;
-    if (this.at(Tag::ident) && this.peek().text == nt.text && this.peek_at(1).tag == Tag::plusplus) {
-        _ = this.advance();
-        _ = this.advance();
-        step_ok = true;
-    } else if (this.at(Tag::plusplus) && this.peek_at(1).text == nt.text) {
-        _ = this.advance();
-        _ = this.advance();
-        step_ok = true;
-    } else if (this.at(Tag::ident) && this.peek().text == nt.text && this.peek_at(1).tag == Tag::plus_eq && this.peek_at(2).tag == Tag::int_lit && this.peek_at(2).text == "1") {
-        _ = this.advance();
-        _ = this.advance();
-        _ = this.advance();
-        step_ok = true;
-    }
-    if (!ok || !step_ok) {
-        if (pos > 0) { pos -= 1; }
-        this.fail("this for loop is not of the form for (T i = a; i < b; i++); use while for other loops")?;
-    }
-    _ = this.expect(Tag::rparen)?;
-    const auto s = this.st(SK::ForRange, t)?;
-    s.name = nt.text;
-    s.name_off = nt.off;
-    s.e = lo;
-    s.e2 = c.r;
-    if (c.op == Tag::le) {
-        const auto plus = this.ex(EK::Binary, t)?;
-        plus.op = Tag::plus;
-        plus.l = c.r;
-        const auto one = this.ex(EK::IntLit, t)?;
-        one.ival = 1;
-        plus.r = one;
-        s.e2 = plus;
-    }
-    s.body = this.parse_block()?;
-    return s;
+    u8[256] mb;
+    this.fail(bprint(mb[..], "write the loop as 'for (auto {nt.text} : a..b)', or use while") catch "write the loop as 'for (auto i : a..b)'")?;
+    return null;
 }
 
 struct IfaceMethod { str ret; str name; List<str> ptypes; List<str> pnames; }

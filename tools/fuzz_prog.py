@@ -464,8 +464,8 @@ def u_union(rng, k):
     body.append(f"    const U{k} u{k} = U{k}::{pname}({code});")
     first, fty = variants[0]
     body.append(f"    match (u{k}) {{")
-    body.append(f"        U{k}::{first}(v) => {{ h = mix(h, {as_int_code('v', fty)}); }},")
-    body.append("        _ => { h = mix(h, 99); },")
+    body.append(f"        U{k}::{first}(v) => {{ h = mix(h, {as_int_code('v', fty)}); }}")
+    body.append("        _ => { h = mix(h, 99); }")
     body.append("    }")
     if pick == 0:
         events.append(("mix", as_int_value(val, fty)))
@@ -487,7 +487,7 @@ def u_enum(rng, k):
     events.append(("mix", 1))
     body.append(f"    match (e{k}) {{")
     for i, n in enumerate(names):
-        body.append(f"        E{k}::{n} => {{ h = mix(h, {10 + i}); }},")
+        body.append(f"        E{k}::{n} => {{ h = mix(h, {10 + i}); }}")
     body.append("    }")
     events.append(("mix", 10 + pick))
     body.append(f"    if (e{k} is E{k}::{names[other]}) {{ h = mix(h, 3); }} else {{ h = mix(h, 4); }}")
@@ -564,8 +564,8 @@ def u_closure_loop(rng, k):
         const U{k} u = U{k}::V0((i as i64) +% {a});
         const auto c{k} = [u]() -> i64 {{
             match (u) {{
-                U{k}::V0(x) => {{ return x *% 2; }},
-                _ => {{ return 7; }},
+                U{k}::V0(x) => {{ return x *% 2; }}
+                _ => {{ return 7; }}
             }}
             return 0;
         }};

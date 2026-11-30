@@ -132,8 +132,8 @@ test "match on a resource union takes it over" {
     const MaybeList m = MaybeList::xs(List<i64>::init(c_allocator()));
     auto got = 0;
     match (m) {
-        MaybeList::xs(v) => { v.push(5)?; got = v.len; v.deinit(); },
-        MaybeList::n => {},
+        MaybeList::xs(v) => { v.push(5)?; got = v.len; v.deinit(); }
+        MaybeList::n => {}
     }
     assert(got == 1);
 }
@@ -148,15 +148,15 @@ test "match on a for element is a non-owning view" {
     auto total = 0;
     for (auto x : l) {
         match (x) {
-            MaybeList::xs(v) => { total += v.len; },
-            MaybeList::n => {},
+            MaybeList::xs(v) => { total += v.len; }
+            MaybeList::n => {}
         }
     }
     assert(total == 1);
     const auto e = move_out(&l.items[0]);
     match (e) {
-        MaybeList::xs(v) => { v.deinit(); },
-        MaybeList::n => {},
+        MaybeList::xs(v) => { v.deinit(); }
+        MaybeList::n => {}
     }
     l.deinit();
 }

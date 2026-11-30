@@ -5,10 +5,11 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL cxxbind: $*"; exit 1; }
 command -v timeout >/dev/null || timeout() { shift; "$@"; }
+copy() { cp -r "$1" "$2" && find "$2" -name .zark-cache -type d -prune -exec rm -rf {} +; }
 nohid() { sed -E -e 's/zark_(cxx|inl|var|bf)_[0-9a-f]{16}_/zark_\1_H_/g' -e 's/ZARK_USE_[0-9a-f]{16}_/ZARK_USE_H_/g' "$@"; }
 cd "$T"
 mkdir -p tests
-cp -r "$R/tests/cxxbind" tests/
+copy "$R/tests/cxxbind" tests/
 
 names="enums externc consts sysfilter free resolve broken shadow flat cexpr scope oper misc msgs layout value bits anon rec spec methods lifetime overload defaults ops clash inherit tmpl stdtypes dupkey escape minors dtor deleted init alias implicit skiprec redecl constpair abstract anonns packedenum inline cvspec fmt macros boxspec boxclash boxauto refalias userdef opsuf basedtor refval specuse arrarg"
 par() {
@@ -72,7 +73,7 @@ for o in -O0 -O2; do
     clang++ -c $o -Wall -Wextra -Werror free.cpp -o free.o || fail "free $o: C++ file does not compile cleanly"
 done
 
-cp -r "$R/tests/cxxbind/interop" interop
+copy "$R/tests/cxxbind/interop" interop
 (cd interop && "$ZARK" cbind free.hpp -o free_b.zk --inline-c free_b.cpp 2> /dev/null) || fail "interop free: cbind exit $?"
 for f in "" --llvm -O; do
     out=$(cd interop && "$ZARK" run $f free.zk free.cpp free_b.cpp 2>&1) || fail "interop free $f: $out"
@@ -190,7 +191,7 @@ printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); au
 if out=$("$ZARK" ir neg/after_release.zk 2>&1); then fail "neg after_release: expected failure"; fi
 case "$out" in *"used after 'release'"*) ;; *) fail "neg after_release: got: $out" ;; esac
 
-cp -r "$R/tests/cxxbind/interop/imp" imp
+copy "$R/tests/cxxbind/interop/imp" imp
 for f in "" --llvm -O; do
     out=$(cd imp && "$ZARK" run $f main.zk lib.cpp 2>&1) || fail "import $f: $out"
     [ "$out" = "$(cat imp/main.out)" ] || fail "import $f: got: $out"

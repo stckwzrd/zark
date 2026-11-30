@@ -13,7 +13,7 @@ How Zark code is written, and how the language and the standard library grow wit
 | a member of a type, module or enum | `List<i64>::init(a)`, `Color::Red`, `net::connect(...)` | `List<i64>.init`, `net.connect` |
 | a member of a value, also through a pointer | `p.x`, `list.push(1)` | `p->x`, `p::x` |
 | a variant | `Shape::Circle(r)`, `x is Shape::Empty`; the type arguments of a generic union may be left out (`Poll::Ready(v)`) | `.Circle(r)`, `x is .Empty` |
-| a match | `match (x) { ... }` | `match x { ... }` |
+| a match | `match (x) { ... }`; a statement arm ends with `;` (nothing after a block), expression arms are separated by `,` | `match x { ... }`, `A => f(),` in a statement |
 | the empty pointer or optional | `null` | `nullptr` |
 | printing and formatting | one string: `println("{a} {b}")`, `bprint(buf[..], "{x:08X}")` | `println(a, b)`, `println(x)` |
 | a method | inside the struct; `R T::m()` only in another file, to split a big type | `R T::m()` next to `struct T` |
@@ -22,7 +22,7 @@ How Zark code is written, and how the language and the standard library grow wit
 | a failure | `!T`, `return error.Name;`, `?` to pass it on, `catch` to handle it | sentinel values, `-1` for "not found" (use `?T`) |
 | an optional value | `?T`, `null`, `orelse` | |
 | a conversion | `as`, only where no implicit conversion exists (SPEC §0) | |
-| a loop | `for (auto x : xs)`, `for (auto i : 0..n)`, `for (auto [i, x] : xs)`; `while (c)` for the rest | |
+| a loop | `for (auto x : xs)`, `for (auto i : 0..n)`, `for (auto [i, x] : xs)`; `while (c)` for the rest | `for (i64 i = 0; i < n; i++)` |
 
 ## Naming
 

@@ -137,7 +137,7 @@ match (v) {
 }
 ```
 
-Arms are tested top to bottom and there is no fall-through. A `match` on an enum, a union or `bool`, statement or expression, must be exhaustive: cover every variant (both values for `bool`) or add `_`. A `match` expression on any other type also needs a `_` arm; a `match` statement on an integer, string or pointer may fall through to the next statement.
+An arm of a `match` statement is a statement: it ends with `;`, and nothing is written after a block. The arms of a `match` expression are separated by `,` (it may be left out before the closing `}`). Arms are tested top to bottom and there is no fall-through. A `match` on an enum, a union or `bool`, statement or expression, must be exhaustive: cover every variant (both values for `bool`) or add `_`. A `match` expression on any other type also needs a `_` arm; a `match` statement on an integer, string or pointer may fall through to the next statement.
 
 ## 6. Builtins and formatting
 

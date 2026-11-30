@@ -5,12 +5,13 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL cbind: $*"; exit 1; }
 command -v timeout >/dev/null || timeout() { shift; "$@"; }
+copy() { cp -r "$1" "$2" && find "$2" -name .zark-cache -type d -prune -exec rm -rf {} +; }
 native=
 if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then native=--native; fi
 nohid() { sed -E -e 's/zark_(inl|var|bf)_[0-9a-f]{16}_/zark_\1_H_/g' -e 's/ZARK_USE_[0-9a-f]{16}_/ZARK_USE_H_/g' "$@"; }
 cd "$T"
 mkdir -p tests
-cp -r "$R/tests/cbind" tests/
+copy "$R/tests/cbind" tests/
 
 a64=0
 case "$(uname -m)" in aarch64|arm64) a64=1 ;; esac
@@ -562,7 +563,7 @@ printf 'struct E {};\nstruct H { struct E a[1000000000]; };\nint f(struct H h);\
 timeout 5 "$ZARK" cbind empty.h > empty.zk 2>&1 || fail "empty array: exit $?"
 grep -qx "extern i32 f(H h);" empty.zk || fail "empty array: f missing"
 
-cp -r "$R/tests/cbind/interop" interop
+copy "$R/tests/cbind/interop" interop
 for f in "" --llvm -O; do
     out=$(cd interop && "$ZARK" run $f main.zk lib.c -I. 2>&1) || fail "import_basic $f: $out"
     [ "$out" = "$(cat interop/main.out)" ] || fail "import_basic $f: got: $out"
@@ -590,7 +591,7 @@ mkdir -p shim
 real=$(compiler_path clang)
 printf '#!/bin/sh\necho "$*" >> "%s/clang.log"\nexec "%s" "$@"\n' "$T" "$real" > shim/clang
 chmod +x shim/clang
-cp -r "$R/tests/cbind/interop" hit
+copy "$R/tests/cbind/interop" hit
 (cd hit && PATH="$T/shim:$PATH" "$ZARK" run main.zk lib.c > /dev/null 2>&1) || fail "import_cache_hit: first run"
 grep -q -- "-E" clang.log || fail "import_cache_hit: shim not used: $(cat clang.log)"
 : > clang.log
@@ -684,7 +685,7 @@ if out=$(cd mf && "$ZARK" run 2>&1); then fail "import_manifest: feature still b
 clang interop/sizes.c -o sizes_c || fail "sizeof_matches: C program"
 out=$(cd interop && "$ZARK" run sizes.zk 2>&1) || fail "sizeof_matches: $out"
 [ "$out" = "$(./sizes_c)" ] || fail "sizeof_matches: zark $out vs C $(./sizes_c)"
-cp -r "$R/tests/cbind/interop" cor
+copy "$R/tests/cbind/interop" cor
 (cd cor && "$ZARK" run main.zk lib.c > /dev/null 2>&1) || fail "import_corrupt: first run"
 zk=$(ls cor/.zark-cache/cbind/*.zk)
 for damage in "cut $zk" "empty $zk" "copy $zk" "remove ${zk%.zk}.c" "empty ${zk%.zk}.c" "copy ${zk%.zk}.c"; do

@@ -522,7 +522,7 @@ struct Parser {
                 if (!this.at(Tag::lparen)) { this.fail("write the value in parentheses: 'match (x) {{'")?; }
                 s.e = this.parse_paren_cond()?;
                 if (!this.at(Tag::lbrace)) { this.fail("put the whole value in the parentheses: 'match (x) {{'")?; }
-                this.parse_match_arms(&s.arms)?;
+                this.parse_match_arms(&s.arms, false)?;
                 return s;
             }
             _ => {}
@@ -553,7 +553,7 @@ struct Parser {
         return s;
     }
 
-    !void parse_match_arms(List<MatchArm>*arms) {
+    !void parse_match_arms(List<MatchArm>*arms, bool expr) {
         _ = this.expect(Tag::lbrace)?;
         this.skip_semis();
         while (!this.at(Tag::rbrace)) {
@@ -570,7 +570,14 @@ struct Parser {
             _ = this.expect(Tag::fat_arrow)?;
             const auto body = this.parse_stmt()?;
             arms.push(MatchArm{ .pats = pats, .body = body })?;
-            if (!this.eat(Tag::comma) && !this.at(Tag::semi) && !this.at(Tag::rbrace) && !stmt_ends_with_block(body)) { this.fail("expected ',' or ';' after the match arm")?; }
+            const auto block = stmt_ends_with_block(body);
+            if (expr) {
+                if (this.at(Tag::semi)) { this.fail("the arms of a match expression are separated by ','")?; }
+                if (block && !this.at(Tag::comma) && !this.at(Tag::rbrace)) { this.fail("put ',' after this arm of the match expression")?; }
+            } else if (this.at(Tag::comma)) {
+                this.fail("an arm of a match statement ends with ';' (nothing after a block), not ','")?;
+            }
+            if (!this.eat(Tag::comma) && !this.at(Tag::semi) && !this.at(Tag::rbrace) && !block) { this.fail("expected ',' or ';' after the match arm")?; }
             this.skip_semis();
         }
         _ = this.expect(Tag::rbrace)?;
@@ -981,7 +988,7 @@ struct Parser {
                 if (!this.at(Tag::lparen)) { this.fail("write the value in parentheses: 'match (x) {{'")?; }
                 e.l = this.parse_paren_cond()?;
                 if (!this.at(Tag::lbrace)) { this.fail("put the whole value in the parentheses: 'match (x) {{'")?; }
-                this.parse_match_arms(&e.arms)?;
+                this.parse_match_arms(&e.arms, true)?;
                 return e;
             }
             Tag::int_lit => {

@@ -79,8 +79,8 @@ struct Never {
     auto s = async::select(ex.spawn(Ready{ .v = 7 })?, ex.spawn(Never{})?);
     const auto r = ex.block_on(&s)?;
     match (r) {
-        async::Select2Result::First(v) => println("{v}"),
-        async::Select2Result::Second(_) => println("{-1}"),
+        async::Select2Result::First(v) => println("{v}");
+        async::Select2Result::Second(_) => println("{-1}")
     }
 }
 ```

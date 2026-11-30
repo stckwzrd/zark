@@ -17,6 +17,9 @@ One way to write each thing. The old spellings are compile errors that say what 
   The type arguments of a generic union can be left out when the context gives them (`Poll::Ready(v)`).
 - `match (x)` takes its value in parentheses, like `if` and `while`.
 - `null` only; `nullptr` is gone.
+- A range loop is `for (auto i : a..b)`; the C form `for (T i = a; i < b; i++)` is gone.
+- An arm of a `match` statement ends with `;` (nothing after a block); the arms of a `match`
+  expression are separated by `,`.
 - `print`, `println`, `eprint`, `eprintln`, `panic`, `bprint` and `sprint` take one string:
   `println("{a} {b}")` instead of `println(a, b)`. `comptime` now works inside the braces.
 - A method is declared inside its struct; `R T::m()` outside the struct is only for another file.
