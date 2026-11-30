@@ -13,6 +13,7 @@ extern i32 memcmp(void* a, void* b, u64 n);
 extern void* memcpy(void* dst, void* src, u64 n);
 extern void* memmove(void* dst, void* src, u64 n);
 extern void* memset(void* dst, i32 c, u64 n);
+extern i32 madvise(void* p, u64 n, i32 advice);
 extern void* aligned_alloc(u64 align, u64 n);
 extern u64 strlen(u8* s);
 extern void* fdopen(i32 fd, u8* mode);
@@ -780,9 +781,11 @@ void* __arena_alloc(void* ctx, u64 n, u64 align) {
         }
     }
     u64 size = 64 * 1024;
+    if (ar.head != null) { size = min(ar.head.size * 2, (64 * 1024 * 1024) as u64); }
     while (size < n + align + hdr) { size *= 2; }
     const auto mem = ar.parent.alloc_fn(ar.parent.ctx, size, 16);
     if (mem == null) { return null; }
+    if (size >= 4 * 1024 * 1024 && vrt_os() == 1) { huge_pages(mem, size); }
     const auto c = mem as *__ChunkHdr;
     c.prev = ar.head;
     c.size = size;
@@ -793,6 +796,13 @@ void* __arena_alloc(void* ctx, u64 n, u64 align) {
 }
 
 void __arena_free(void* ctx, void* p, u64 n) {}
+
+void huge_pages(void* p, u64 n) {
+    const auto page = (2 * 1024 * 1024) as u64;
+    const auto lo = ((p as u64) + page - 1) / page * page;
+    const auto hi = ((p as u64) + n) / page * page;
+    if (hi > lo) { _ = madvise(lo as *void, hi - lo, 14); }
+}
 
 // ================================================================ more string helpers
 
