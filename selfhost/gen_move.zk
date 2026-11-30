@@ -710,11 +710,7 @@ bool Gen::resource_of(Type* t, List<str>* seen) {
     if (t.k == TK::Array || t.k == TK::Errun) { return this.resource_of(t.elem, seen); }
     if (t.k != TK::Strct || t.si.decl.is_iface) { return false; }
     if (t.si.decl.owned) { return true; }
-    for (auto e : methods.entries) {
-        if (!e.used) { continue; }
-        const auto f = e.value;
-        if (f.receiver == t.si.decl.name && f.params.len > 0 && f.params.get(0).move) { return true; }
-    }
+    if (this.consumes(t.si.decl.name)) { return true; }
     if (seen.contains(t.si.decl.name)) { return true; }
     seen.push(t.si.decl.name) catch {};
     auto found = false;
@@ -722,6 +718,22 @@ bool Gen::resource_of(Type* t, List<str>* seen) {
         if (this.resource_of(f.ty, seen)) { found = true; break; }
     }
     _ = seen.pop() catch "";
+    return found;
+}
+
+bool Gen::consumes(str name) {
+    if (consumers.a.alloc_fn == null) { consumers = Map<bool>::init(a); }
+    if (consumers.has(name)) { return consumers.get(name) catch false; }
+    auto found = false;
+    for (auto e : methods.entries) {
+        if (!e.used) { continue; }
+        const auto f = e.value;
+        if (f.receiver == name && f.params.len > 0 && f.params.get(0).move) {
+            found = true;
+            break;
+        }
+    }
+    consumers.put(name, found) catch {};
     return found;
 }
 

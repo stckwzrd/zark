@@ -215,21 +215,29 @@ bool Gen::names_type(Expr* e) {
     return vals;
 }
 
+i64 sig_count(str s) {
+    auto n = 0;
+    auto d = 0;
+    for (auto c : s) {
+        if (c == '{' || c == '[' || c == '<') { d += 1; }
+        if (c == '}' || c == ']' || c == '>') { d -= 1; }
+        if (c == ',' && d == 0) { n += 1; }
+    }
+    return n;
+}
+
 !Value Gen::call_closure(Value fv, List<Value> vals) {
     const auto sig = fv.ty;
     const auto target = this.extract(fv, 0, t_ptr_u8)?.v;
-    auto argtxt = this.sb();
-    sprint(&argtxt, "ptr {this.extract(fv, 1, t_ptr_u8)?.v}")?;
-    for (auto v : vals) {
-        argtxt.append(", ")?;
-        sprint(&argtxt, "{this.llty(v.ty)?} {v.v}")?;
-    }
+    auto args = List<Arg>::init(a);
+    args.push(Arg{ .ts = "ptr ", .v = this.extract(fv, 1, t_ptr_u8)?.v })?;
+    for (auto v : vals) { args.push(Arg{ .ts = this.txt("{this.llty(v.ty)?} ")?, .v = v.v })?; }
     if (sig.ret.k == TK::Void) {
-        sprint(this.ins()?, "  call void {target}({argtxt.slice()})\n")?;
+        _ = this.e_call("", "void", target, args)?;
         return Value{ .ty = t_void, .v = "" };
     }
     const auto t = this.tmp()?;
-    sprint(this.ins()?, "  {t} = call {this.llty(sig.ret)?} {target}({argtxt.slice()})\n")?;
+    _ = this.e_call(t, this.llty(sig.ret)?, target, args)?;
     return Value{ .ty = sig.ret, .v = t };
 }
 
@@ -267,12 +275,12 @@ bool Gen::names_type(Expr* e) {
         sprint(this.ins()?, "  {r} = call ccc {rt} {target}({argtxt.slice()})\n")?;
         if (c_arch == 1) {
             const auto ab = this.a64_buf(sig.ret)?;
-            sprint(this.ins()?, "  store {rt} {r}, ptr {ab}\n")?;
+            this.e_store(rt, r, ab)?;
             return this.load(sig.ret, ab);
         }
         const auto buf = this.c_buf()?;
         if (c.words == 1) {
-            sprint(this.ins()?, "  store {rt} {r}, ptr {buf}\n")?;
+            this.e_store(rt, r, buf)?;
         } else {
             for (auto w : 0..2) {
                 auto cls = c.c0;
@@ -280,7 +288,7 @@ bool Gen::names_type(Expr* e) {
                 const auto part = this.tmp()?;
                 sprint(this.ins()?, "  {part} = extractvalue {rt} {r}, {w}\n")?;
                 const auto dst = this.c_half(buf, w)?;
-                sprint(this.ins()?, "  store {cword_ty(cls)} {part}, ptr {dst}\n")?;
+                this.e_store(cword_ty(cls), part, dst)?;
             }
         }
         return this.load(sig.ret, buf);
@@ -440,16 +448,19 @@ bool Gen::names_type(Expr* e) {
     this.move_args(decl, fi.params.slice(), args.slice(), off, line)?;
     this.copy_args(fi.decl, fi.params.slice(), args.slice(), off, line)?;
 
+    auto cargs = List<Arg>::init(a);
     auto argtxt = this.sb();
     auto cmodes = List<i64>::init(a);
     if (recv != null) {
         const auto pt = fi.params.get(0);
         if (pt.k == TK::Ptr) {
             sprint(&argtxt, "ptr {recv.v}")?;
+            cargs.push(Arg{ .ts = "ptr ", .v = recv.v })?;
         } else {
             const auto rv = this.load(recv.ty, recv.v)?;
             const auto cv = this.coerce(rv, pt, line)?;
             sprint(&argtxt, "{this.llty(pt)?} {cv.v}")?;
+            cargs.push(Arg{ .ts = this.txt("{this.llty(pt)?} ")?, .v = cv.v })?;
         }
     }
     for (auto [i, x] : args) {
@@ -469,6 +480,7 @@ bool Gen::names_type(Expr* e) {
         for (auto [i, v] : vals) { if (i + off >= fi.params.len) { tys.push(v.ty)?; } }
         cmodes = this.c_modes(tys.slice(), fi.ret)?;
     }
+    auto plain = true;
     for (auto [i, x] : args) {
         const auto pi = i + off;
         const auto v = vals.get(i);
@@ -476,10 +488,14 @@ bool Gen::names_type(Expr* e) {
         if (argtxt.len > 0) { argtxt.append(", ")?; }
         if (decl.is_extern && pi < cmodes.len && cmodes.get(pi) != 0) {
             argtxt.append(this.c_arg(v, cmodes.get(pi))?)?;
+            plain = false;
         } else {
             auto ea = "";
             if (decl.is_extern) { ea = c_ext(v.ty); }
-            sprint(&argtxt, "{this.llty(v.ty)?}{ea} {v.v}")?;
+            const auto at = this.txt("{this.llty(v.ty)?}{ea} ")?;
+            argtxt.append(at)?;
+            argtxt.append(v.v)?;
+            cargs.push(Arg{ .ts = at, .v = v.v })?;
         }
     }
     auto vsig = "";
@@ -505,12 +521,12 @@ bool Gen::names_type(Expr* e) {
         sprint(this.ins()?, "  {r} = call ccc {rt}{vsig} @{fi.llname}({argtxt.slice()})\n")?;
         if (c_arch == 1) {
             const auto ab = this.a64_buf(fi.ret)?;
-            sprint(this.ins()?, "  store {rt} {r}, ptr {ab}\n")?;
+            this.e_store(rt, r, ab)?;
             return this.load(fi.ret, ab);
         }
         const auto buf = this.c_buf()?;
         if (c.words == 1) {
-            sprint(this.ins()?, "  store {rt} {r}, ptr {buf}\n")?;
+            this.e_store(rt, r, buf)?;
         } else {
             for (auto w : 0..2) {
                 auto cls = c.c0;
@@ -518,7 +534,7 @@ bool Gen::names_type(Expr* e) {
                 const auto part = this.tmp()?;
                 sprint(this.ins()?, "  {part} = extractvalue {rt} {r}, {w}\n")?;
                 const auto dst = this.c_half(buf, w)?;
-                sprint(this.ins()?, "  store {cword_ty(cls)} {part}, ptr {dst}\n")?;
+                this.e_store(cword_ty(cls), part, dst)?;
             }
         }
         return this.load(fi.ret, buf);
@@ -541,12 +557,25 @@ bool Gen::names_type(Expr* e) {
         }
         fnty = ft.slice();
     }
-    if (fi.ret.k == TK::Void) {
-        sprint(this.ins()?, "  call {fnty} @{fi.llname}({argtxt.slice()})\n")?;
-        return Value{ .ty = t_void, .v = "" };
+    auto t = "";
+    if (fi.ret.k != TK::Void) { t = this.tmp()?; }
+    if (!plain) {
+        if (t.len == 0) { sprint(this.ins()?, "  call {fnty} @{fi.llname}({argtxt.slice()})\n")?; } else { sprint(this.ins()?, "  {t} = call {fnty} @{fi.llname}({argtxt.slice()})\n")?; }
+    } else {
+        const auto x = this.e_call(t, fnty, this.txt("@{fi.llname}")?, cargs)?;
+        if (str_starts_with(fnty, "signext ") || str_starts_with(fnty, "zeroext ")) {
+            x.pred = fnty[0..8];
+            x.ts = fnty[8..];
+        }
+        const auto sp = str_find(x.ts, " (");
+        if (sp >= 0) {
+            x.tsb = x.ts[sp..];
+            x.ts = x.ts[0..sp];
+            x.variadic = true;
+            x.nfixed = sig_count(x.tsb);
+        }
     }
-    const auto t = this.tmp()?;
-    sprint(this.ins()?, "  {t} = call {fnty} @{fi.llname}({argtxt.slice()})\n")?;
+    if (fi.ret.k == TK::Void) { return Value{ .ty = t_void, .v = "" }; }
     return Value{ .ty = fi.ret, .v = t };
 }
 
@@ -785,7 +814,7 @@ void cword(CClass* c, u64 off, u64 size, i64 cls) {
         ta.len = max(2 as u64, (this.size_of(t)? + 7) / 8);
     }
     const auto buf = this.alloca(ta, "cabi")?;
-    sprint(this.ins()?, "  store {this.llty(ta)?} zeroinitializer, ptr {buf}\n")?;
+    this.e_store(this.llty(ta)?, "zeroinitializer", buf)?;
     return buf;
 }
 
@@ -966,14 +995,14 @@ str c_ret_ext(Type* t) {
     const auto t2 = this.mk_elem(TK::Array, t_i64)?;
     t2.len = 2;
     const auto buf = this.alloca(t2, "cabi")?;
-    sprint(this.ins()?, "  store [2 x i64] zeroinitializer, ptr {buf}\n")?;
+    this.e_store("[2 x i64]", "zeroinitializer", buf)?;
     return buf;
 }
 
 !str Gen::c_half(str buf, i64 w) {
     if (w == 0) { return buf; }
     const auto p = this.tmp()?;
-    sprint(this.ins()?, "  {p} = getelementptr i8, ptr {buf}, i64 8\n")?;
+    this.e_gep(p, false, "i8", buf, "i64", "8", "")?;
     return p;
 }
 
@@ -1008,7 +1037,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
 }
 
 !void Gen::gen_c_thunk(FnInst* fi) {
-    const auto sv_body = share_list(&body);
+    const auto sv_code = share_list(&code);
     const auto sv_allocas = share_list(&allocas);
     const auto sv_ntmp = ntmp;
     const auto sv_nlbl = nlbl;
@@ -1016,15 +1045,15 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
     const auto sv_last = last_line;
     const auto sv_term = terminated;
     const auto sv_af = af;
-    body = this.sb();
-    allocas = this.sb();
+    code = List<Ins*>::init(a);
+    allocas = List<Ins*>::init(a);
     ntmp = 0;
     nlbl = 0;
     dbg = false;
     last_line = 0;
     terminated = false;
     af = null;
-    defer body = sv_body;
+    defer code = sv_code;
     defer allocas = sv_allocas;
     defer ntmp = sv_ntmp;
     defer nlbl = sv_nlbl;
@@ -1102,7 +1131,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
             vals.push(v.v)?;
         } else if (c_arch == 1) {
             const auto ab = this.a64_buf(p)?;
-            sprint(this.ins()?, "  store {this.a64_ty(p)?} {phys.get(st)}, ptr {ab}\n")?;
+            this.e_store(this.a64_ty(p)?, phys.get(st), ab)?;
             const auto v = this.load(p, ab)?;
             vals.push(v.v)?;
         } else {
@@ -1128,15 +1157,15 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
 
     if (ret.k == TK::Void) {
         sprint(this.ins()?, "  call void @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  ret void\n")?;
+        this.e_ret("", "")?;
     } else if (this.is_empty_c(ret)?) {
         sprint(this.ins()?, "  call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  ret void\n")?;
+        this.e_ret("", "")?;
     } else if (sret) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  store {this.llty(ret)?} {r}, ptr %c.sret\n")?;
-        sprint(this.ins()?, "  ret void\n")?;
+        this.e_store(this.llty(ret)?, r, "%c.sret")?;
+        this.e_ret("", "")?;
     } else if (is_c_agg(ret) && c_arch == 1) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
@@ -1144,8 +1173,8 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         this.store(Value{ .ty = ret, .v = r }, ab)?;
         const auto rt = this.c_ret_ty(ret)?;
         const auto w = this.tmp()?;
-        sprint(this.ins()?, "  {w} = load {rt}, ptr {ab}\n")?;
-        sprint(this.ins()?, "  ret {rt} {w}\n")?;
+        this.e_load(w, rt, ab)?;
+        this.e_ret(rt, w)?;
     } else if (is_c_agg(ret)) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
@@ -1157,7 +1186,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
             auto ty = t_i64;
             if (c.c0 == 2) { ty = t_f64; }
             const auto w0 = this.load(ty, buf)?;
-            sprint(this.ins()?, "  ret {rt} {w0.v}\n")?;
+            this.e_ret(rt, w0.v)?;
         } else {
             auto t0 = t_i64;
             if (c.c0 == 2) { t0 = t_f64; }
@@ -1169,19 +1198,19 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
             sprint(this.ins()?, "  {a0} = insertvalue {rt} undef, {cword_ty(c.c0)} {w0.v}, 0\n")?;
             const auto a1 = this.tmp()?;
             sprint(this.ins()?, "  {a1} = insertvalue {rt} {a0}, {cword_ty(c.c1)} {w1.v}, 1\n")?;
-            sprint(this.ins()?, "  ret {rt} {a1}\n")?;
+            this.e_ret(rt, a1)?;
         }
     } else {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  ret {this.llty(ret)?} {r}\n")?;
+        this.e_ret(this.llty(ret)?, r)?;
     }
 
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     w.append(hdr.slice())?;
-    w.append(allocas.slice())?;
-    w.append(body.slice())?;
-    w.append("}\n\n")?;
+    this.flush_list(&allocas)?;
+    this.flush_code()?;
+    this.ftext()?.append("}\n\n")?;
 }
 
 /// the argument text for passing the value `v` of a struct type to C
@@ -1197,7 +1226,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         const auto ab = this.a64_buf(v.ty)?;
         this.store(v, ab)?;
         const auto part = this.tmp()?;
-        sprint(this.ins()?, "  {part} = load {this.a64_ty(v.ty)?}, ptr {ab}\n")?;
+        this.e_load(part, this.a64_ty(v.ty)?, ab)?;
         sprint(&b, "{this.c_param_ty(v.ty, 1)?} {part}")?;
         return b.slice();
     }

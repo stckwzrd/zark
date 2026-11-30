@@ -1,0 +1,124 @@
+enum LK { I, F32, F64, P, V, S, A }
+
+struct LT {
+    LK k;
+    i64 bits;
+    i64 size;
+    i64 align;
+    List<LT*> fields;
+    List<i64> offs;
+    i64 n;
+    LT* elem;
+}
+
+bool is_agg(LT* t) { return t.k == LK::S || t.k == LK::A; }
+bool is_flt(LT* t) { return t.k == LK::F32 || t.k == LK::F64; }
+
+struct Arg { LT* ty; str v; i64 id1; LT* byval; i64 ext; i64 al; str ts; }
+struct PhiIn { str v; str pred; }
+
+struct Ins {
+    str op;
+    str dest;
+    LT* ty;       // result type / main operand type
+    LT* ty2;      // cast target, store value type...
+    str a;
+    str b;
+    str c;
+    LT* tb;       // type of b (insertvalue elem, select)
+    str pred;
+    i64 n;
+    List<Arg> args;     // call args, gep indices
+    List<PhiIn> phis;
+    str l1;
+    str l2;
+    str callee;
+    bool cabi;        // `call ccc`: a C function returning a small struct in registers
+    bool variadic;
+    i64 nfixed;
+    i64 rd;
+    i64 ra;
+    i64 id1;
+    i64 ia1;
+    i64 ib1;
+    i64 ic1;
+    i64 cl1;
+    i64 line;
+    List<u8> raw;
+    str ts;
+    str ts2;
+    str tsb;
+    bool vol;
+    bool inb;
+    i64 al;
+}
+
+struct Block { str label; List<Ins*> ins; }
+
+!void ins_text(List<u8>* w, Ins* x) {
+    const auto op = x.op;
+    if (op == "label") {
+        sprint(w, "{x.dest}:\n")?;
+        return;
+    }
+    if (op == "loc") {
+        sprint(w, "  ;@L {x.n}\n")?;
+        return;
+    }
+    if (x.dest.len > 0) { sprint(w, "  {x.dest} = ")?; } else { w.append("  ")?; }
+    if (op == "load") {
+        w.append("load ")?;
+        if (x.vol) { w.append("volatile ")?; }
+        sprint(w, "{x.ts}, ptr {x.a}")?;
+        if (x.al > 0) { sprint(w, ", align {x.al}")?; }
+    } else if (op == "store") {
+        w.append("store ")?;
+        if (x.vol) { w.append("volatile ")?; }
+        sprint(w, "{x.ts2} {x.b}, ptr {x.a}")?;
+        if (x.al > 0) { sprint(w, ", align {x.al}")?; }
+    } else if (op == "br") {
+        if (x.c.len == 0) { sprint(w, "br label %{x.l1}")?; } else { sprint(w, "br i1 {x.c}, label %{x.l1}, label %{x.l2}")?; }
+    } else if (op == "extractvalue") {
+        sprint(w, "extractvalue {x.ts2} {x.a}, {x.n}")?;
+    } else if (op == "insertvalue") {
+        sprint(w, "insertvalue {x.ts} {x.a}, {x.tsb} {x.b}, {x.n}")?;
+    } else if (op == "getelementptr") {
+        w.append("getelementptr ")?;
+        if (x.inb) { w.append("inbounds ")?; }
+        sprint(w, "{x.ts2}, ptr {x.a}")?;
+        for (auto g : x.args) { sprint(w, ", {g.ts} {g.v}")?; }
+    } else if (op == "icmp" || op == "fcmp") {
+        sprint(w, "{op} {x.pred} {x.ts2} {x.a}, {x.b}")?;
+    } else if (op == "ret") {
+        if (x.a.len == 0) { w.append("ret void")?; } else { sprint(w, "ret {x.ts} {x.a}")?; }
+    } else if (op == "unreachable") {
+        w.append("unreachable")?;
+    } else if (op == "fneg") {
+        sprint(w, "fneg {x.ts} {x.a}")?;
+    } else if (op == "phi") {
+        sprint(w, "phi {x.ts} ")?;
+        for (auto [i, p] : x.phis) {
+            if (i > 0) { w.append(", ")?; }
+            sprint(w, "[ {p.v}, %{p.pred} ]")?;
+        }
+    } else if (op == "alloca") {
+        sprint(w, "alloca {x.ts}")?;
+        if (x.n > 0) { sprint(w, ", align {x.n}")?; }
+    } else if (op == "call") {
+        w.append("call ")?;
+        if (x.cabi) { w.append("ccc ")?; }
+        sprint(w, "{x.pred}{x.ts}{x.tsb} {x.callee}(")?;
+        for (auto [i, g] : x.args) {
+            if (i > 0) { w.append(", ")?; }
+            sprint(w, "{g.ts}{g.v}")?;
+        }
+        w.append(")")?;
+    } else if (op == "select") {
+        sprint(w, "select i1 {x.c}, {x.ts} {x.a}, {x.ts} {x.b}")?;
+    } else if (op == "trunc" || op == "zext" || op == "sext" || op == "sitofp" || op == "uitofp" || op == "fptosi" || op == "fptoui" || op == "fpext" || op == "fptrunc" || op == "ptrtoint" || op == "inttoptr" || op == "bitcast") {
+        sprint(w, "{op} {x.ts2} {x.a} to {x.ts}")?;
+    } else {
+        sprint(w, "{op} {x.ts} {x.a}, {x.b}")?;
+    }
+    w.append("\n")?;
+}

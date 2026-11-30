@@ -148,7 +148,7 @@ void Gen::set_await(Expr* e) {
 !void Gen::gen_frame_ctor(FnInst* fi) {
     const auto ft = fi.ret;
     const auto fty = this.llty(ft)?;
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     sprint(w, "define internal {fty} @{fi.llname}(")?;
     for (auto [i, p] : fi.params) {
         if (i > 0) { w.append(", ")?; }
@@ -168,7 +168,7 @@ void Gen::set_await(Expr* e) {
 !void Gen::gen_cancel(FnInst* fi, FnInst* pi, FnInst* ci) {
     const auto ft = fi.ret;
     const auto fty = this.llty(ft)?;
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     sprint(w, "define internal void @{ci.llname}(ptr %a.0) {{\nentry:\n")?;
     sprint(w, "  %v.state = getelementptr {fty}, ptr %a.0, i32 0, i32 0\n")?;
     sprint(w, "  %v.canceled = getelementptr {fty}, ptr %a.0, i32 0, i32 {this.fidx(ft, fi.cancel_slot)}\n")?;
@@ -186,7 +186,7 @@ void Gen::set_await(Expr* e) {
         this.file = s.file;
         this.dbg = s.dbg;
         this.last_line = s.last_line;
-        copy_raw(&this.body, &s.body);
+        copy_raw(&this.code, &s.code);
         copy_raw(&this.allocas, &s.allocas);
         copy_raw(&this.scopes, &s.scopes);
         copy_raw(&this.loops, &s.loops);
@@ -225,8 +225,8 @@ void Gen::set_await(Expr* e) {
     file = decl.file;
     dbg = decl.file.len > 0 && decl.file[0] != '<';
     last_line = 0;
-    body = this.sb();
-    allocas = this.sb();
+    code = List<Ins*>::init(a);
+    allocas = List<Ins*>::init(a);
     scopes = List<Scope>::init(a);
     loops = List<Loop>::init(a);
     moved = List<MoveRec>::init(a);
@@ -274,12 +274,12 @@ void Gen::set_await(Expr* e) {
     const auto lc0 = this.new_label("acancel")?;
     const auto lg0 = this.new_label("anormal")?;
     const auto cf0 = this.load(t_bool, af.canceled)?;
-    sprint(this.ins()?, "  br i1 {cf0.v}, label %{lc0}, label %{lg0}\n")?;
+    this.e_cbr(cf0.v, lc0, lg0)?;
     terminated = true;
     this.label(lc0)?;
-    sprint(this.ins()?, "  store i32 -1, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", "-1", af.slots.get(0))?;
     const auto p0 = this.union_of(af.poll, field_index(af.poll.si, "Pending"), Value{ .ty = null, .v = "" })?;
-    sprint(this.ins()?, "  ret {this.llty(af.poll)?} {p0.v}\n")?;
+    this.e_ret(this.llty(af.poll)?, p0.v)?;
     terminated = true;
     this.label(lg0)?;
     this.gen_stmt(decl.body)?;
@@ -295,7 +295,7 @@ void Gen::set_await(Expr* e) {
                 eprintln("function '{decl.name}' does not return a value on every path; add a 'return' at the end");
                 return error.CompileFailed;
             }
-            sprint(this.ins()?, "  unreachable\n")?;
+            this.e_unr()?;
         }
         terminated = true;
     }
@@ -309,33 +309,35 @@ void Gen::set_await(Expr* e) {
         margs.push(msg)?;
         this.gen_fail(margs, 0, false, decl.line)?;
     } else {
-        sprint(this.ins()?, "  unreachable\n")?;
+        this.e_unr()?;
         terminated = true;
     }
     scopes.len -= 1;
     this.emit_struct_type(ft.si)?;
 
     const auto fty = this.llty(ft)?;
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     sprint(w, "define internal {this.llty(pi.ret)?} @{pi.llname}(ptr %a.0, ptr %a.1)")?;
     if (safety) { w.append(" #0 {{\nentry:\n")?; } else { w.append(" {{\nentry:\n")?; }
     if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
     for (auto [i, sl] : af.slots) { sprint(w, "  {sl} = getelementptr {fty}, ptr %a.0, i32 0, i32 {this.fidx(ft, i)}\n")?; }
-    w.append(allocas.slice())?;
-    sprint(w, "  %as.s = load i32, ptr {st}\n")?;
+    this.flush_list(&allocas)?;
+    const auto w2 = this.ftext()?;
+    sprint(w2, "  %as.s = load i32, ptr {st}\n")?;
     const auto n = af.resumes.len;
     for (auto k : 0..n + 1) {
         auto to = "astart";
         if (k > 0) { to = af.resumes.get(k - 1); }
         if (k == n) {
-            sprint(w, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %abad\n")?;
+            sprint(w2, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %abad\n")?;
         } else {
-            sprint(w, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %asn{k}\nasn{k}:\n")?;
+            sprint(w2, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %asn{k}\nasn{k}:\n")?;
         }
     }
-    w.append(body.slice())?;
-    this.emit_colds(w)?;
-    w.append("}\n\n")?;
+    this.flush_code()?;
+    const auto tail = this.ftext()?;
+    this.emit_colds(tail)?;
+    tail.append("}\n\n")?;
 }
 
 !Value Gen::gen_await(Expr* e) {
@@ -367,12 +369,12 @@ void Gen::set_await(Expr* e) {
     const auto af = af;
     const auto lr = this.new_label("aresume")?;
     af.resumes.push(lr)?;
-    sprint(this.ins()?, "  store i32 {af.resumes.len}, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", this.txt("{af.resumes.len}")?, af.slots.get(0))?;
     this.label(lr)?;
     const auto lcan = this.new_label("acancel")?;
     const auto lok = this.new_label("anormal")?;
     const auto cflag = this.load(t_bool, af.canceled)?;
-    sprint(this.ins()?, "  br i1 {cflag.v}, label %{lcan}, label %{lok}\n")?;
+    this.e_cbr(cflag.v, lcan, lok)?;
     terminated = true;
     this.label(lcan)?;
     if (fv.ty.k == TK::Strct) {
@@ -385,9 +387,9 @@ void Gen::set_await(Expr* e) {
         }
     }
     this.run_defers(scopes.len - 1, 0, true, false)?;
-    sprint(this.ins()?, "  store i32 -1, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", "-1", af.slots.get(0))?;
     const auto pc = this.union_of(af.poll, field_index(af.poll.si, "Pending"), Value{ .ty = null, .v = "" })?;
-    sprint(this.ins()?, "  ret {this.llty(af.poll)?} {pc.v}\n")?;
+    this.e_ret(this.llty(af.poll)?, pc.v)?;
     terminated = true;
     this.label(lok)?;
     auto args = List<Expr*>::init(a);
@@ -399,14 +401,14 @@ void Gen::set_await(Expr* e) {
     }
     const auto tag = this.extract(pv, 0, t_i32)?;
     const auto c = this.tmp()?;
-    sprint(this.ins()?, "  {c} = icmp eq i32 {tag.v}, {field_index(pv.ty.si, "Pending")}\n")?;
+    this.e_cmp(c, "icmp", "eq", "i32", tag.v, this.num(field_index(pv.ty.si, "Pending"))?)?;
     const auto lp = this.new_label("apend")?;
     const auto lk = this.new_label("aready")?;
-    sprint(this.ins()?, "  br i1 {c}, label %{lp}, label %{lk}\n")?;
+    this.e_cbr(c, lp, lk)?;
     terminated = true;
     this.label(lp)?;
     const auto pend = this.union_of(af.poll, field_index(af.poll.si, "Pending"), Value{ .ty = null, .v = "" })?;
-    sprint(this.ins()?, "  ret {this.llty(af.poll)?} {pend.v}\n")?;
+    this.e_ret(this.llty(af.poll)?, pend.v)?;
     terminated = true;
     this.label(lk)?;
     const auto vt = pv.ty.si.fields.get(field_index(pv.ty.si, "Ready")).ty;
@@ -416,16 +418,16 @@ void Gen::set_await(Expr* e) {
 
 !void Gen::ret_val(Value v) {
     if (af == null) {
-        if (v.ty.k == TK::Void) { sprint(this.ins()?, "  ret void\n")?; } else { sprint(this.ins()?, "  ret {this.llty(v.ty)?} {v.v}\n")?; }
+        if (v.ty.k == TK::Void) { this.e_ret("", "")?; } else { this.e_ret(this.llty(v.ty)?, v.v)?; }
         return;
     }
     const auto af = af;
     auto rv = v;
     if (v.ty.k == TK::Void) { rv = Value{ .ty = t_bool, .v = "true" }; }
     this.store(rv, af.result)?;
-    sprint(this.ins()?, "  store i32 -1, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", "-1", af.slots.get(0))?;
     const auto r = this.union_of(af.poll, field_index(af.poll.si, "Ready"), rv)?;
-    sprint(this.ins()?, "  ret {this.llty(af.poll)?} {r.v}\n")?;
+    this.e_ret(this.llty(af.poll)?, r.v)?;
 }
 
 !Type* Gen::sizeof_type(Expr* e) {
@@ -441,14 +443,14 @@ void Gen::set_await(Expr* e) {
         }
     }
     if (x == null) { return this.resolve_type_at(e.ty, e.line); }
-    const auto saved_body = body.len;
+    const auto saved_body = this.mark();
     const auto saved_label = cur_label;
     const auto saved_term = terminated;
     const auto saved_line = last_line;
     const auto saved_moved = this.snap();
     const auto saved_colds = this.colds_copy()?;
     defer {
-        body.len = saved_body;
+        this.reset(saved_body);
         cur_label = saved_label;
         terminated = saved_term;
         last_line = saved_line;

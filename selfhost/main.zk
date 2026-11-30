@@ -526,8 +526,9 @@ void restore_stack() {
         return 1;
     }
 
+    const auto use_native = !is_ir && can_native && (force_native || (!opt && !force_llvm && !g.needs_llvm));
     auto ir = List<u8>::init(a);
-    g.output(&ir)?;
+    if (use_native) { g.output_head(&ir)?; } else { g.output(&ir)?; }
     const auto t1 = now_ns();
     if (is_ir) {
         print("{ir.slice()}");
@@ -541,12 +542,11 @@ void restore_stack() {
         eprintln("error: the native backend only supports x86-64 Linux, use --llvm");
         return 1;
     }
-    const auto use_native = can_native && (force_native || (!opt && !force_llvm && !g.needs_llvm));
     auto llb = List<u8>::init(a);
     if (use_native) { sprint(&llb, "{cache}/{stem}.o")?; } else { sprint(&llb, "{cache}/{stem}.ll")?; }
     const auto ll_path = llb.slice();
     if (use_native) {
-        native_compile(a, ir.slice(), ll_path, debug) catch |e| {
+        native_compile(a, ir.slice(), g.funcs.slice(), ll_path, debug) catch |e| {
             eprintln("error: native backend failed: {e}");
             return 1;
         }

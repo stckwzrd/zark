@@ -4,25 +4,11 @@
 // aggregates are passed by pointer and returned through a hidden sret pointer.
 
 import "x64.zk";
+import "ir.zk";
 import "std/thread" as thread;
 
 extern i64 vrt_sysconf(i32 name);
 
-enum LK { I, F32, F64, P, V, S, A }
-
-struct LT {
-    LK k;
-    i64 bits;
-    i64 size;
-    i64 align;
-    List<LT*> fields;
-    List<i64> offs;
-    i64 n;
-    LT* elem;
-}
-
-bool is_agg(LT* t) { return t.k == LK::S || t.k == LK::A; }
-bool is_flt(LT* t) { return t.k == LK::F32 || t.k == LK::F64; }
 
 // ------------------------------------------------------------------ line cursor
 struct Cur { str s; i64 i;
@@ -94,39 +80,6 @@ struct Cur { str s; i64 i;
 }
 
 // ------------------------------------------------------------------ instructions
-struct Arg { LT* ty; str v; i64 id1; LT* byval; i64 ext; i64 al; }
-struct PhiIn { str v; str pred; }
-
-struct Ins {
-    str op;
-    str dest;
-    LT* ty;       // result type / main operand type
-    LT* ty2;      // cast target, store value type...
-    str a;
-    str b;
-    str c;
-    LT* tb;       // type of b (insertvalue elem, select)
-    str pred;
-    i64 n;
-    List<Arg> args;     // call args, gep indices
-    List<PhiIn> phis;
-    str l1;
-    str l2;
-    str callee;
-    bool cabi;        // `call ccc`: a C function returning a small struct in registers
-    bool variadic;
-    i64 nfixed;
-    i64 rd;
-    i64 ra;
-    i64 id1;
-    i64 ia1;
-    i64 ib1;
-    i64 ic1;
-    i64 cl1;
-    i64 line;
-}
-
-struct Block { str label; List<Ins*> ins; }
 struct AggIn { LT* ty; i64 dst; i64 ptr; }
 struct Iv { str name; i64 start; i64 end; i64 w; i64 reg; bool alloca; bool bad; i64 alias; bool nocall; }
 struct LoopR { i64 s; i64 e; }
@@ -142,6 +95,7 @@ struct Native {
     Allocator a;
     ObjFile obj;
     Map<LT*> named;
+    Map<LT*> tcache;
     Map<str> pending;
     LT* t_i1;
     LT* t_i8;
@@ -305,6 +259,7 @@ struct Native {
         n.a = wa;
         n.debug = debug;
         n.named = share_map(&named);
+        n.tcache = Map<LT*>::init(wa);
         n.t_i1 = t_i1;
         n.t_i8 = t_i8;
         n.t_i32 = t_i32;
@@ -331,17 +286,10 @@ struct Native {
         for (auto i : 0..defs.len) { obj.absorb(&pool.objs.items[i])?; }
     }
 
-    !void compile_module(str ir) {
+    !void compile_module(str ir, Ins*[] funcs) {
         auto defs = List<FnDef>::init(a);
         auto lines = List<str>::init(a);
-        auto st = 0;
-        for (auto [i, ch] : ir) {
-            if (ch == '\n') {
-                lines.push(ir[st..i])?;
-                st = i + 1;
-            }
-        }
-        if (st < ir.len) { lines.push(ir[st..])?; }
+        split_lines(ir, &lines)?;
         for (auto ln : lines.slice()) {
             if (str_starts_with(ln, "%\"")) { pending.put(ln[2..str_find_byte(ln[2..], '"') + 2], ln)?; }
         }
@@ -359,13 +307,29 @@ struct Native {
                     eprintln("native: cannot parse global: {ln}");
                     return e;
                 }
-            } else if (str_starts_with(ln, "define ")) {
-                auto j = i + 1;
-                while (j < lines.len && lines.get(j) != "}") { j += 1; }
-                defs.push(FnDef{ .hdr = ln, .body = lines.slice()[i + 1..j] })?;
-                i = j;
             }
             i += 1;
+        }
+        auto hdr = "";
+        auto items = List<FnItem>::init(a);
+        for (auto x : funcs) {
+            if (x.op.len > 0) {
+                items.push(FnItem{ .line = "", .ins = x })?;
+                continue;
+            }
+            auto ls = List<str>::init(a);
+            split_lines(x.raw.slice(), &ls)?;
+            for (auto ln : ls) {
+                if (str_starts_with(ln, "define ")) {
+                    hdr = ln;
+                    items = List<FnItem>::init(a);
+                } else if (ln == "}") {
+                    defs.push(FnDef{ .hdr = hdr, .body = items.slice() })?;
+                    hdr = "";
+                } else if (hdr.len > 0) {
+                    items.push(FnItem{ .line = ln, .ins = null })?;
+                }
+            }
         }
         this.compile_all(defs.slice())?;
     }
@@ -886,7 +850,7 @@ struct Native {
         obj.funcs.push(f)?;
     }
 
-    !void function(str hdr, str[] body) {
+    !void function(str hdr, FnItem[] body) {
         const auto asm = &obj.text;
         slot = Map<i64>::init(a);
         allocas = Map<i64>::init(a);
@@ -949,29 +913,44 @@ struct Native {
         fn_line = 0;
         auto cur_line = 0;
         auto dvars = List<str>::init(a);
-        for (auto ln : body) {
-            if (ln.len == 0) { continue; }
-            if (str_starts_with(ln, "  ;@D ")) {
-                dvars.push(ln[6..])?;
+        for (auto it : body) {
+            auto ins = it.ins;
+            if (ins == null) {
+                const auto ln = it.line;
+                if (ln.len == 0) { continue; }
+                if (str_starts_with(ln, "  ;@D ")) {
+                    dvars.push(ln[6..])?;
+                    continue;
+                }
+                if (str_starts_with(ln, "  ;@F ")) {
+                    fn_file = obj.file_index(ln[6..])?;
+                    continue;
+                }
+                if (str_starts_with(ln, "  ;@L ")) {
+                    cur_line = (parse_int_radix(ln[6..], 10) catch 0) as i64;
+                    if (fn_line == 0) { fn_line = cur_line; }
+                    continue;
+                }
+                if (ln[0] != ' ') {
+                    blocks.push(Block{ .label = ln[0..ln.len - 1], .ins = List<Ins*>::init(a) })?;
+                    continue;
+                }
+                ins = this.parse_ins(ln) catch |e| {
+                    eprintln("native: cannot parse in {name}: {ln}");
+                    return e;
+                };
+            } else if (ins.op == "label") {
+                blocks.push(Block{ .label = ins.dest, .ins = List<Ins*>::init(a) })?;
                 continue;
-            }
-            if (str_starts_with(ln, "  ;@F ")) {
-                fn_file = obj.file_index(ln[6..])?;
-                continue;
-            }
-            if (str_starts_with(ln, "  ;@L ")) {
-                cur_line = (parse_int_radix(ln[6..], 10) catch 0) as i64;
+            } else if (ins.op == "loc") {
+                cur_line = ins.n;
                 if (fn_line == 0) { fn_line = cur_line; }
                 continue;
+            } else {
+                if (ins.args.a.alloc_fn == null) { ins.args = List<Arg>::init(a); }
+                if (ins.phis.a.alloc_fn == null) { ins.phis = List<PhiIn>::init(a); }
+                this.resolve(ins)?;
             }
-            if (ln[0] != ' ') {
-                blocks.push(Block{ .label = ln[0..ln.len - 1], .ins = List<Ins*>::init(a) })?;
-                continue;
-            }
-            const auto ins = this.parse_ins(ln) catch |e| {
-                eprintln("native: cannot parse in {name}: {ln}");
-                return e;
-            };
             ins.line = cur_line;
             blocks.items[blocks.len - 1].ins.push(ins)?;
             if (ins.op == "phi") {
@@ -1240,6 +1219,54 @@ struct Native {
     }
 
     // ------------------------------------------------------------------ parsing one instruction
+    !LT* lt_text(str t) {
+        if (tcache.has(t)) { return tcache.get(t); }
+        auto c = Cur{ .s = t, .i = 0 };
+        const auto r = this.ty(&c)?;
+        tcache.put(t, r)?;
+        return r;
+    }
+
+    !void resolve(Ins* x) {
+        if (x.ts.len > 0) { x.ty = this.lt_text(x.ts)?; }
+        if (x.ts2.len > 0) { x.ty2 = this.lt_text(x.ts2)?; }
+        if (x.tsb.len > 0 && x.op == "insertvalue") { x.tb = this.lt_text(x.tsb)?; }
+        const auto op = x.op;
+        if (op == "call") {
+            for (auto i : 0..x.args.len) { this.resolve_arg(&x.args.items[i])?; }
+        } else {
+            for (auto i : 0..x.args.len) { x.args.items[i].ty = this.lt_text(x.args.items[i].ts)?; }
+        }
+        if (op == "getelementptr") { x.ty = t_ptr; }
+        if (op == "icmp" || op == "fcmp") { x.ty = t_i1; }
+        if (op == "extractvalue") { x.ty = this.elem_at(x.ty2, x.n).ty; }
+        if (op == "ret" && x.a.len == 0) { x.ty = t_void; }
+    }
+
+    !void resolve_arg(Arg* g) {
+        auto c = Cur{ .s = g.ts, .i = 0 };
+        g.ty = this.ty(&c)?;
+        while (true) {
+            c.ws();
+            if (c.eat_word("byval(")) {
+                g.byval = this.ty(&c)?;
+                _ = c.eat(')');
+            } else if (c.eat_word("sret(")) {
+                _ = this.ty(&c)?;
+                _ = c.eat(')');
+            } else if (c.eat_word("align")) {
+                c.ws();
+                g.al = parse_int(c.word())?;
+            } else if (c.eat_word("signext")) {
+                g.ext = 1;
+            } else if (c.eat_word("zeroext")) {
+                g.ext = 2;
+            } else {
+                break;
+            }
+        }
+    }
+
     !Ins* new_ins() {
         const auto i = a.create<Ins>()?;
         i.args = List<Arg>::init(a);
@@ -2255,7 +2282,19 @@ struct Native {
     }
 }
 
-struct FnDef { str hdr; str[] body; }
+!void split_lines(str s, List<str>* out) {
+    auto st = 0;
+    for (auto [i, ch] : s) {
+        if (ch == '\n') {
+            out.push(s[st..i])?;
+            st = i + 1;
+        }
+    }
+    if (st < s.len) { out.push(s[st..])?; }
+}
+
+struct FnItem { str line; Ins* ins; }
+struct FnDef { str hdr; FnItem[] body; }
 
 struct Pool {
     Native* proto;
@@ -2284,6 +2323,7 @@ void native_worker(Pool* p) {
     n.a = a;
     n.obj = new_obj(a);
     n.named = Map<LT*>::init(a);
+    n.tcache = Map<LT*>::init(a);
     n.pending = Map<str>::init(a);
     n.t_i1 = n.int_t(1)?;
     n.t_i8 = n.int_t(8)?;
@@ -2326,9 +2366,9 @@ i64 f32_bits_of_hex(str s) {
 }
 
 /// compile a whole IR module to an ELF object file
-!void native_compile(Allocator a, str ir, str out_path, bool debug) {
+!void native_compile(Allocator a, str ir, Ins*[] funcs, str out_path, bool debug) {
     const auto n = new_native(a)?;
     n.debug = debug;
-    n.compile_module(ir)?;
+    n.compile_module(ir, funcs)?;
     n.obj.write(out_path)?;
 }

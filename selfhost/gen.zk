@@ -2,6 +2,7 @@
 // Mirrors src/codegen.zig.
 
 import "parser.zk";
+import "ir.zk";
 
 enum TK { Int, Float, Bool, Void, Ptr, Slice, Array, Strct, Enm, Errun, ErrVal, Null, Func, Closure }
 
@@ -35,6 +36,7 @@ struct StructInst {
 
 struct EnumInfo { EnumDecl* decl; str names_global; }
 
+struct CodeMark { i64 n; i64 tail; }
 struct Value { Type* ty; str v; }
 struct Addr { Type* ty; str v; bool imm; }
 struct Var { str ptr; Type* ty; bool mutable; }
@@ -80,6 +82,7 @@ struct Gen {
     bool needs_llvm;
     bool sema_check;
     bool sema_keep;
+    Map<bool> consumers;
     List<u8> local_types;
     List<Map<Type*>> sscopes;
     i64 sconst;
@@ -140,11 +143,11 @@ struct Gen {
     List<u8> types_out;
     List<u8> globals_out;
     List<u8> decls_out;
-    List<u8> funcs_out;
+    List<Ins*> funcs;
     i64 nstr;
 
-    List<u8> body;
-    List<u8> allocas;
+    List<Ins*> code;
+    List<Ins*> allocas;
     i64 ntmp;
     i64 nlbl;
     List<Scope> scopes;
@@ -450,19 +453,191 @@ struct Gen {
             const auto l = this.new_label("dead")?;
             this.label(l)?;
         }
-        return &body;
+        return this.rawtext();
+    }
+
+    !List<u8>*rawtext() {
+        if (code.len > 0 && code.items[code.len - 1].op.len == 0) { return &code.items[code.len - 1].raw; }
+        const auto r = a.create<Ins>()?;
+        r.raw = List<u8>::init(a);
+        code.push(r)?;
+        return &r.raw;
+    }
+
+    !void emit(Ins* x) {
+        if (terminated) {
+            const auto l = this.new_label("dead")?;
+            this.label(l)?;
+        }
+        code.push(x)?;
+    }
+
+    !str txt(Fmt f) {
+        auto b = this.sb();
+        sprint(&b, f)?;
+        return b.slice();
+    }
+
+    !void e_cbr(str c, str l1, str l2) {
+        const auto x = this.mk_ins("br", "")?;
+        x.c = c;
+        x.l1 = l1;
+        x.l2 = l2;
+        this.emit(x)?;
+    }
+
+    !void e_ubr(str l) {
+        const auto x = this.mk_ins("br", "")?;
+        x.l1 = l;
+        this.emit(x)?;
+    }
+
+    !void e_ret(str ty, str v) {
+        const auto x = this.mk_ins("ret", "")?;
+        x.ts = ty;
+        x.a = v;
+        if (v.len == 0) { x.ts = "void"; }
+        this.emit(x)?;
+    }
+
+    !void e_unr() { this.emit(this.mk_ins("unreachable", "")?)?; }
+
+    !void e_cmp(str d, str op, str pred, str ty, str l, str r) {
+        const auto x = this.mk_ins(op, d)?;
+        x.pred = pred;
+        x.ts2 = ty;
+        x.a = l;
+        x.b = r;
+        this.emit(x)?;
+    }
+
+    !void e_bin(str d, str op, str ty, str l, str r) {
+        const auto x = this.mk_ins(op, d)?;
+        x.ts = ty;
+        x.a = l;
+        x.b = r;
+        this.emit(x)?;
+    }
+
+    !void e_cast(str d, str op, str from, str v, str to) {
+        const auto x = this.mk_ins(op, d)?;
+        x.ts2 = from;
+        x.a = v;
+        x.ts = to;
+        this.emit(x)?;
+    }
+
+    !void e_sel(str d, str c, str ty, str l, str r) {
+        const auto x = this.mk_ins("select", d)?;
+        x.c = c;
+        x.ts = ty;
+        x.a = l;
+        x.b = r;
+        this.emit(x)?;
+    }
+
+    !Ins* e_call(str d, str ret, str callee, List<Arg> args) {
+        const auto x = this.mk_ins("call", d)?;
+        x.ts = ret;
+        x.callee = callee;
+        x.args = args;
+        this.emit(x)?;
+        return x;
+    }
+
+    !void e_gep(str d, bool inb, str ty, str base, str it, str i0, str i1) {
+        const auto x = this.mk_ins("getelementptr", d)?;
+        x.inb = inb;
+        x.ts2 = ty;
+        x.a = base;
+        x.args = List<Arg>::init(a);
+        x.args.push(Arg{ .ts = it, .v = i0 })?;
+        if (i1.len > 0) { x.args.push(Arg{ .ts = it, .v = i1 })?; }
+        this.emit(x)?;
+    }
+
+    !void e_store(str ty, str v, str p) {
+        const auto x = this.mk_ins("store", "")?;
+        x.ts2 = ty;
+        x.b = v;
+        x.a = p;
+        this.emit(x)?;
+    }
+
+    !void e_load(str d, str ty, str p) {
+        const auto x = this.mk_ins("load", d)?;
+        x.ts = ty;
+        x.a = p;
+        this.emit(x)?;
+    }
+
+    !void e_phi(str d, str ty, str v1, str l1, str v2, str l2) {
+        const auto x = this.mk_ins("phi", d)?;
+        x.ts = ty;
+        x.phis = List<PhiIn>::init(a);
+        x.phis.push(PhiIn{ .v = v1, .pred = l1 })?;
+        x.phis.push(PhiIn{ .v = v2, .pred = l2 })?;
+        this.emit(x)?;
+    }
+
+    !Ins* mk_ins(str op, str dest) {
+        const auto x = a.create<Ins>()?;
+        x.op = op;
+        x.dest = dest;
+        return x;
+    }
+
+    CodeMark mark() {
+        if (code.len > 0 && code.items[code.len - 1].op.len == 0) { return CodeMark{ .n = code.len, .tail = code.items[code.len - 1].raw.len }; }
+        return CodeMark{ .n = code.len, .tail = -1 };
+    }
+
+    void reset(CodeMark m) {
+        code.len = m.n;
+        if (m.tail >= 0) { code.items[m.n - 1].raw.len = m.tail; }
+    }
+
+    !List<u8>*ftext() {
+        if (funcs.len > 0 && funcs.items[funcs.len - 1].op.len == 0) { return &funcs.items[funcs.len - 1].raw; }
+        const auto r = a.create<Ins>()?;
+        r.raw = List<u8>::init(a);
+        funcs.push(r)?;
+        return &r.raw;
+    }
+
+    !void flush_code() {
+        this.flush_list(&code)?;
+    }
+
+    !void flush_list(List<Ins*>* l) {
+        for (auto x : l.slice()) {
+            if (x.op.len == 0) { this.ftext()?.append(x.raw.slice())?; } else { funcs.push(x)?; }
+        }
+        l.len = 0;
+    }
+
+    !void output_head(List<u8>*out) {
+        out.append("; generated by zark (self-hosted)\n")?;
+        out.append(types_out.slice())?;
+        out.append("\n")?;
+        out.append(globals_out.slice())?;
+        out.append("\n")?;
+        out.append(decls_out.slice())?;
+        out.append("\n")?;
     }
 
     !void label(str name) {
-        if (!terminated) { sprint(&body, "  br label %{name}\n")?; }
-        sprint(&body, "{name}:\n")?;
+        if (!terminated) { this.e_ubr(name)?; }
+        code.push(this.mk_ins("label", name)?)?;
         last_line = 0;
         cur_label = name;
         terminated = false;
     }
 
     !void br(str l) {
-        sprint(this.ins()?, "  br label %{l}\n")?;
+        const auto x = this.mk_ins("br", "")?;
+        x.l1 = l;
+        this.emit(x)?;
         terminated = true;
     }
 
@@ -518,37 +693,48 @@ struct Gen {
             return name;
         }
         const auto al = this.align_of(ty)?;
+        const auto x = this.mk_ins("alloca", name)?;
+        x.ts = this.llty(ty)?;
         if (al > this.ll_align(ty)? || al > 8) {
             if (al > 16) { needs_llvm = true; }
-            sprint(&allocas, "  {name} = alloca {this.llty(ty)?}, align {al}\n")?;
-        } else {
-            sprint(&allocas, "  {name} = alloca {this.llty(ty)?}\n")?;
+            x.n = al as i64;
         }
+        allocas.push(x)?;
         return name;
     }
 
     !Value load(Type* ty, str ptr) {
         const auto t = this.tmp()?;
+        const auto x = this.mk_ins("load", t)?;
+        x.ts = this.llty(ty)?;
+        x.a = ptr;
         if (ty.vol) {
-            sprint(this.ins()?, "  {t} = load volatile {this.llty(ty)?}, ptr {ptr}\n")?;
+            x.vol = true;
+            this.emit(x)?;
             const auto plain = a.create<Type>()?;
             copy_raw(plain, ty);
             plain.vol = false;
             return Value{ .ty = plain, .v = t };
         }
-        const auto ua = this.vec_access_align(ty)?;
-        if (ua > 0) {
-            sprint(this.ins()?, "  {t} = load {this.llty(ty)?}, ptr {ptr}, align {ua}\n")?;
-            return Value{ .ty = ty, .v = t };
-        }
-        sprint(this.ins()?, "  {t} = load {this.llty(ty)?}, ptr {ptr}\n")?;
+        x.al = this.vec_access_align(ty)? as i64;
+        this.emit(x)?;
         return Value{ .ty = ty, .v = t };
+    }
+
+    !void store_ins(Value v, str ptr, bool vol, i64 al) {
+        const auto x = this.mk_ins("store", "")?;
+        x.ts2 = this.llty(v.ty)?;
+        x.b = v.v;
+        x.a = ptr;
+        x.vol = vol;
+        x.al = al;
+        this.emit(x)?;
     }
 
     !void store_to(Value v, Addr a) {
         if (v.ty.k == TK::Void) { return };
         if (a.ty.vol) {
-            sprint(this.ins()?, "  store volatile {this.llty(v.ty)?} {v.v}, ptr {a.v}\n")?;
+            this.store_ins(v, a.v, true, 0)?;
             return;
         }
         this.store(v, a.v)?;
@@ -556,12 +742,7 @@ struct Gen {
 
     !void store(Value v, str ptr) {
         if (v.ty.k == TK::Void) { return };
-        const auto ua = this.vec_access_align(v.ty)?;
-        if (ua > 0) {
-            sprint(this.ins()?, "  store {this.llty(v.ty)?} {v.v}, ptr {ptr}, align {ua}\n")?;
-            return;
-        }
-        sprint(this.ins()?, "  store {this.llty(v.ty)?} {v.v}, ptr {ptr}\n")?;
+        this.store_ins(v, ptr, false, this.vec_access_align(v.ty)? as i64)?;
     }
 
     !void zero_fill(Type* ty, str ptr) {
@@ -572,13 +753,13 @@ struct Gen {
         if (ty.k == TK::Array || ty.k == TK::Strct) {
             this.declare("llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)")?;
             const auto gp = this.tmp()?;
-            sprint(this.ins()?, "  {gp} = getelementptr {this.llty(ty)?}, ptr null, i32 1\n")?;
+            this.e_gep(gp, false, this.llty(ty)?, "null", "i32", "1", "")?;
             const auto sz = this.tmp()?;
-            sprint(this.ins()?, "  {sz} = ptrtoint ptr {gp} to i64\n")?;
+            this.e_cast(sz, "ptrtoint", "ptr", gp, "i64")?;
             sprint(this.ins()?, "  call void @llvm.memset.p0.i64(ptr {ptr}, i8 0, i64 {sz}, i1 false)\n")?;
             return;
         }
-        sprint(this.ins()?, "  store {this.llty(ty)?} zeroinitializer, ptr {ptr}\n")?;
+        this.e_store(this.llty(ty)?, "zeroinitializer", ptr)?;
     }
 
     i64 fidx(Type* t, i64 idx) {
@@ -602,19 +783,37 @@ struct Gen {
 
     !Value extract(Value agg, i64 idx, Type* ty) {
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = extractvalue {this.llty(agg.ty)?} {agg.v}, {this.fidx(agg.ty, idx)}\n")?;
+        const auto x = this.mk_ins("extractvalue", t)?;
+        x.ts2 = this.llty(agg.ty)?;
+        x.a = agg.v;
+        x.n = this.fidx(agg.ty, idx);
+        this.emit(x)?;
         return Value{ .ty = ty, .v = t };
     }
 
     !str insert(Type* agg_ty, str agg, Value v, i64 idx) {
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = insertvalue {this.llty(agg_ty)?} {agg}, {this.llty(v.ty)?} {v.v}, {this.fidx(agg_ty, idx)}\n")?;
+        const auto x = this.mk_ins("insertvalue", t)?;
+        x.ts = this.llty(agg_ty)?;
+        x.a = agg;
+        x.tsb = this.llty(v.ty)?;
+        x.b = v.v;
+        x.n = this.fidx(agg_ty, idx);
+        this.emit(x)?;
         return t;
     }
 
     !str gep_field(Type* agg_ty, str ptr, i64 idx) {
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = getelementptr {this.llty(agg_ty)?}, ptr {ptr}, i32 0, i32 {this.fidx(agg_ty, idx)}\n")?;
+        const auto x = this.mk_ins("getelementptr", t)?;
+        x.ts2 = this.llty(agg_ty)?;
+        x.a = ptr;
+        x.args = List<Arg>::init(a);
+        x.args.push(Arg{ .ts = "i32", .v = "0" })?;
+        auto nb = this.sb();
+        sprint(&nb, "{this.fidx(agg_ty, idx)}")?;
+        x.args.push(Arg{ .ts = "i32", .v = nb.slice() })?;
+        this.emit(x)?;
         return t;
     }
 
@@ -692,7 +891,10 @@ struct Gen {
         sc.vars.put(name, v)?;
         this.fact_clear(name);
         if (dbg && v.ptr.len > 3 && v.ptr[1] == 'v' && v.ptr[2] == '.') {
-            sprint(&allocas, "  ;@D {name} {v.ptr} {this.type_desc(v.ty)?}\n")?;
+            const auto r = a.create<Ins>()?;
+            r.raw = List<u8>::init(a);
+            sprint(&r.raw, "  ;@D {name} {v.ptr} {this.type_desc(v.ty)?}\n")?;
+            allocas.push(r)?;
         }
     }
 
@@ -905,19 +1107,13 @@ struct Gen {
     }
 
     !void output(List<u8>*out) {
-        out.append("; generated by zark (self-hosted)\n")?;
-        out.append(types_out.slice())?;
-        out.append("\n")?;
-        out.append(globals_out.slice())?;
-        out.append("\n")?;
-        out.append(decls_out.slice())?;
-        out.append("\n")?;
-        out.append(funcs_out.slice())?;
+        this.output_head(out)?;
+        for (auto x : funcs) { if (x.op.len == 0) { out.append(x.raw.slice())?; } else { ins_text(out, x)?; } }
         if (safety) { out.append("\nattributes #0 = {{ null_pointer_is_valid }}\n")?; }
     }
 
     !void gen_test_main(List<FnInst*> insts) {
-        const auto w = &funcs_out;
+        const auto w = this.ftext()?;
         this.declare("atoi", "declare i32 @atoi(ptr)")?;
         this.declare("dprintf", "declare i32 @dprintf(i32, ptr, ...)")?;
         this.declare("fflush", "declare i32 @fflush(ptr)")?;
@@ -937,7 +1133,7 @@ struct Gen {
     }
 
     !void gen_main_wrapper(FnInst* mi) {
-        const auto w = &funcs_out;
+        const auto w = this.ftext()?;
         w.append("define i32 @main(i32 %argc, ptr %argv) {{\nentry:\n")?;
         if (globals.has("__argc")) {
             w.append("  %argc64 = sext i32 %argc to i64\n  store i64 %argc64, ptr @g.__argc\n  store ptr %argv, ptr @g.__argv\n")?;
@@ -973,8 +1169,8 @@ struct Gen {
         file = decl.file;
         dbg = decl.file.len > 0 && decl.file[0] != '<';
         last_line = 0;
-        body = this.sb();
-        allocas = this.sb();
+        code = List<Ins*>::init(a);
+        allocas = List<Ins*>::init(a);
         scopes = List<Scope>::init(a);
         loops = List<Loop>::init(a);
         moved = List<MoveRec>::init(a);
@@ -1016,7 +1212,7 @@ struct Gen {
         if (safety) { hdr.append(") #0 {{\n")?; } else { hdr.append(") {{\n")?; }
         for (auto [i, cap] : fi.caps) {
             const auto cp = this.tmp()?;
-            sprint(this.ins()?, "  {cp} = getelementptr ptr, ptr %ctx, i64 {i}\n")?;
+            this.e_gep(cp, false, "ptr", "%ctx", "i64", this.txt("{i}")?, "")?;
             const auto pv = this.load(t_ptr_u8, cp)?;
             this.declare_var(cap.name, Var{ .ptr = pv.v, .ty = cap.ty, .mutable = cap.mutable }, decl.line)?;
         }
@@ -1025,7 +1221,7 @@ struct Gen {
         if (!terminated) {
             this.run_defers(scopes.len - 1, 0, false, false)?;
             if (fi.ret.k == TK::Void) {
-                sprint(this.ins()?, "  ret void\n")?;
+                this.e_ret("", "")?;
             } else if (fi.ret.k == TK::Errun && fi.ret.elem.k == TK::Void) {
                 sprint(this.ins()?, "  ret {{ i32 }} zeroinitializer\n")?;
             } else {
@@ -1034,20 +1230,21 @@ struct Gen {
                     eprintln("function '{decl.name}' does not return a value on every path; add a 'return' at the end");
                     return error.CompileFailed;
                 }
-                sprint(this.ins()?, "  unreachable\n")?;
+                this.e_unr()?;
             }
             terminated = true;
         }
         scopes.len -= 1;
 
-        const auto w = &funcs_out;
+        const auto w = this.ftext()?;
         w.append(hdr.slice())?;
         w.append("entry:\n")?;
         if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
-        w.append(allocas.slice())?;
-        w.append(body.slice())?;
-        this.emit_colds(w)?;
-        w.append("}\n\n")?;
+        this.flush_list(&allocas)?;
+        this.flush_code()?;
+        const auto tail = this.ftext()?;
+        this.emit_colds(tail)?;
+        tail.append("}\n\n")?;
     }
 
     i64 local_scope(str name) {
@@ -1227,10 +1424,10 @@ struct Gen {
     g.types_out = List<u8>::init(a);
     g.globals_out = List<u8>::init(a);
     g.decls_out = List<u8>::init(a);
-    g.funcs_out = List<u8>::init(a);
+    g.funcs = List<Ins*>::init(a);
     g.c_thunks = List<FnInst*>::init(a);
-    g.body = List<u8>::init(a);
-    g.allocas = List<u8>::init(a);
+    g.code = List<Ins*>::init(a);
+    g.allocas = List<Ins*>::init(a);
     g.cts = Map<Expr*>::init(a);
     g.moved = List<MoveRec>::init(a);
     g.colds = List<Cold>::init(a);
