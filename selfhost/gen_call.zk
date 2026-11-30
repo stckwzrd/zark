@@ -1046,7 +1046,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
     const auto sv_term = terminated;
     const auto sv_af = af;
     code = List<Ins*>::init(a);
-    allocas = this.sb();
+    allocas = List<Ins*>::init(a);
     ntmp = 0;
     nlbl = 0;
     dbg = false;
@@ -1208,7 +1208,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
 
     const auto w = this.ftext()?;
     w.append(hdr.slice())?;
-    w.append(allocas.slice())?;
+    this.flush_list(&allocas)?;
     this.flush_code()?;
     this.ftext()?.append("}\n\n")?;
 }

@@ -226,7 +226,7 @@ void Gen::set_await(Expr* e) {
     dbg = decl.file.len > 0 && decl.file[0] != '<';
     last_line = 0;
     code = List<Ins*>::init(a);
-    allocas = this.sb();
+    allocas = List<Ins*>::init(a);
     scopes = List<Scope>::init(a);
     loops = List<Loop>::init(a);
     moved = List<MoveRec>::init(a);
@@ -321,16 +321,17 @@ void Gen::set_await(Expr* e) {
     if (safety) { w.append(" #0 {{\nentry:\n")?; } else { w.append(" {{\nentry:\n")?; }
     if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
     for (auto [i, sl] : af.slots) { sprint(w, "  {sl} = getelementptr {fty}, ptr %a.0, i32 0, i32 {this.fidx(ft, i)}\n")?; }
-    w.append(allocas.slice())?;
-    sprint(w, "  %as.s = load i32, ptr {st}\n")?;
+    this.flush_list(&allocas)?;
+    const auto w2 = this.ftext()?;
+    sprint(w2, "  %as.s = load i32, ptr {st}\n")?;
     const auto n = af.resumes.len;
     for (auto k : 0..n + 1) {
         auto to = "astart";
         if (k > 0) { to = af.resumes.get(k - 1); }
         if (k == n) {
-            sprint(w, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %abad\n")?;
+            sprint(w2, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %abad\n")?;
         } else {
-            sprint(w, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %asn{k}\nasn{k}:\n")?;
+            sprint(w2, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %asn{k}\nasn{k}:\n")?;
         }
     }
     this.flush_code()?;

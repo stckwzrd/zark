@@ -147,7 +147,7 @@ struct Gen {
     i64 nstr;
 
     List<Ins*> code;
-    List<u8> allocas;
+    List<Ins*> allocas;
     i64 ntmp;
     i64 nlbl;
     List<Scope> scopes;
@@ -571,10 +571,14 @@ struct Gen {
     }
 
     !void flush_code() {
-        for (auto x : code) {
+        this.flush_list(&code)?;
+    }
+
+    !void flush_list(List<Ins*>* l) {
+        for (auto x : l.slice()) {
             if (x.op.len == 0) { this.ftext()?.append(x.raw.slice())?; } else { funcs.push(x)?; }
         }
-        code.len = 0;
+        l.len = 0;
     }
 
     !void output_head(List<u8>*out) {
@@ -654,12 +658,13 @@ struct Gen {
             return name;
         }
         const auto al = this.align_of(ty)?;
+        const auto x = this.mk_ins("alloca", name)?;
+        x.ts = this.llty(ty)?;
         if (al > this.ll_align(ty)? || al > 8) {
             if (al > 16) { needs_llvm = true; }
-            sprint(&allocas, "  {name} = alloca {this.llty(ty)?}, align {al}\n")?;
-        } else {
-            sprint(&allocas, "  {name} = alloca {this.llty(ty)?}\n")?;
+            x.n = al as i64;
         }
+        allocas.push(x)?;
         return name;
     }
 
@@ -851,7 +856,10 @@ struct Gen {
         sc.vars.put(name, v)?;
         this.fact_clear(name);
         if (dbg && v.ptr.len > 3 && v.ptr[1] == 'v' && v.ptr[2] == '.') {
-            sprint(&allocas, "  ;@D {name} {v.ptr} {this.type_desc(v.ty)?}\n")?;
+            const auto r = a.create<Ins>()?;
+            r.raw = List<u8>::init(a);
+            sprint(&r.raw, "  ;@D {name} {v.ptr} {this.type_desc(v.ty)?}\n")?;
+            allocas.push(r)?;
         }
     }
 
@@ -1127,7 +1135,7 @@ struct Gen {
         dbg = decl.file.len > 0 && decl.file[0] != '<';
         last_line = 0;
         code = List<Ins*>::init(a);
-        allocas = this.sb();
+        allocas = List<Ins*>::init(a);
         scopes = List<Scope>::init(a);
         loops = List<Loop>::init(a);
         moved = List<MoveRec>::init(a);
@@ -1197,7 +1205,7 @@ struct Gen {
         w.append(hdr.slice())?;
         w.append("entry:\n")?;
         if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
-        w.append(allocas.slice())?;
+        this.flush_list(&allocas)?;
         this.flush_code()?;
         const auto tail = this.ftext()?;
         this.emit_colds(tail)?;
@@ -1384,7 +1392,7 @@ struct Gen {
     g.funcs = List<Ins*>::init(a);
     g.c_thunks = List<FnInst*>::init(a);
     g.code = List<Ins*>::init(a);
-    g.allocas = List<u8>::init(a);
+    g.allocas = List<Ins*>::init(a);
     g.cts = Map<Expr*>::init(a);
     g.moved = List<MoveRec>::init(a);
     g.colds = List<Cold>::init(a);
