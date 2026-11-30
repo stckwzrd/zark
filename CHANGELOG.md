@@ -7,7 +7,24 @@ and the standard library may still change before the release.
 
 ## [Unreleased]
 
+## [0.6.0-pre.2] - 2026-11-30
+
 One way to write each thing. The old spellings are compile errors that say what to write.
+
+### Added
+- A package manager: `zark.lock` and the `zark fetch`, `update`, `add` and `remove` commands.
+  A git dependency can carry C headers and sources; a dependency without `rev` follows the
+  default branch; duplicate, conflicting or mismatched dependency urls are rejected.
+- Iterator loops and paired loops over a container.
+- `import "std/builtin" as builtin;` gives the target and build mode as constants, and
+  `comptime if` picks a branch by them.
+- Standard library: `Box`, `Rc` and `Weak` (`std/smart`); `Deque`, `LinkedList`, `BitSet`
+  and `Pool` (`std/collections`); `Arc` with weak references, `RwLock`, `Semaphore`,
+  `Locked`, `AtomicBool`, `AtomicU` and `Channel.try_send` (`std/thread`); composable, buffered and bounded readers
+  and streaming file and binary I/O (`std/io`, `std/file`, `std/binary`); a streaming CSV
+  reader and writer (`std/csv`); hex and padded Base64 (`std/encoding`); child process
+  management (`std/os`).
+- The language server shows the compiler's type of a local.
 
 ### Changed
 - `::` names what belongs to a type, module or enum (`List<i64>::init`, `Color::Red`,
@@ -26,12 +43,16 @@ One way to write each thing. The old spellings are compile errors that say what 
 - Build modes are the default (checked), `-O` (checked, optimized) and `--release`. `--fast`,
   `--fast-math`, `--no-safety` and `--check-overflow` are gone, and so are the `std/builtin`
   constants `fast` and `overflow_checks`.
+- A typed sema layer checks every expression, and function bodies go to the backends as
+  instructions instead of IR text. Arena chunks grow and large ones use huge pages, so the
+  compiler builds itself about 30% faster.
 
 ### Fixed
 - Inside a method, a bare field name (`l` instead of `this.l`) skipped the checks for copying or
   moving a resource out from behind a pointer.
 - Inside a module, a bare field name that matched a function of the module called the function.
 - A union pattern or `x is T::V` accepted a variant of another type with the same variant name.
+- A field or variant declared twice is an error.
 
 ## [0.6.0-pre] - 2026-11-27
 
