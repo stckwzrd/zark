@@ -11,15 +11,32 @@ mkdir -p tests
 cp -r "$R/tests/cxxbind" tests/
 
 names="enums externc consts sysfilter free resolve broken shadow flat cexpr scope oper misc msgs layout value bits anon rec spec methods lifetime overload defaults ops clash inherit tmpl stdtypes dupkey escape minors dtor deleted init alias implicit skiprec redecl constpair abstract anonns packedenum inline cvspec fmt macros boxspec boxclash boxauto refalias userdef opsuf basedtor refval specuse arrarg"
-for name in $names; do
-    flags=
+par() {
+    if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 43 ]; then "$@"; return; fi
+    while [ "$(jobs -rp | wc -l)" -ge "$(nproc 2>/dev/null || echo 4)" ]; do wait -n; done
+    local k
+    k=$(echo "$*" | tr ' ' .)
+    ( "$@" > "par.$k.log" 2>&1 || touch "par.$k.failed" ) &
+}
+par_done() {
+    wait
+    for f in par.*.failed; do
+        [ -e "$f" ] || continue
+        cat "${f%.failed}.log"
+        exit 1
+    done
+}
+one() {
+    local name=$1 flags=
     case $name in broken|misc|msgs) flags=-std=c++20 ;; esac
     timeout 20 "$ZARK" cbind "tests/cxxbind/$name.hpp" $flags > "$name.zk" 2> "$name.err" || fail "$name: exit $?: $(cat "$name.err")"
     diff -u <(nohid "tests/cxxbind/$name.out") <(nohid "$name.zk") || fail "$name: output differs"
     diff -u "tests/cxxbind/$name.err" "$name.err" || fail "$name: warnings differ"
     printf 'import "%s.zk";\nvoid main() {}\n' "$name" > "use_$name.zk"
     "$ZARK" ir "use_$name.zk" > /dev/null || fail "$name: bindings do not compile"
-done
+}
+for name in $names; do par one "$name"; done
+par_done
 
 "$ZARK" cbind tests/cxxbind/layout.hpp --arch aarch64 --os linux > layout.a64.zk 2> /dev/null || fail "layout a64: exit $?"
 diff -u <(nohid tests/cxxbind/layout.a64.out) <(nohid layout.a64.zk) || fail "layout a64: output differs"

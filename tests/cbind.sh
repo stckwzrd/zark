@@ -23,32 +23,48 @@ golden() {
 hostos=linux
 [ "$(uname -s)" = Darwin ] && hostos=macos
 names="scalars structs params layout names consts clash shorten unions unionval fnptr flex ambig inline wrapfix align16 vars bits"
-for name in $names; do
-    flags="-fsigned-char"
+par() {
+    if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 43 ]; then "$@"; return; fi
+    while [ "$(jobs -rp | wc -l)" -ge "$(nproc 2>/dev/null || echo 4)" ]; do wait -n; done
+    local k
+    k=$(echo "$*" | tr ' ' .)
+    ( "$@" > "par.$k.log" 2>&1 || touch "par.$k.failed" ) &
+}
+par_done() {
+    wait
+    for f in par.*.failed; do
+        [ -e "$f" ] || continue
+        cat "${f%.failed}.log"
+        exit 1
+    done
+}
+host() {
+    local name=$1 flags="-fsigned-char" exp=$1
     [ "$name" = shorten ] && flags="$flags -fshort-enums"
-    exp=$name
     [ $a64 = 1 ] && exp=$(golden $hostos $name)
     timeout 20 "$ZARK" cbind "tests/cbind/$name.h" $flags > "$name.zk" 2> "$name.err" || fail "$name: exit $?: $(cat "$name.err")"
     diff -u <(nohid "tests/cbind/$exp.out") <(nohid "$name.zk") || fail "$name: output differs"
     diff -u "tests/cbind/$exp.err" "$name.err" || fail "$name: warnings differ"
     printf 'import "%s.zk";\nvoid main() {}\n' "$name" > "use_$name.zk"
     "$ZARK" ir "use_$name.zk" > /dev/null || fail "$name: bindings do not compile"
-done
-
+}
+cross() {
+    local os=$1 name=$2 flags="-fsigned-char" exp
+    [ "$name" = shorten ] && flags="$flags -fshort-enums"
+    exp=$(golden $os $name)
+    timeout 20 "$ZARK" cbind "tests/cbind/$name.h" $flags --arch aarch64 --os $os > "a64_${os}_$name.zk" 2> "a64_${os}_$name.err" || fail "$name aarch64 $os: exit $?: $(cat "a64_${os}_$name.err")"
+    diff -u <(nohid "tests/cbind/$exp.out") <(nohid "a64_${os}_$name.zk") || fail "$name aarch64 $os: output differs"
+    diff -u "tests/cbind/$exp.err" "a64_${os}_$name.err" || fail "$name aarch64 $os: warnings differ"
+    printf 'import "a64_%s_%s.zk";\nvoid main() {}\n' "$os" "$name" > "use_a64_${os}_$name.zk"
+    "$ZARK" ir --arch aarch64 --os $os "use_a64_${os}_$name.zk" > /dev/null || fail "$name aarch64 $os: bindings do not compile"
+}
+for name in $names; do par host "$name"; done
 if [ $a64 = 0 ]; then
     for os in linux macos; do
-        for name in $names; do
-            flags="-fsigned-char"
-            [ "$name" = shorten ] && flags="$flags -fshort-enums"
-            exp=$(golden $os $name)
-            timeout 20 "$ZARK" cbind "tests/cbind/$name.h" $flags --arch aarch64 --os $os > "a64_$name.zk" 2> "a64_$name.err" || fail "$name aarch64 $os: exit $?: $(cat "a64_$name.err")"
-            diff -u <(nohid "tests/cbind/$exp.out") <(nohid "a64_$name.zk") || fail "$name aarch64 $os: output differs"
-            diff -u "tests/cbind/$exp.err" "a64_$name.err" || fail "$name aarch64 $os: warnings differ"
-            printf 'import "a64_%s.zk";\nvoid main() {}\n' "$name" > "use_a64_$name.zk"
-            "$ZARK" ir --arch aarch64 --os $os "use_a64_$name.zk" > /dev/null || fail "$name aarch64 $os: bindings do not compile"
-        done
+        for name in $names; do par cross "$os" "$name"; done
     done
 fi
+par_done
 
 for sign in signed unsigned; do
     exp=out

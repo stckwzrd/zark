@@ -52,24 +52,26 @@ function parseInfo(info) {
   return { lang, flags, opts }
 }
 
-function runZark(page, line, code, mode, extra, withArgs) {
-  const key = crypto.createHash("sha1").update(ZARK_STAMP + mode + "\0" + code + "\0" + JSON.stringify(extra) + withArgs.join(" ")).digest("hex")
-  if (cache[key]) {
-    if (mode === "error" && cache[key].code === 0) failures.push(`${page}:${line}: example marked 'error' compiled and ran`)
-    return cache[key]
-  }
-  const dir = path.join(TMP, key.slice(0, 12))
+let pending = null
+
+function prepare(job) {
+  const dir = path.join(TMP, job.key.slice(0, 12))
   fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, "main.zk"), code)
-  for (const [name, text] of Object.entries(extra)) {
+  fs.writeFileSync(path.join(dir, "main.zk"), job.code)
+  for (const [name, text] of Object.entries(job.extra)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
     fs.writeFileSync(path.join(dir, name), text)
   }
-  const verb = mode === "test" ? "test" : "run"
-  const args = [verb, "main.zk", ...withArgs]
-  const r = cp.spawnSync(ZARK, args, { cwd: dir, encoding: "utf8", timeout: 60000 })
-  let out = (r.stdout || "") + (r.stderr || "")
+  return dir
+}
+
+function zarkArgs(job) {
+  return [job.mode === "test" ? "test" : "run", "main.zk", ...job.withArgs]
+}
+
+function finish(job, dir, stdout, stderr, status) {
+  let out = (stdout || "") + (stderr || "")
   out = out.split(dir + "/").join("").split(dir).join(".").replace(/\n+$/, "")
   // A crash backtrace prints addresses and the host libc path; neither is part of
   // what the example teaches, and both differ between machines and runs.
@@ -86,10 +88,55 @@ function runZark(page, line, code, mode, extra, withArgs) {
     let i = 0
     out = lines.map((l) => (l.startsWith("leak: block #") ? leaks[i++] : l)).join("\n")
   }
-  const res = { out, code: r.status === null ? -1 : r.status }
-  if (mode === "error" && res.code === 0) failures.push(`${page}:${line}: example marked 'error' compiled and ran`)
-  cache[key] = res
+  const res = { out, code: status === null ? -1 : status }
+  cache[job.key] = res
   return res
+}
+
+function runZark(page, line, code, mode, extra, withArgs) {
+  const key = crypto.createHash("sha1").update(ZARK_STAMP + mode + "\0" + code + "\0" + JSON.stringify(extra) + withArgs.join(" ")).digest("hex")
+  if (cache[key]) {
+    if (mode === "error" && cache[key].code === 0) failures.push(`${page}:${line}: example marked 'error' compiled and ran`)
+    return cache[key]
+  }
+  const job = { key, code, mode, extra: { ...extra }, withArgs: withArgs.slice() }
+  if (pending) {
+    pending.set(key, job)
+    return { out: "", code: 0 }
+  }
+  const dir = prepare(job)
+  const r = cp.spawnSync(ZARK, zarkArgs(job), { cwd: dir, encoding: "utf8", timeout: 60000 })
+  const res = finish(job, dir, r.stdout, r.stderr, r.status)
+  if (mode === "error" && res.code === 0) failures.push(`${page}:${line}: example marked 'error' compiled and ran`)
+  return res
+}
+
+function runAsync(job) {
+  return new Promise((resolve) => {
+    const dir = prepare(job)
+    const p = cp.spawn(ZARK, zarkArgs(job), { cwd: dir })
+    p.stdin.end()
+    let out = ""
+    let err = ""
+    p.stdout.setEncoding("utf8")
+    p.stderr.setEncoding("utf8")
+    p.stdout.on("data", (d) => (out += d))
+    p.stderr.on("data", (d) => (err += d))
+    const timer = setTimeout(() => p.kill("SIGKILL"), 60000)
+    p.on("close", (code) => {
+      clearTimeout(timer)
+      finish(job, dir, out, err, code)
+      resolve()
+    })
+  })
+}
+
+async function runAll(jobs) {
+  let next = 0
+  const worker = async () => {
+    while (next < jobs.length) await runAsync(jobs[next++])
+  }
+  await Promise.all(Array.from({ length: require("os").cpus().length }, worker))
 }
 
 let ZARK_STAMP = ""
@@ -108,6 +155,14 @@ async function main() {
   fs.copyFileSync(path.join(__dirname, "site.js"), path.join(OUT, "assets", "site.js"))
   fs.writeFileSync(path.join(OUT, ".nojekyll"), "")
   fs.mkdirSync(TMP, { recursive: true })
+  pending = new Map()
+  for (const L of LANGS) {
+    if (fs.existsSync(path.join(__dirname, L.pages))) await buildSite(hl, L)
+  }
+  const jobs = [...pending.values()]
+  pending = null
+  await runAll(jobs)
+  failures.length = 0
   for (const L of LANGS) {
     if (fs.existsSync(path.join(__dirname, L.pages))) await buildSite(hl, L)
   }
@@ -238,10 +293,11 @@ ${pager}
     fs.writeFileSync(path.join(OUTD, p.name + ".html"), page)
   }
   fs.writeFileSync(path.join(OUTD, "search-index.json"), JSON.stringify(index))
-  console.log(`built ${pages.length} pages (${L.code})`)
+  if (!pending) console.log(`built ${pages.length} pages (${L.code})`)
 }
 
 function codeHtml(hl, code, lang, title) {
+  if (pending) return ""
   const known = ["zark", "sh", "c", "cpp", "json", "text", "zig", "rust", "go", "python", "javascript"]
   const l = known.includes(lang) ? lang : "text"
   const body = hl.codeToHtml(code.replace(/\n$/, ""), { lang: l, themes: { light: "github-light", dark: "github-dark" }, defaultColor: false })
