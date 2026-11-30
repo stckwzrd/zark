@@ -277,7 +277,7 @@ void Gen::set_await(Expr* e) {
     this.e_cbr(cf0.v, lc0, lg0)?;
     terminated = true;
     this.label(lc0)?;
-    sprint(this.ins()?, "  store i32 -1, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", "-1", af.slots.get(0))?;
     const auto p0 = this.union_of(af.poll, field_index(af.poll.si, "Pending"), Value{ .ty = null, .v = "" })?;
     this.e_ret(this.llty(af.poll)?, p0.v)?;
     terminated = true;
@@ -369,7 +369,7 @@ void Gen::set_await(Expr* e) {
     const auto af = af;
     const auto lr = this.new_label("aresume")?;
     af.resumes.push(lr)?;
-    sprint(this.ins()?, "  store i32 {af.resumes.len}, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", this.txt("{af.resumes.len}")?, af.slots.get(0))?;
     this.label(lr)?;
     const auto lcan = this.new_label("acancel")?;
     const auto lok = this.new_label("anormal")?;
@@ -387,7 +387,7 @@ void Gen::set_await(Expr* e) {
         }
     }
     this.run_defers(scopes.len - 1, 0, true, false)?;
-    sprint(this.ins()?, "  store i32 -1, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", "-1", af.slots.get(0))?;
     const auto pc = this.union_of(af.poll, field_index(af.poll.si, "Pending"), Value{ .ty = null, .v = "" })?;
     this.e_ret(this.llty(af.poll)?, pc.v)?;
     terminated = true;
@@ -425,7 +425,7 @@ void Gen::set_await(Expr* e) {
     auto rv = v;
     if (v.ty.k == TK::Void) { rv = Value{ .ty = t_bool, .v = "true" }; }
     this.store(rv, af.result)?;
-    sprint(this.ins()?, "  store i32 -1, ptr {af.slots.get(0)}\n")?;
+    this.e_store("i32", "-1", af.slots.get(0))?;
     const auto r = this.union_of(af.poll, field_index(af.poll.si, "Ready"), rv)?;
     this.e_ret(this.llty(af.poll)?, r.v)?;
 }

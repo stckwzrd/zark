@@ -556,6 +556,21 @@ struct Gen {
         this.emit(x)?;
     }
 
+    !void e_store(str ty, str v, str p) {
+        const auto x = this.mk_ins("store", "")?;
+        x.ts2 = ty;
+        x.b = v;
+        x.a = p;
+        this.emit(x)?;
+    }
+
+    !void e_load(str d, str ty, str p) {
+        const auto x = this.mk_ins("load", d)?;
+        x.ts = ty;
+        x.a = p;
+        this.emit(x)?;
+    }
+
     !void e_phi(str d, str ty, str v1, str l1, str v2, str l2) {
         const auto x = this.mk_ins("phi", d)?;
         x.ts = ty;
@@ -744,7 +759,7 @@ struct Gen {
             sprint(this.ins()?, "  call void @llvm.memset.p0.i64(ptr {ptr}, i8 0, i64 {sz}, i1 false)\n")?;
             return;
         }
-        sprint(this.ins()?, "  store {this.llty(ty)?} zeroinitializer, ptr {ptr}\n")?;
+        this.e_store(this.llty(ty)?, "zeroinitializer", ptr)?;
     }
 
     i64 fidx(Type* t, i64 idx) {

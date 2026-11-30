@@ -351,12 +351,12 @@ bool can_coerce(Type* from, Type* to) {
                 if (v.ty.elem.k == TK::Int) {
                     this.e_bin(t, "sub", this.llty(v.ty)?, "zeroinitializer", v.v)?;
                 } else {
-                    sprint(this.ins()?, "  {t} = fneg {this.llty(v.ty)?} {v.v}\n")?;
+                    this.e_bin(t, "fneg", this.llty(v.ty)?, v.v, "")?;
                 }
             } else if (v.ty.k == TK::Int) {
                 this.e_bin(t, "sub", this.llty(v.ty)?, "0", v.v)?;
             } else if (v.ty.k == TK::Float) {
-                sprint(this.ins()?, "  {t} = fneg {this.llty(v.ty)?} {v.v}\n")?;
+                this.e_bin(t, "fneg", this.llty(v.ty)?, v.v, "")?;
             } else {
                 this.err(e.line); eprintln("cannot negate '{this.type_name(v.ty)?}'");
                 return error.CompileFailed;
@@ -523,7 +523,7 @@ bool has_defaults(Type* t) {
             caps.push(CapInfo{ .name = cn, .ty = v.ty, .mutable = v.mutable })?;
             const auto slot = this.tmp()?;
             this.e_gep(slot, false, this.txt("[{fd.captures.len} x ptr]")?, ctx, "i64", "0", this.txt("{i}")?)?;
-            sprint(this.ins()?, "  store ptr {v.ptr}, ptr {slot}\n")?;
+            this.e_store("ptr", v.ptr, slot)?;
         }
     }
     auto params = List<Type*>::init(a);
@@ -551,7 +551,7 @@ bool has_defaults(Type* t) {
 !Value Gen::union_of(Type* t, i64 idx, Value payload) {
     const auto slot = this.alloca(t, "u")?;
     const auto tp = this.gep_field(t, slot, 0)?;
-    sprint(this.ins()?, "  store i32 {idx}, ptr {tp}\n")?;
+    this.e_store("i32", this.txt("{idx}")?, tp)?;
     if (payload.ty != null) {
         const auto pp = this.gep_field(t, slot, 1)?;
         this.store(payload, pp)?;
@@ -574,7 +574,7 @@ bool has_defaults(Type* t) {
     if (pty.k == TK::Void && payload != null) { this.err(line); eprintln("'{si.display}.{variant}' has no payload"); return error.CompileFailed; }
     const auto slot = this.alloca(t, "u")?;
     const auto tp = this.gep_field(t, slot, 0)?;
-    sprint(this.ins()?, "  store i32 {idx}, ptr {tp}\n")?;
+    this.e_store("i32", this.txt("{idx}")?, tp)?;
     if (payload != null) {
         const auto v = this.coerce(this.gen_expr(payload, pty)?, pty, line)?;
         const auto pp = this.gep_field(t, slot, 1)?;
@@ -823,7 +823,7 @@ bool has_defaults(Type* t) {
     const auto t = this.tmp()?;
     auto op = "zext";
     if (v.ty.signed) { op = "sext"; }
-    sprint(this.ins()?, "  {t} = {op} {this.llty(v.ty)?} {v.v} to i64\n")?;
+    this.e_cast(t, op, this.llty(v.ty)?, v.v, "i64")?;
     return Value{ .ty = t_i64, .v = t };
 }
 
@@ -873,7 +873,9 @@ bool has_defaults(Type* t) {
         const auto c1 = this.tmp()?;
         const auto c2 = this.tmp()?;
         const auto cc = this.tmp()?;
-        sprint(this.ins()?, "  {c1} = icmp ugt i64 {hi}, {len}\n  {c2} = icmp ugt i64 {lo}, {hi}\n  {cc} = or i1 {c1}, {c2}\n")?;
+        this.e_cmp(c1, "icmp", "ugt", "i64", hi, len)?;
+        this.e_cmp(c2, "icmp", "ugt", "i64", lo, hi)?;
+        this.e_bin(cc, "or", "i1", c1, c2)?;
         auto lead = List<str>::init(a);
         lead.push(lo)?;
         lead.push(hi)?;
@@ -1030,7 +1032,7 @@ str operator_name(Tag t) {
         const auto t = this.tmp()?;
         auto op = "zext";
         if (v.ty.signed) { op = "sext"; }
-        sprint(this.ins()?, "  {t} = {op} {this.llty(v.ty)?} {v.v} to {this.llty(to)?}\n")?;
+        this.e_cast(t, op, this.llty(v.ty)?, v.v, this.llty(to)?)?;
         return Value{ .ty = to, .v = t };
     }
     if (to.k == TK::Func) { return Value{ .ty = to, .v = "null" } };
@@ -1122,10 +1124,15 @@ str operator_name(Tag t) {
             const auto b = this.tmp()?;
             const auto ca = this.tmp()?;
             const auto cb = this.tmp()?;
-            sprint(this.ins()?, "  {a} = add i64 {l.v}, 2147483648\n  {b} = add i64 {r.v}, 2147483648\n  {ca} = icmp ult i64 {a}, 4294967296\n  {cb} = icmp ult i64 {b}, 4294967296\n  {fast} = and i1 {ca}, {cb}\n")?;
+            this.e_bin(a, "add", "i64", l.v, "2147483648")?;
+            this.e_bin(b, "add", "i64", r.v, "2147483648")?;
+            this.e_cmp(ca, "icmp", "ult", "i64", a, "4294967296")?;
+            this.e_cmp(cb, "icmp", "ult", "i64", b, "4294967296")?;
+            this.e_bin(fast, "and", "i1", ca, cb)?;
         } else {
             const auto o = this.tmp()?;
-            sprint(this.ins()?, "  {o} = or i64 {l.v}, {r.v}\n  {fast} = icmp ult i64 {o}, 4294967296\n")?;
+            this.e_bin(o, "or", "i64", l.v, r.v)?;
+            this.e_cmp(fast, "icmp", "ult", "i64", o, "4294967296")?;
         }
         this.e_cbr(fast, lcont, lslow)?;
         terminated = true;
@@ -1138,13 +1145,21 @@ str operator_name(Tag t) {
         const auto b = this.tmp()?;
         const auto m = this.tmp()?;
         const auto w = this.tmp()?;
-        sprint(this.ins()?, "  {a} = {ext} {ty} {l.v} to i64\n  {b} = {ext} {ty} {r.v} to i64\n  {m} = mul i64 {a}, {b}\n  {w} = {ext} {ty} {res} to i64\n  {c} = icmp ne i64 {w}, {m}\n")?;
+        this.e_cast(a, ext, ty, l.v, "i64")?;
+        this.e_cast(b, ext, ty, r.v, "i64")?;
+        this.e_bin(m, "mul", "i64", a, b)?;
+        this.e_cast(w, ext, ty, res, "i64")?;
+        this.e_cmp(c, "icmp", "ne", "i64", w, m)?;
     } else if (op == Tag::star && !sg) {
         const auto nz = this.tmp()?;
         const auto ls = this.tmp()?;
         const auto q = this.tmp()?;
         const auto ne = this.tmp()?;
-        sprint(this.ins()?, "  {nz} = icmp ne i64 {l.v}, 0\n  {ls} = select i1 {nz}, i64 {l.v}, i64 1\n  {q} = udiv i64 {res}, {ls}\n  {ne} = icmp ne i64 {q}, {r.v}\n  {c} = and i1 {nz}, {ne}\n")?;
+        this.e_cmp(nz, "icmp", "ne", "i64", l.v, "0")?;
+        this.e_sel(ls, nz, "i64", l.v, "1")?;
+        this.e_bin(q, "udiv", "i64", res, ls)?;
+        this.e_cmp(ne, "icmp", "ne", "i64", q, r.v)?;
+        this.e_bin(c, "and", "i1", nz, ne)?;
     } else if (op == Tag::star) {
         const auto z = this.tmp()?;
         const auto m1 = this.tmp()?;
@@ -1156,7 +1171,17 @@ str operator_name(Tag t) {
         const auto c1 = this.tmp()?;
         const auto rmin = this.tmp()?;
         const auto c2 = this.tmp()?;
-        sprint(this.ins()?, "  {z} = icmp eq i64 {l.v}, 0\n  {m1} = icmp eq i64 {l.v}, -1\n  {sp} = or i1 {z}, {m1}\n  {ls} = select i1 {sp}, i64 1, i64 {l.v}\n  {q} = sdiv i64 {res}, {ls}\n  {qne} = icmp ne i64 {q}, {r.v}\n  {nsp} = xor i1 {sp}, true\n  {c1} = and i1 {nsp}, {qne}\n  {rmin} = icmp eq i64 {r.v}, -9223372036854775808\n  {c2} = and i1 {m1}, {rmin}\n  {c} = or i1 {c1}, {c2}\n")?;
+        this.e_cmp(z, "icmp", "eq", "i64", l.v, "0")?;
+        this.e_cmp(m1, "icmp", "eq", "i64", l.v, "-1")?;
+        this.e_bin(sp, "or", "i1", z, m1)?;
+        this.e_sel(ls, sp, "i64", "1", l.v)?;
+        this.e_bin(q, "sdiv", "i64", res, ls)?;
+        this.e_cmp(qne, "icmp", "ne", "i64", q, r.v)?;
+        this.e_bin(nsp, "xor", "i1", sp, "true")?;
+        this.e_bin(c1, "and", "i1", nsp, qne)?;
+        this.e_cmp(rmin, "icmp", "eq", "i64", r.v, "-9223372036854775808")?;
+        this.e_bin(c2, "and", "i1", m1, rmin)?;
+        this.e_bin(c, "or", "i1", c1, c2)?;
     } else if (!sg && op == Tag::plus) {
         this.e_cmp(c, "icmp", "ult", ty, res, l.v)?;
     } else if (!sg) {
@@ -1166,11 +1191,14 @@ str operator_name(Tag t) {
         const auto y = this.tmp()?;
         const auto z = this.tmp()?;
         if (op == Tag::plus) {
-            sprint(this.ins()?, "  {x} = xor {ty} {l.v}, {res}\n  {y} = xor {ty} {r.v}, {res}\n")?;
+            this.e_bin(x, "xor", ty, l.v, res)?;
+            this.e_bin(y, "xor", ty, r.v, res)?;
         } else {
-            sprint(this.ins()?, "  {x} = xor {ty} {l.v}, {r.v}\n  {y} = xor {ty} {l.v}, {res}\n")?;
+            this.e_bin(x, "xor", ty, l.v, r.v)?;
+            this.e_bin(y, "xor", ty, l.v, res)?;
         }
-        sprint(this.ins()?, "  {z} = and {ty} {x}, {y}\n  {c} = icmp slt {ty} {z}, 0\n")?;
+        this.e_bin(z, "and", ty, x, y)?;
+        this.e_cmp(c, "icmp", "slt", ty, z, "0")?;
     }
     this.guard(c, "__ovf", List<str>::init(a), line)?;
     if (mul64) {
@@ -1222,9 +1250,16 @@ bool is_vec(Type* t) { return t.k == TK::Array && t.vec; }
     const auto r3 = this.tmp()?;
     auto op = "fptoui";
     if (to.signed) { op = "fptosi"; }
-    sprint(this.ins()?, "  {nan} = fcmp une {from} {v.v}, {v.v}\n  {lo} = fcmp ole {from} {v.v}, {lo_c}\n  {hi} = fcmp oge {from} {v.v}, {hi_c}\n")?;
-    sprint(this.ins()?, "  {bad1} = or i1 {lo}, {hi}\n  {bad2} = or i1 {bad1}, {nan}\n  {safe} = select i1 {bad2}, {from} {zero}, {from} {v.v}\n")?;
-    sprint(this.ins()?, "  {raw} = {op} {from} {safe} to {tt}\n  {r1} = select i1 {hi}, {tt} {max_i}, {tt} {raw}\n  {r2} = select i1 {lo}, {tt} {min_i}, {tt} {r1}\n  {r3} = select i1 {nan}, {tt} 0, {tt} {r2}\n")?;
+    this.e_cmp(nan, "fcmp", "une", from, v.v, v.v)?;
+    this.e_cmp(lo, "fcmp", "ole", from, v.v, lo_c)?;
+    this.e_cmp(hi, "fcmp", "oge", from, v.v, hi_c)?;
+    this.e_bin(bad1, "or", "i1", lo, hi)?;
+    this.e_bin(bad2, "or", "i1", bad1, nan)?;
+    this.e_sel(safe, bad2, from, zero, v.v)?;
+    this.e_cast(raw, op, from, safe, tt)?;
+    this.e_sel(r1, hi, tt, max_i, raw)?;
+    this.e_sel(r2, lo, tt, min_i, r1)?;
+    this.e_sel(r3, nan, tt, "0", r2)?;
     return Value{ .ty = to, .v = r3 };
 }
 
@@ -1295,7 +1330,8 @@ bool is_safe_divisor(str v) {
                 if (l.ty.bits == 64) { minb.append("-9223372036854775808")?; } else { sprint(&minb, "-{(1 as i64) << (l.ty.bits - 1)}")?; }
                 const auto isn = this.tmp()?;
                 const auto both = this.tmp()?;
-                sprint(this.ins()?, "  {isn} = icmp eq {ty} {l.v}, {minb.slice()}\n  {both} = and i1 {isn}, {m1}\n")?;
+                this.e_cmp(isn, "icmp", "eq", ty, l.v, minb.slice())?;
+                this.e_bin(both, "and", "i1", isn, m1)?;
                 this.guard(both, "__ovf", List<str>::init(a), line)?;
             }
             dv = this.tmp()?;
@@ -1313,7 +1349,8 @@ bool is_safe_divisor(str v) {
     const auto res = this.tmp()?;
     if (op == Tag::slash) {
         const auto neg = this.tmp()?;
-        sprint(this.ins()?, "  {neg} = sub {ty} 0, {l.v}\n  {res} = select i1 {m1}, {ty} {neg}, {ty} {q}\n")?;
+        this.e_bin(neg, "sub", ty, "0", l.v)?;
+        this.e_sel(res, m1, ty, neg, q)?;
     } else {
         this.e_sel(res, m1, ty, "0", q)?;
     }
@@ -1437,21 +1474,21 @@ Type* scalar_hint(Type* t) {
         } else {
             auto op = "zext";
             if (signed) { op = "sext"; }
-            sprint(this.ins()?, "  {t} = {op} {from} {v.v} to {tt}\n")?;
+            this.e_cast(t, op, from, v.v, tt)?;
         }
         return Value{ .ty = to, .v = t };
     }
     if (src.k == TK::Int && to.k == TK::Float) {
         auto op = "uitofp";
         if (src.signed) { op = "sitofp"; }
-        sprint(this.ins()?, "  {t} = {op} {from} {v.v} to {tt}\n")?;
+        this.e_cast(t, op, from, v.v, tt)?;
         return Value{ .ty = to, .v = t };
     }
     if (src.k == TK::Float && to.k == TK::Int) { return this.sat_fptoi(v, src, to, from, tt); }
     if (src.k == TK::Float && to.k == TK::Float) {
         auto op = "fptrunc";
         if (to.bits > src.bits) { op = "fpext"; }
-        sprint(this.ins()?, "  {t} = {op} {from} {v.v} to {tt}\n")?;
+        this.e_cast(t, op, from, v.v, tt)?;
         return Value{ .ty = to, .v = t };
     }
     if ((src.k == TK::Ptr || src.k == TK::Null) && to.k == TK::Ptr) { return Value{ .ty = to, .v = v.v } };

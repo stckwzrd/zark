@@ -275,12 +275,12 @@ i64 sig_count(str s) {
         sprint(this.ins()?, "  {r} = call ccc {rt} {target}({argtxt.slice()})\n")?;
         if (c_arch == 1) {
             const auto ab = this.a64_buf(sig.ret)?;
-            sprint(this.ins()?, "  store {rt} {r}, ptr {ab}\n")?;
+            this.e_store(rt, r, ab)?;
             return this.load(sig.ret, ab);
         }
         const auto buf = this.c_buf()?;
         if (c.words == 1) {
-            sprint(this.ins()?, "  store {rt} {r}, ptr {buf}\n")?;
+            this.e_store(rt, r, buf)?;
         } else {
             for (auto w : 0..2) {
                 auto cls = c.c0;
@@ -288,7 +288,7 @@ i64 sig_count(str s) {
                 const auto part = this.tmp()?;
                 sprint(this.ins()?, "  {part} = extractvalue {rt} {r}, {w}\n")?;
                 const auto dst = this.c_half(buf, w)?;
-                sprint(this.ins()?, "  store {cword_ty(cls)} {part}, ptr {dst}\n")?;
+                this.e_store(cword_ty(cls), part, dst)?;
             }
         }
         return this.load(sig.ret, buf);
@@ -521,12 +521,12 @@ i64 sig_count(str s) {
         sprint(this.ins()?, "  {r} = call ccc {rt}{vsig} @{fi.llname}({argtxt.slice()})\n")?;
         if (c_arch == 1) {
             const auto ab = this.a64_buf(fi.ret)?;
-            sprint(this.ins()?, "  store {rt} {r}, ptr {ab}\n")?;
+            this.e_store(rt, r, ab)?;
             return this.load(fi.ret, ab);
         }
         const auto buf = this.c_buf()?;
         if (c.words == 1) {
-            sprint(this.ins()?, "  store {rt} {r}, ptr {buf}\n")?;
+            this.e_store(rt, r, buf)?;
         } else {
             for (auto w : 0..2) {
                 auto cls = c.c0;
@@ -534,7 +534,7 @@ i64 sig_count(str s) {
                 const auto part = this.tmp()?;
                 sprint(this.ins()?, "  {part} = extractvalue {rt} {r}, {w}\n")?;
                 const auto dst = this.c_half(buf, w)?;
-                sprint(this.ins()?, "  store {cword_ty(cls)} {part}, ptr {dst}\n")?;
+                this.e_store(cword_ty(cls), part, dst)?;
             }
         }
         return this.load(fi.ret, buf);
@@ -814,7 +814,7 @@ void cword(CClass* c, u64 off, u64 size, i64 cls) {
         ta.len = max(2 as u64, (this.size_of(t)? + 7) / 8);
     }
     const auto buf = this.alloca(ta, "cabi")?;
-    sprint(this.ins()?, "  store {this.llty(ta)?} zeroinitializer, ptr {buf}\n")?;
+    this.e_store(this.llty(ta)?, "zeroinitializer", buf)?;
     return buf;
 }
 
@@ -995,7 +995,7 @@ str c_ret_ext(Type* t) {
     const auto t2 = this.mk_elem(TK::Array, t_i64)?;
     t2.len = 2;
     const auto buf = this.alloca(t2, "cabi")?;
-    sprint(this.ins()?, "  store [2 x i64] zeroinitializer, ptr {buf}\n")?;
+    this.e_store("[2 x i64]", "zeroinitializer", buf)?;
     return buf;
 }
 
@@ -1131,7 +1131,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
             vals.push(v.v)?;
         } else if (c_arch == 1) {
             const auto ab = this.a64_buf(p)?;
-            sprint(this.ins()?, "  store {this.a64_ty(p)?} {phys.get(st)}, ptr {ab}\n")?;
+            this.e_store(this.a64_ty(p)?, phys.get(st), ab)?;
             const auto v = this.load(p, ab)?;
             vals.push(v.v)?;
         } else {
@@ -1164,7 +1164,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
     } else if (sret) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  store {this.llty(ret)?} {r}, ptr %c.sret\n")?;
+        this.e_store(this.llty(ret)?, r, "%c.sret")?;
         this.e_ret("", "")?;
     } else if (is_c_agg(ret) && c_arch == 1) {
         const auto r = this.tmp()?;
@@ -1173,7 +1173,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         this.store(Value{ .ty = ret, .v = r }, ab)?;
         const auto rt = this.c_ret_ty(ret)?;
         const auto w = this.tmp()?;
-        sprint(this.ins()?, "  {w} = load {rt}, ptr {ab}\n")?;
+        this.e_load(w, rt, ab)?;
         this.e_ret(rt, w)?;
     } else if (is_c_agg(ret)) {
         const auto r = this.tmp()?;
@@ -1226,7 +1226,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         const auto ab = this.a64_buf(v.ty)?;
         this.store(v, ab)?;
         const auto part = this.tmp()?;
-        sprint(this.ins()?, "  {part} = load {this.a64_ty(v.ty)?}, ptr {ab}\n")?;
+        this.e_load(part, this.a64_ty(v.ty)?, ab)?;
         sprint(&b, "{this.c_param_ty(v.ty, 1)?} {part}")?;
         return b.slice();
     }
