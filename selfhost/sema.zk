@@ -55,6 +55,7 @@ Type* Gen::sema_lookup(str name) {
                 if (ty == null) { ty = t; }
             }
             this.sema_declare(s.name, ty)?;
+            this.sema_note(s.name, s.name_off, ty)?;
         }
         SK::ExprS => _ = this.sema_expr(fi, s.e, null)?;
         SK::If => {
@@ -77,6 +78,7 @@ Type* Gen::sema_lookup(str name) {
                 _ = this.sema_expr(fi, s.e2, lo)?;
             }
             this.sema_declare(s.name, lo)?;
+            this.sema_note(s.name, s.name_off, lo)?;
             this.sema_stmt(fi, s.body)?;
             sscopes.len -= 1;
         }
@@ -99,7 +101,11 @@ Type* Gen::sema_lookup(str name) {
             auto src = SemaSrc{};
             this.sema_source(fi, s, &src)?;
             this.sema_declare(s.name, src.val)?;
-            if (s.has_idx) { this.sema_declare(s.idx, src.key)?; }
+            this.sema_note(s.name, s.name_off, src.val)?;
+            if (s.has_idx) {
+                this.sema_declare(s.idx, src.key)?;
+                this.sema_note(s.idx, s.idx_off, src.key)?;
+            }
             this.sema_stmt(fi, s.body)?;
             sscopes.len -= 1;
         }
@@ -112,8 +118,12 @@ Type* Gen::sema_lookup(str name) {
                 srcs.push(src)?;
             }
             for (auto [i, c] : s.stmts) {
-                if (c.has_idx) { this.sema_declare(c.idx, srcs.get(i).key)?; }
+                if (c.has_idx) {
+                    this.sema_declare(c.idx, srcs.get(i).key)?;
+                    this.sema_note(c.idx, c.idx_off, srcs.get(i).key)?;
+                }
                 this.sema_declare(c.name, srcs.get(i).val)?;
+                this.sema_note(c.name, c.name_off, srcs.get(i).val)?;
             }
             this.sema_stmt(fi, s.body)?;
             sscopes.len -= 1;
@@ -793,4 +803,66 @@ struct SemaSrc { Type* key; Type* val; }
         return t_void;
     }
     return null;
+}
+
+!void Gen::sema_note(str name, i64 off, Type* t) {
+    if (!sema_keep || t == null || off < 0 || file != test_root) { return; }
+    const auto src = this.type_src(t)?;
+    if (src.len > 0) { sprint(&local_types, "{off}\t{name}\t{src}\n")?; }
+}
+
+!str Gen::type_src(Type* t) {
+    auto b = this.sb();
+    match (t.k) {
+        TK::Int => {
+            if (t.signed) { sprint(&b, "i{t.bits}")?; } else { sprint(&b, "u{t.bits}")?; }
+        }
+        TK::Float => sprint(&b, "f{t.bits}")?;
+        TK::Bool => b.append("bool")?;
+        TK::Void => b.append("void")?;
+        TK::Ptr => {
+            const auto e = this.type_src(t.elem)?;
+            if (e.len == 0) { return ""; }
+            sprint(&b, "{e}*")?;
+        }
+        TK::Slice => {
+            if (t.elem.k == TK::Int && t.elem.bits == 8 && !t.elem.signed) { return "str"; }
+            const auto e = this.type_src(t.elem)?;
+            if (e.len == 0) { return ""; }
+            sprint(&b, "{e}[]")?;
+        }
+        TK::Array => {
+            const auto e = this.type_src(t.elem)?;
+            if (e.len == 0 || t.vec) { return ""; }
+            sprint(&b, "{e}[{t.len}]")?;
+        }
+        TK::Errun => {
+            const auto e = this.type_src(t.elem)?;
+            if (e.len == 0) { return ""; }
+            sprint(&b, "!{e}")?;
+        }
+        TK::Enm => b.append(this.variant_ref(t)?)?;
+        TK::Strct => {
+            if (is_option(t)) {
+                const auto e = this.type_src(t.si.fields.get(0).ty)?;
+                if (e.len == 0) { return ""; }
+                sprint(&b, "?{e}")?;
+                return b.slice();
+            }
+            if (t.si.decl.name.len > 0 && t.si.decl.name[0] == '_') { return ""; }
+            b.append(this.variant_ref(t)?)?;
+            if (t.si.args.len > 0) {
+                b.append("<")?;
+                for (auto [i, x] : t.si.args) {
+                    const auto e = this.type_src(x)?;
+                    if (e.len == 0) { return ""; }
+                    if (i > 0) { b.append(", ")?; }
+                    b.append(e)?;
+                }
+                b.append(">")?;
+            }
+        }
+        _ => return "";
+    }
+    return b.slice();
 }

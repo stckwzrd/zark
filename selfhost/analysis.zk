@@ -41,6 +41,7 @@ struct Project {
     bool snap;
     List<Symbol*> near;
     FnDecl* cur_fn;
+    str known;
 
     !Symbol* sym(SymK k, str name, str file, i64 off) {
         const auto s = a.create<Symbol>()?;
@@ -637,6 +638,27 @@ struct Walker {
         locals.len = mark;
     }
 
+    TypeExpr* known_type(str name, i64 off) {
+        if (p.known.len == 0 || fi == null || fi.path != p.cursor_file) { return null; }
+        if (off < 0 || off + name.len > fi.src.len || fi.src[off..off + name.len] != name) { return null; }
+        auto it = str_split(p.known, "\n");
+        while (it.next()) {
+            auto f = str_split(it.part, "\t");
+            if (!f.next() || f.part != itoa_str(p.a, off)) { continue; }
+            if (!f.next() || f.part != name) { continue; }
+            if (!f.next()) { return null; }
+            return parse_type_text(p.a, f.part);
+        }
+        return null;
+    }
+
+    TypeExpr* local_type(TypeExpr* declared, Expr* e, str name, i64 off) {
+        if (declared != null) { return declared; }
+        const auto k = this.known_type(name, off);
+        if (k != null) { return k; }
+        return this.infer(e);
+    }
+
     void wstmt(Stmt* s) {
         if (s == null) { return; }
         this.snapshot(s.off);
@@ -645,8 +667,7 @@ struct Walker {
             SK::Let => {
                 this.wtype(s.ty);
                 this.wexpr(s.e);
-                auto ty = s.ty;
-                if (ty == null) { ty = this.infer(s.e); }
+                const auto ty = this.local_type(s.ty, s.e, s.name, s.name_off);
                 auto k = SymK::Local;
                 this.declare(k, s.name, s.name_off, ty) catch {};
                 const auto d = locals.get(locals.len - 1);
@@ -670,14 +691,18 @@ struct Walker {
             SK::ForRange => {
                 this.wexpr(s.e);
                 this.wexpr(s.e2);
-                this.declare(SymK::Local, s.name, s.name_off, this.infer(s.e)) catch {};
+                this.declare(SymK::Local, s.name, s.name_off, this.local_type(null, s.e, s.name, s.name_off)) catch {};
                 this.wstmt(s.body);
             }
             SK::ForEach => {
                 this.wexpr(s.e);
                 const auto ty = this.infer(s.e);
-                if (s.has_idx) { this.declare(SymK::Local, s.idx, s.idx_off, this.for_index_type(ty)) catch {} }
-                this.declare(SymK::Local, s.name, s.name_off, this.for_value_type(ty)) catch {};
+                auto it = this.known_type(s.idx, s.idx_off);
+                if (it == null) { it = this.for_index_type(ty); }
+                auto vt = this.known_type(s.name, s.name_off);
+                if (vt == null) { vt = this.for_value_type(ty); }
+                if (s.has_idx) { this.declare(SymK::Local, s.idx, s.idx_off, it) catch {} }
+                this.declare(SymK::Local, s.name, s.name_off, vt) catch {};
                 this.wstmt(s.body);
             }
             SK::ForZip => {
@@ -800,4 +825,24 @@ bool mentions(TypeExpr* te, str[] names) {
         auto w = Walker{ .p = p, .fi = fi, .locals = List<Symbol*>::init(p.a), .tps = List<Symbol*>::init(p.a), .self_ty = null };
         for (auto d : fi.decls) { w.wdecl(d); }
     }
+}
+
+TypeExpr* parse_type_text(Allocator a, str text) {
+    const auto toks = tokenize(a, text, "<type>") catch return null;
+    auto ps = new_parser(a, toks.slice(), "<type>");
+    ps.quiet = true;
+    auto i = 0;
+    while (i + 1 < toks.len) {
+        if (toks.get(i + 1).tag == Tag::coloncolon && toks.get(i).tag == Tag::ident) { ps.aliases.push(toks.get(i).text) catch return null; }
+        i += 1;
+    }
+    const auto t = ps.parse_type() catch return null;
+    if (!ps.at(Tag::eof)) { return null; }
+    return t;
+}
+
+str itoa_str(Allocator a, i64 n) {
+    auto b = List<u8>::init(a);
+    sprint(&b, "{n}") catch return "";
+    return b.slice();
 }

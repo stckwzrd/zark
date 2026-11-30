@@ -83,6 +83,7 @@ struct Doc {
     List<i64> starts;
     bool open;
     str last_syms;
+    str types;
 
     Text tx() { return Text{ .text = text, .starts = share_list(&starts) } };
 }
@@ -375,7 +376,11 @@ void run_frontend(Server* s, Allocator a, Doc* d) {
         g.flush_diag();
         return;
     };
+    g.sema_keep = true;
+    g.local_types = List<u8>::init(a);
     g.generate_check(d.path) catch g.flush_diag();
+    if (d.types.len > 0) { s.a.free(d.types); }
+    d.types = s.a.dup(g.local_types.slice()) catch "";
 }
 
 !str capture_check(Server* s, Allocator a, Doc* d) {
@@ -691,6 +696,7 @@ i64 line_start_off(Doc* d, i64 line) {
     }
     ov.put(d.path, text)?;
     *p = new_project(a, ov);
+    p.known = d.types;
     const auto saved = silence_begin();
     analyze(p, d.path, d.path, off) catch {};
     silence_end(saved);

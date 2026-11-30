@@ -79,6 +79,8 @@ struct Gen {
     bool skip_ovf;
     bool needs_llvm;
     bool sema_check;
+    bool sema_keep;
+    List<u8> local_types;
     List<Map<Type*>> sscopes;
     i64 sconst;
     i64 sema_n;
@@ -993,7 +995,7 @@ struct Gen {
         cur = fi;
         const_this = fi.decl.is_const;
         env = fi.env;
-        if (sema_check) { this.sema_fn(fi) catch |e| { eprintln("sema: {file}: {decl.name}: failed with {e}"); }; }
+        if (sema_check || sema_keep) { this.sema_fn(fi) catch |e| { eprintln("sema: {file}: {decl.name}: failed with {e}"); }; }
 
         this.push_scope()?;
         auto hdr = this.sb();
