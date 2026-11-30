@@ -3,6 +3,11 @@
 import "gen_stmt.zk";
 import "gen_ct.zk";
 
+str rw_tname(Type* t) {
+    if (t.k == .Enm) { return t.ei.decl.name; }
+    return t.si.decl.name;
+}
+
 bool is_literal(Expr* e) {
     if (e.k == .IntLit || e.k == .FloatLit || e.k == .NullLit || e.k == .EnumLit) { return true };
     if (e.k == .Unary && e.op == .minus) { return is_literal(e.l); }
@@ -146,6 +151,7 @@ bool can_coerce(Type* from, Type* to) {
         .EnumLit => {
             const auto t = variant_target(lit_target(expected), e.name);
             if (t == null) { this->err(e.line); eprintln("cannot infer enum type for '.{e.name}'"); return error.CompileFailed; }
+            rw_log(this->file, e.off, "E", rw_tname(t));
             if (is_union(t)) { return this->make_union(t, e.name, null, e.line); }
             if (t.k != .Enm) { this->err(e.line); eprintln("'.{e.name}' used where '{this->type_name(t)?}' is expected"); return error.CompileFailed };
             return this->enum_value(t, e.name, e.line);
@@ -156,11 +162,13 @@ bool can_coerce(Type* from, Type* to) {
         .Call => return this->gen_call(e, expected);
         .Field => {
             if (e.l.k == .Ident && !this->has_var(e.l.name) && this->enums.has(e.l.name)) {
+                rw_log(this->file, e.off, "M", "S");
                 const auto t = this->mk(.Enm)?;
                 t.ei = this->enums.get(e.l.name)?;
                 return this->enum_value(t, e.name, e.line);
             }
             if (this->names_type(e.l)) {
+                rw_log(this->file, e.off, "M", "S");
                 const auto t = this->type_from_expr(e.l, expected, e.name, e.line)?;
                 if (is_union(t)) { return this->make_union(t, e.name, null, e.line); }
                 this->err(e.line); eprintln("'{this->type_name(t)?}' has no constant '{e.name}'");
@@ -230,6 +238,7 @@ bool can_coerce(Type* from, Type* to) {
         }
         .Is => {
             const auto v = this->gen_expr(e.l, null)?;
+            if (v.ty.k == .Enm || is_union(v.ty)) { rw_log(this->file, e.off, "I", rw_tname(v.ty)); }
             const auto t = this->tmp()?;
             if (v.ty.k == .Enm) {
                 const auto ev = this->enum_value(v.ty, e.name, e.line)?;
@@ -669,9 +678,20 @@ bool has_defaults(Type* t) {
     }
     if (e.k == .Field) {
         if (e.l.k == .Ident && !this->has_var(e.l.name) && this->enums.has(e.l.name)) {
+            rw_log(this->file, e.off, "M", "S");
             const auto et = this->mk(.Enm)?;
             et.ei = this->enums.get(e.l.name)?;
             return this->spill(this->enum_value(et, e.name, e.line)?);
+        }
+        rw_log(this->file, e.off, "M", "V");
+        if (e.l.k == .Ident && e.l.name == "this" && this->has_var("this") && !this->has_var(e.name) && this->cur != null && this->cur.decl.receiver.len > 0) {
+            auto tt = this->lookup_var("this")?.ty;
+            if (tt.k == .Ptr) { tt = tt.elem; }
+            if (tt.k == .Strct && !tt.si.decl.is_union && field_index(tt.si, e.name) >= 0) {
+                auto nb = this->sb();
+                sprint(&nb, "{e.name_off}")?;
+                rw_log(this->file, e.l.off, "T", nb.slice());
+            }
         }
         if (!this->assign_target && this->moved.len > 0) {
             const auto pk = this->place_key(e)?;

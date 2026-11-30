@@ -97,6 +97,9 @@ bool Gen::names_type(Expr* e) {
 }
 
 !Value Gen::gen_call(Expr* e, Type* expected) {
+    if (this->rw_n < 64) { this->rw_calls[this->rw_n] = e; }
+    this->rw_n += 1;
+    defer this->rw_n -= 1;
     const auto callee = e.l;
     if (callee.k == .Ident && !this->has_var(callee.name)) {
         const auto name = callee.name;
@@ -129,6 +132,7 @@ bool Gen::names_type(Expr* e) {
         if (t == null) { this->err(e.line); eprintln("cannot infer union type for '.{callee.name}(...)'"); return error.CompileFailed; }
         if (!is_union(t)) { this->err(e.line); eprintln("'.{callee.name}(...)' used where '{this->type_name(t)?}' is expected"); return error.CompileFailed; }
         if (e.args.len != 1) { this->err(e.line); eprintln("a union variant takes exactly one payload"); return error.CompileFailed; }
+        rw_log(this->file, callee.off, "E", rw_tname(t));
         return this->make_union(t, callee.name, e.args.get(0), e.line);
     }
     const auto fv = this->gen_expr(callee, null)?;
@@ -136,6 +140,7 @@ bool Gen::names_type(Expr* e) {
 }
 
 !Value Gen::gen_field_call(Expr* f, List<Expr*> args, List<Type*> explicit, Type* expected, i64 line) {
+    if (this->names_type(f.l)) { rw_log(this->file, f.off, "M", "S"); } else { rw_log(this->file, f.off, "M", "V"); }
     if (this->names_type(f.l)) {
         const auto t = this->type_from_expr(f.l, expected, f.name, line)?;
         if (is_union(t) && field_index(t.si, f.name) >= 0) {
@@ -343,6 +348,21 @@ bool Gen::names_type(Expr* e) {
     }
 }
 
+!void Gen::rw_fmt(List<Expr*>* args, i64 nfixed) {
+    auto i = this->rw_n - 1;
+    if (i > 63) { i = 63; }
+    while (i >= 0) {
+        const auto c = this->rw_calls[i];
+        if (c.args.items.ptr == args.items.ptr) {
+            auto nb = this->sb();
+            sprint(&nb, "{nfixed}")?;
+            rw_log(this->file, c.off, "F", nb.slice());
+            return;
+        }
+        i -= 1;
+    }
+}
+
 !Value Gen::call_decl(FnDecl* decl, Env base_env, Addr* recv, List<Expr*> args, List<Type*> explicit, Type* expected, i64 line) {
     auto off = 0;
     if (recv != null) { off = 1; }
@@ -362,6 +382,7 @@ bool Gen::names_type(Expr* e) {
             return this->call_decl_core(decl, base_env, recv, na, explicit, expected, line);
         }
     }
+    if (args.len != nfixed + 1 || (args.get(nfixed).k != .Interp && args.get(nfixed).k != .StrLit)) { this->rw_fmt(&args, nfixed)?; }
     const auto fv = this->gen_fmt(args.slice(), nfixed, first)?;
     auto na = List<Expr*>::init(this->a);
     for (auto i : 0..nfixed) { na.push(args.get(i))?; }

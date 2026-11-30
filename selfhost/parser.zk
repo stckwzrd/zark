@@ -836,7 +836,7 @@ struct Parser {
 
     !str qualified(str name) {
         if (!this->is_alias(name) || !(this->at(.dot) || this->at(.coloncolon)) || this->peek_at(1).tag != .ident) { return name; }
-        _ = this->advance();
+        rw_log(this->file, this->advance().off, "Q", "");
         const auto member = this->advance().text;
         auto b = List<u8>::init(this->a);
         sprint(&b, "{name}.{member}")?;
@@ -912,8 +912,8 @@ struct Parser {
                 _ = this->advance();
                 if (!this->eat(.dot)) {
                     const auto first = this->expect(.ident)?;
-                    _ = this->expect(.dot)?;
-                    if (this->is_alias(first.text) && this->at(.ident) && this->peek_at(1).tag == .dot) {
+                    if (!this->eat(.coloncolon)) { _ = this->expect(.dot)?; }
+                    if (this->is_alias(first.text) && this->at(.ident) && (this->peek_at(1).tag == .dot || this->peek_at(1).tag == .coloncolon)) {
                         _ = this->advance();
                         _ = this->advance();
                     }

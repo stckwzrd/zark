@@ -136,6 +136,7 @@ bool is_agg_type(Type* t) { return t.k == .Strct || t.k == .Array || t.k == .Sli
 
 !void Gen::gen_fail(List<Expr*> args, i64 from, bool is_assert, i64 line) {
     if (!is_assert && args.len != 1) { this->err(line); eprintln("panic takes one argument"); return error.CompileFailed; }
+    if (args.len > from && args.get(from).k != .Interp && args.get(from).k != .StrLit) { this->rw_fmt(&args, from)?; }
     const auto fv = this->gen_fmt(args.slice(), from, Value{ .ty = null, .v = "" })?;
     auto call_args = List<Expr*>::init(this->a);
     const auto fe = this->a.create<Expr>()?;

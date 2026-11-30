@@ -533,6 +533,11 @@ void restore_stack() {
         g.flush_diag();
         return 1;
     };
+    const auto rwroot = env("ZARK_REWRITE_ROOT") catch "";
+    if (rwroot.len > 0) {
+        g.generate_check(rwroot) catch g.flush_diag();
+        return 0;
+    }
     g.generate() catch |e| {
         g.flush_diag();
         if (e != error.CompileFailed) { eprintln("error: internal compiler error: {e}"); }
