@@ -215,21 +215,29 @@ bool Gen::names_type(Expr* e) {
     return vals;
 }
 
+i64 sig_count(str s) {
+    auto n = 0;
+    auto d = 0;
+    for (auto c : s) {
+        if (c == '{' || c == '[' || c == '<') { d += 1; }
+        if (c == '}' || c == ']' || c == '>') { d -= 1; }
+        if (c == ',' && d == 0) { n += 1; }
+    }
+    return n;
+}
+
 !Value Gen::call_closure(Value fv, List<Value> vals) {
     const auto sig = fv.ty;
     const auto target = this.extract(fv, 0, t_ptr_u8)?.v;
-    auto argtxt = this.sb();
-    sprint(&argtxt, "ptr {this.extract(fv, 1, t_ptr_u8)?.v}")?;
-    for (auto v : vals) {
-        argtxt.append(", ")?;
-        sprint(&argtxt, "{this.llty(v.ty)?} {v.v}")?;
-    }
+    auto args = List<Arg>::init(a);
+    args.push(Arg{ .ts = "ptr ", .v = this.extract(fv, 1, t_ptr_u8)?.v })?;
+    for (auto v : vals) { args.push(Arg{ .ts = this.txt("{this.llty(v.ty)?} ")?, .v = v.v })?; }
     if (sig.ret.k == TK::Void) {
-        sprint(this.ins()?, "  call void {target}({argtxt.slice()})\n")?;
+        _ = this.e_call("", "void", target, args)?;
         return Value{ .ty = t_void, .v = "" };
     }
     const auto t = this.tmp()?;
-    sprint(this.ins()?, "  {t} = call {this.llty(sig.ret)?} {target}({argtxt.slice()})\n")?;
+    _ = this.e_call(t, this.llty(sig.ret)?, target, args)?;
     return Value{ .ty = sig.ret, .v = t };
 }
 
@@ -440,16 +448,19 @@ bool Gen::names_type(Expr* e) {
     this.move_args(decl, fi.params.slice(), args.slice(), off, line)?;
     this.copy_args(fi.decl, fi.params.slice(), args.slice(), off, line)?;
 
+    auto cargs = List<Arg>::init(a);
     auto argtxt = this.sb();
     auto cmodes = List<i64>::init(a);
     if (recv != null) {
         const auto pt = fi.params.get(0);
         if (pt.k == TK::Ptr) {
             sprint(&argtxt, "ptr {recv.v}")?;
+            cargs.push(Arg{ .ts = "ptr ", .v = recv.v })?;
         } else {
             const auto rv = this.load(recv.ty, recv.v)?;
             const auto cv = this.coerce(rv, pt, line)?;
             sprint(&argtxt, "{this.llty(pt)?} {cv.v}")?;
+            cargs.push(Arg{ .ts = this.txt("{this.llty(pt)?} ")?, .v = cv.v })?;
         }
     }
     for (auto [i, x] : args) {
@@ -469,6 +480,7 @@ bool Gen::names_type(Expr* e) {
         for (auto [i, v] : vals) { if (i + off >= fi.params.len) { tys.push(v.ty)?; } }
         cmodes = this.c_modes(tys.slice(), fi.ret)?;
     }
+    auto plain = true;
     for (auto [i, x] : args) {
         const auto pi = i + off;
         const auto v = vals.get(i);
@@ -476,10 +488,14 @@ bool Gen::names_type(Expr* e) {
         if (argtxt.len > 0) { argtxt.append(", ")?; }
         if (decl.is_extern && pi < cmodes.len && cmodes.get(pi) != 0) {
             argtxt.append(this.c_arg(v, cmodes.get(pi))?)?;
+            plain = false;
         } else {
             auto ea = "";
             if (decl.is_extern) { ea = c_ext(v.ty); }
-            sprint(&argtxt, "{this.llty(v.ty)?}{ea} {v.v}")?;
+            const auto at = this.txt("{this.llty(v.ty)?}{ea} ")?;
+            argtxt.append(at)?;
+            argtxt.append(v.v)?;
+            cargs.push(Arg{ .ts = at, .v = v.v })?;
         }
     }
     auto vsig = "";
@@ -541,12 +557,25 @@ bool Gen::names_type(Expr* e) {
         }
         fnty = ft.slice();
     }
-    if (fi.ret.k == TK::Void) {
-        sprint(this.ins()?, "  call {fnty} @{fi.llname}({argtxt.slice()})\n")?;
-        return Value{ .ty = t_void, .v = "" };
+    auto t = "";
+    if (fi.ret.k != TK::Void) { t = this.tmp()?; }
+    if (!plain) {
+        if (t.len == 0) { sprint(this.ins()?, "  call {fnty} @{fi.llname}({argtxt.slice()})\n")?; } else { sprint(this.ins()?, "  {t} = call {fnty} @{fi.llname}({argtxt.slice()})\n")?; }
+    } else {
+        const auto x = this.e_call(t, fnty, this.txt("@{fi.llname}")?, cargs)?;
+        if (str_starts_with(fnty, "signext ") || str_starts_with(fnty, "zeroext ")) {
+            x.pred = fnty[0..8];
+            x.ts = fnty[8..];
+        }
+        const auto sp = str_find(x.ts, " (");
+        if (sp >= 0) {
+            x.tsb = x.ts[sp..];
+            x.ts = x.ts[0..sp];
+            x.variadic = true;
+            x.nfixed = sig_count(x.tsb);
+        }
     }
-    const auto t = this.tmp()?;
-    sprint(this.ins()?, "  {t} = call {fnty} @{fi.llname}({argtxt.slice()})\n")?;
+    if (fi.ret.k == TK::Void) { return Value{ .ty = t_void, .v = "" }; }
     return Value{ .ty = fi.ret, .v = t };
 }
 

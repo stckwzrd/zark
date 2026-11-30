@@ -93,6 +93,15 @@ struct Block { str label; List<Ins*> ins; }
         if (x.a.len == 0) { w.append("ret void")?; } else { sprint(w, "ret {x.ts} {x.a}")?; }
     } else if (op == "unreachable") {
         w.append("unreachable")?;
+    } else if (op == "call") {
+        w.append("call ")?;
+        if (x.cabi) { w.append("ccc ")?; }
+        sprint(w, "{x.pred}{x.ts}{x.tsb} {x.callee}(")?;
+        for (auto [i, g] : x.args) {
+            if (i > 0) { w.append(", ")?; }
+            sprint(w, "{g.ts}{g.v}")?;
+        }
+        w.append(")")?;
     } else if (op == "select") {
         sprint(w, "select i1 {x.c}, {x.ts} {x.a}, {x.ts} {x.b}")?;
     } else if (op == "trunc" || op == "zext" || op == "sext" || op == "sitofp" || op == "uitofp" || op == "fptosi" || op == "fptoui" || op == "fpext" || op == "fptrunc" || op == "ptrtoint" || op == "inttoptr" || op == "bitcast") {

@@ -1230,13 +1230,41 @@ struct Native {
     !void resolve(Ins* x) {
         if (x.ts.len > 0) { x.ty = this.lt_text(x.ts)?; }
         if (x.ts2.len > 0) { x.ty2 = this.lt_text(x.ts2)?; }
-        if (x.tsb.len > 0) { x.tb = this.lt_text(x.tsb)?; }
-        for (auto i : 0..x.args.len) { x.args.items[i].ty = this.lt_text(x.args.items[i].ts)?; }
+        if (x.tsb.len > 0 && x.op == "insertvalue") { x.tb = this.lt_text(x.tsb)?; }
         const auto op = x.op;
+        if (op == "call") {
+            for (auto i : 0..x.args.len) { this.resolve_arg(&x.args.items[i])?; }
+        } else {
+            for (auto i : 0..x.args.len) { x.args.items[i].ty = this.lt_text(x.args.items[i].ts)?; }
+        }
         if (op == "getelementptr") { x.ty = t_ptr; }
         if (op == "icmp" || op == "fcmp") { x.ty = t_i1; }
         if (op == "extractvalue") { x.ty = this.elem_at(x.ty2, x.n).ty; }
         if (op == "ret" && x.a.len == 0) { x.ty = t_void; }
+    }
+
+    !void resolve_arg(Arg* g) {
+        auto c = Cur{ .s = g.ts, .i = 0 };
+        g.ty = this.ty(&c)?;
+        while (true) {
+            c.ws();
+            if (c.eat_word("byval(")) {
+                g.byval = this.ty(&c)?;
+                _ = c.eat(')');
+            } else if (c.eat_word("sret(")) {
+                _ = this.ty(&c)?;
+                _ = c.eat(')');
+            } else if (c.eat_word("align")) {
+                c.ws();
+                g.al = parse_int(c.word())?;
+            } else if (c.eat_word("signext")) {
+                g.ext = 1;
+            } else if (c.eat_word("zeroext")) {
+                g.ext = 2;
+            } else {
+                break;
+            }
+        }
     }
 
     !Ins* new_ins() {
