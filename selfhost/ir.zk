@@ -14,7 +14,7 @@ struct LT {
 bool is_agg(LT* t) { return t.k == LK::S || t.k == LK::A; }
 bool is_flt(LT* t) { return t.k == LK::F32 || t.k == LK::F64; }
 
-struct Arg { LT* ty; str v; i64 id1; LT* byval; i64 ext; i64 al; }
+struct Arg { LT* ty; str v; i64 id1; LT* byval; i64 ext; i64 al; str ts; }
 struct PhiIn { str v; str pred; }
 
 struct Ins {
@@ -45,6 +45,52 @@ struct Ins {
     i64 cl1;
     i64 line;
     List<u8> raw;
+    str ts;
+    str ts2;
+    str tsb;
+    bool vol;
+    bool inb;
+    i64 al;
 }
 
 struct Block { str label; List<Ins*> ins; }
+
+!void ins_text(List<u8>* w, Ins* x) {
+    const auto op = x.op;
+    if (x.dest.len > 0) { sprint(w, "  {x.dest} = ")?; } else { w.append("  ")?; }
+    if (op == "load") {
+        w.append("load ")?;
+        if (x.vol) { w.append("volatile ")?; }
+        sprint(w, "{x.ts}, ptr {x.a}")?;
+        if (x.al > 0) { sprint(w, ", align {x.al}")?; }
+    } else if (op == "store") {
+        w.append("store ")?;
+        if (x.vol) { w.append("volatile ")?; }
+        sprint(w, "{x.ts2} {x.b}, ptr {x.a}")?;
+        if (x.al > 0) { sprint(w, ", align {x.al}")?; }
+    } else if (op == "br") {
+        if (x.c.len == 0) { sprint(w, "br label %{x.l1}")?; } else { sprint(w, "br i1 {x.c}, label %{x.l1}, label %{x.l2}")?; }
+    } else if (op == "extractvalue") {
+        sprint(w, "extractvalue {x.ts2} {x.a}, {x.n}")?;
+    } else if (op == "insertvalue") {
+        sprint(w, "insertvalue {x.ts} {x.a}, {x.tsb} {x.b}, {x.n}")?;
+    } else if (op == "getelementptr") {
+        w.append("getelementptr ")?;
+        if (x.inb) { w.append("inbounds ")?; }
+        sprint(w, "{x.ts2}, ptr {x.a}")?;
+        for (auto g : x.args) { sprint(w, ", {g.ts} {g.v}")?; }
+    } else if (op == "icmp" || op == "fcmp") {
+        sprint(w, "{op} {x.pred} {x.ts2} {x.a}, {x.b}")?;
+    } else if (op == "ret") {
+        if (x.a.len == 0) { w.append("ret void")?; } else { sprint(w, "ret {x.ts} {x.a}")?; }
+    } else if (op == "unreachable") {
+        w.append("unreachable")?;
+    } else if (op == "select") {
+        sprint(w, "select i1 {x.c}, {x.ts} {x.a}, {x.ts} {x.b}")?;
+    } else if (op == "trunc" || op == "zext" || op == "sext" || op == "sitofp" || op == "uitofp" || op == "fptosi" || op == "fptoui" || op == "fpext" || op == "fptrunc" || op == "ptrtoint" || op == "inttoptr" || op == "bitcast") {
+        sprint(w, "{op} {x.ts2} {x.a} to {x.ts}")?;
+    } else {
+        sprint(w, "{op} {x.ts} {x.a}, {x.b}")?;
+    }
+    w.append("\n")?;
+}

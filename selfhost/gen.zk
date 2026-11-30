@@ -464,6 +464,21 @@ struct Gen {
         return &r.raw;
     }
 
+    !void emit(Ins* x) {
+        if (terminated) {
+            const auto l = this.new_label("dead")?;
+            this.label(l)?;
+        }
+        code.push(x)?;
+    }
+
+    !Ins* mk_ins(str op, str dest) {
+        const auto x = a.create<Ins>()?;
+        x.op = op;
+        x.dest = dest;
+        return x;
+    }
+
     CodeMark mark() {
         if (code.len > 0 && code.items[code.len - 1].op.len == 0) { return CodeMark{ .n = code.len, .tail = code.items[code.len - 1].raw.len }; }
         return CodeMark{ .n = code.len, .tail = -1 };
@@ -508,7 +523,9 @@ struct Gen {
     }
 
     !void br(str l) {
-        sprint(this.ins()?, "  br label %{l}\n")?;
+        const auto x = this.mk_ins("br", "")?;
+        x.l1 = l;
+        this.emit(x)?;
         terminated = true;
     }
 
@@ -575,26 +592,36 @@ struct Gen {
 
     !Value load(Type* ty, str ptr) {
         const auto t = this.tmp()?;
+        const auto x = this.mk_ins("load", t)?;
+        x.ts = this.llty(ty)?;
+        x.a = ptr;
         if (ty.vol) {
-            sprint(this.ins()?, "  {t} = load volatile {this.llty(ty)?}, ptr {ptr}\n")?;
+            x.vol = true;
+            this.emit(x)?;
             const auto plain = a.create<Type>()?;
             copy_raw(plain, ty);
             plain.vol = false;
             return Value{ .ty = plain, .v = t };
         }
-        const auto ua = this.vec_access_align(ty)?;
-        if (ua > 0) {
-            sprint(this.ins()?, "  {t} = load {this.llty(ty)?}, ptr {ptr}, align {ua}\n")?;
-            return Value{ .ty = ty, .v = t };
-        }
-        sprint(this.ins()?, "  {t} = load {this.llty(ty)?}, ptr {ptr}\n")?;
+        x.al = this.vec_access_align(ty)? as i64;
+        this.emit(x)?;
         return Value{ .ty = ty, .v = t };
+    }
+
+    !void store_ins(Value v, str ptr, bool vol, i64 al) {
+        const auto x = this.mk_ins("store", "")?;
+        x.ts2 = this.llty(v.ty)?;
+        x.b = v.v;
+        x.a = ptr;
+        x.vol = vol;
+        x.al = al;
+        this.emit(x)?;
     }
 
     !void store_to(Value v, Addr a) {
         if (v.ty.k == TK::Void) { return };
         if (a.ty.vol) {
-            sprint(this.ins()?, "  store volatile {this.llty(v.ty)?} {v.v}, ptr {a.v}\n")?;
+            this.store_ins(v, a.v, true, 0)?;
             return;
         }
         this.store(v, a.v)?;
@@ -602,12 +629,7 @@ struct Gen {
 
     !void store(Value v, str ptr) {
         if (v.ty.k == TK::Void) { return };
-        const auto ua = this.vec_access_align(v.ty)?;
-        if (ua > 0) {
-            sprint(this.ins()?, "  store {this.llty(v.ty)?} {v.v}, ptr {ptr}, align {ua}\n")?;
-            return;
-        }
-        sprint(this.ins()?, "  store {this.llty(v.ty)?} {v.v}, ptr {ptr}\n")?;
+        this.store_ins(v, ptr, false, this.vec_access_align(v.ty)? as i64)?;
     }
 
     !void zero_fill(Type* ty, str ptr) {
@@ -648,19 +670,37 @@ struct Gen {
 
     !Value extract(Value agg, i64 idx, Type* ty) {
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = extractvalue {this.llty(agg.ty)?} {agg.v}, {this.fidx(agg.ty, idx)}\n")?;
+        const auto x = this.mk_ins("extractvalue", t)?;
+        x.ts2 = this.llty(agg.ty)?;
+        x.a = agg.v;
+        x.n = this.fidx(agg.ty, idx);
+        this.emit(x)?;
         return Value{ .ty = ty, .v = t };
     }
 
     !str insert(Type* agg_ty, str agg, Value v, i64 idx) {
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = insertvalue {this.llty(agg_ty)?} {agg}, {this.llty(v.ty)?} {v.v}, {this.fidx(agg_ty, idx)}\n")?;
+        const auto x = this.mk_ins("insertvalue", t)?;
+        x.ts = this.llty(agg_ty)?;
+        x.a = agg;
+        x.tsb = this.llty(v.ty)?;
+        x.b = v.v;
+        x.n = this.fidx(agg_ty, idx);
+        this.emit(x)?;
         return t;
     }
 
     !str gep_field(Type* agg_ty, str ptr, i64 idx) {
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = getelementptr {this.llty(agg_ty)?}, ptr {ptr}, i32 0, i32 {this.fidx(agg_ty, idx)}\n")?;
+        const auto x = this.mk_ins("getelementptr", t)?;
+        x.ts2 = this.llty(agg_ty)?;
+        x.a = ptr;
+        x.args = List<Arg>::init(a);
+        x.args.push(Arg{ .ts = "i32", .v = "0" })?;
+        auto nb = this.sb();
+        sprint(&nb, "{this.fidx(agg_ty, idx)}")?;
+        x.args.push(Arg{ .ts = "i32", .v = nb.slice() })?;
+        this.emit(x)?;
         return t;
     }
 
@@ -952,7 +992,7 @@ struct Gen {
 
     !void output(List<u8>*out) {
         this.output_head(out)?;
-        for (auto x : funcs) { if (x.op.len == 0) { out.append(x.raw.slice())?; } }
+        for (auto x : funcs) { if (x.op.len == 0) { out.append(x.raw.slice())?; } else { ins_text(out, x)?; } }
         if (safety) { out.append("\nattributes #0 = {{ null_pointer_is_valid }}\n")?; }
     }
 
