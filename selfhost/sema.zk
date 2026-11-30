@@ -113,6 +113,10 @@ Type* Gen::sema_lookup(str name) {
             return t_str;
         }
         EK::Ident => return this.sema_ident(fi, e, expected);
+        EK::Field => return this.sema_field(fi, e, expected);
+        EK::Index => return this.sema_place(fi, e);
+        EK::Slice => return this.sema_slice(fi, e);
+        EK::Call => return this.sema_call(fi, e, expected);
         EK::Unary => return this.sema_unary(fi, e, expected);
         EK::Binary => return this.sema_binary(fi, e, expected);
         EK::Cast => {
@@ -172,6 +176,11 @@ Type* Gen::sema_lookup(str name) {
             if (v == null || v.k != TK::Ptr) { return null; }
             return v.elem;
         }
+        Tag::amp => {
+            const auto p = this.sema_place(fi, e.l)?;
+            if (p == null) { return null; }
+            return this.mk_elem(TK::Ptr, p);
+        }
         _ => {}
     }
     return null;
@@ -218,4 +227,235 @@ Type* Gen::sema_lookup(str name) {
     }
     if (is_cmp) { return t_bool; }
     return l;
+}
+
+bool Gen::sema_names_type(Expr* e) {
+    if (e.k == EK::Ident) {
+        if (this.sema_has(e.name)) { return false; }
+        return structs.has(e.name) || enums.has(e.name) || aliases.has(e.name) || (e.name == "Self" && env.has("Self"));
+    }
+    if (e.k == EK::Index) { return e.l.k == EK::Ident && !this.sema_has(e.l.name) && structs.has(e.l.name); }
+    return false;
+}
+
+!Type* Gen::sema_field(FnInst* fi, Expr* e, Type* expected) {
+    if (e.l.k == EK::Ident && !this.sema_has(e.l.name) && enums.has(e.l.name)) {
+        const auto t = this.mk(TK::Enm)?;
+        t.ei = enums.get(e.l.name)?;
+        return t;
+    }
+    if (this.sema_names_type(e.l)) {
+        const auto t = this.type_from_expr(e.l, expected, e.name, e.line)?;
+        if (is_union(t)) { return t; }
+        return null;
+    }
+    return this.sema_place(fi, e);
+}
+
+!Type* Gen::sema_place(FnInst* fi, Expr* e) {
+    if (e.k == EK::Ident) { return this.sema_ident(fi, e, null); }
+    if (e.k == EK::Field) {
+        if (e.l.k == EK::Ident && !this.sema_has(e.l.name) && enums.has(e.l.name)) { return this.sema_field(fi, e, null); }
+        auto b = this.sema_place(fi, e.l)?;
+        if (b == null) { return null; }
+        if (b.k == TK::Ptr) { b = b.elem; }
+        if (b.k == TK::Strct) {
+            const auto idx = field_index(b.si, e.name);
+            if (idx < 0) { return null; }
+            return b.si.fields.get(idx).ty;
+        }
+        if (b.k == TK::Slice || b.k == TK::Array) {
+            if (e.name == "len") { return t_i64; }
+            if (e.name == "ptr") { return this.mk_elem(TK::Ptr, b.elem); }
+        }
+        return null;
+    }
+    if (e.k == EK::Index) {
+        if (e.args.len != 1) { return null; }
+        const auto b = this.sema_place(fi, e.l)?;
+        _ = this.sema_expr(fi, e.args.get(0), t_i64)?;
+        if (b == null) { return null; }
+        if (b.k == TK::Ptr || b.k == TK::Array || b.k == TK::Slice) { return b.elem; }
+        return null;
+    }
+    if (e.k == EK::Unary && e.op == Tag::star) {
+        const auto v = this.sema_expr(fi, e.l, null)?;
+        if (v == null || v.k != TK::Ptr) { return null; }
+        return v.elem;
+    }
+    return this.sema_expr(fi, e, null);
+}
+
+!Type* Gen::sema_slice(FnInst* fi, Expr* e) {
+    const auto b = this.sema_place(fi, e.l)?;
+    if (e.r != null) { _ = this.sema_expr(fi, e.r, t_i64)?; }
+    if (e.x != null) { _ = this.sema_expr(fi, e.x, t_i64)?; }
+    if (b == null) { return null; }
+    if (b.k == TK::Array || b.k == TK::Slice || b.k == TK::Ptr) { return this.mk_elem(TK::Slice, b.elem); }
+    return null;
+}
+
+!Type* Gen::sema_call(FnInst* fi, Expr* e, Type* expected) {
+    const auto callee = e.l;
+    if (callee.k == EK::Ident && !this.sema_has(callee.name)) {
+        const auto name = callee.name;
+        if (this.is_builtin(name) && !fns.has(name)) { return null; }
+        if (fns.has(name)) { return this.sema_decl_call(fi, fns.get(name)?, this.new_env()?, null, e.args.slice(), this.no_types(), expected); }
+        if (structs.has(name) && !consts.has(name)) {
+            const auto te = a.create<TypeExpr>()?;
+            te.k = TEK::Name;
+            te.name = name;
+            te.args = List<TypeExpr*>::init(a);
+            const auto t = this.resolve_type(te, fi.env)?;
+            if (t.k != TK::Strct || is_union(t)) { return null; }
+            auto kb = this.sb();
+            sprint(&kb, "{recv_name(t)}.init")?;
+            if (methods.has(kb.slice())) {
+                const auto md = methods.get(kb.slice())?;
+                _ = this.sema_decl_call(fi, md, this.recv_env(md, t)?, t, e.args.slice(), this.no_types(), null)?;
+            }
+            return t;
+        }
+        if (!consts.has(name) && this.sema_has("this") && fi.decl.receiver.len > 0) {
+            auto t = this.sema_lookup("this");
+            if (t != null && t.k == TK::Ptr) { t = t.elem; }
+            if (t != null && t.k == TK::Strct) {
+                auto kb = this.sb();
+                sprint(&kb, "{recv_name(t)}.{name}")?;
+                if (methods.has(kb.slice())) {
+                    const auto th = a.create<Expr>()?;
+                    th.k = EK::Ident;
+                    th.name = "this";
+                    const auto f = a.create<Expr>()?;
+                    f.k = EK::Field;
+                    f.l = th;
+                    f.name = name;
+                    f.line = e.line;
+                    return this.sema_field_call(fi, f, e.args.slice(), this.no_types(), expected);
+                }
+            }
+        }
+        if (!consts.has(name)) { return null; }
+    }
+    if (callee.k == EK::Index && (callee.l.k == EK::Ident || callee.l.k == EK::Field)) {
+        if (callee.op != Tag::lt) { return null; }
+        if (callee.l.k == EK::Ident && callee.l.name == "asm" && !fns.has("asm")) { return null; }
+        const auto targs = this.type_args(share_list(&callee.args), e.line)?;
+        if (callee.l.k == EK::Field) { return this.sema_field_call(fi, callee.l, e.args.slice(), targs, expected); }
+        if (fns.has(callee.l.name)) { return this.sema_decl_call(fi, fns.get(callee.l.name)?, this.new_env()?, null, e.args.slice(), targs, expected); }
+    }
+    if (callee.k == EK::Field) { return this.sema_field_call(fi, callee, e.args.slice(), this.no_types(), expected); }
+    if (callee.k == EK::EnumLit) { return null; }
+    const auto ft = this.sema_expr(fi, callee, null)?;
+    if (ft == null || (ft.k != TK::Func && ft.k != TK::Closure) || ft.params.len != e.args.len) { return null; }
+    for (auto [i, x] : e.args) { _ = this.sema_expr(fi, x, ft.params.get(i))?; }
+    return ft.ret;
+}
+
+!Type* Gen::sema_field_call(FnInst* fi, Expr* f, Expr*[] args, List<Type*> explicit, Type* expected) {
+    if (this.sema_names_type(f.l)) {
+        const auto t = this.type_from_expr(f.l, expected, f.name, f.line)?;
+        if (is_union(t) && field_index(t.si, f.name) >= 0) {
+            if (args.len != 1) { return null; }
+            _ = this.sema_expr(fi, args[0], t.si.fields.get(field_index(t.si, f.name)).ty)?;
+            return t;
+        }
+        const auto rname = recv_name(t);
+        if (rname.len == 0) { return null; }
+        auto kb = this.sb();
+        sprint(&kb, "{rname}.{f.name}")?;
+        if (!methods.has(kb.slice())) { return null; }
+        const auto md = methods.get(kb.slice())?;
+        return this.sema_decl_call(fi, md, this.recv_env(md, t)?, null, args, explicit, expected);
+    }
+    auto rt = this.sema_place(fi, f.l)?;
+    if (rt == null) { return null; }
+    if (rt.k == TK::Ptr && recv_name(rt.elem).len > 0) { rt = rt.elem; }
+    const auto rname = recv_name(rt);
+    if (rname.len == 0) { return null; }
+    auto kb = this.sb();
+    sprint(&kb, "{rname}.{f.name}")?;
+    if (methods.has(kb.slice())) {
+        const auto md = methods.get(kb.slice())?;
+        if (md.params.len == 0) { return null; }
+        return this.sema_decl_call(fi, md, this.recv_env(md, rt)?, rt, args, explicit, expected);
+    }
+    if (rt.k == TK::Strct && !rt.si.decl.is_union) {
+        const auto idx = field_index(rt.si, f.name);
+        if (idx >= 0) {
+            const auto ft = rt.si.fields.get(idx).ty;
+            if ((ft.k == TK::Func || ft.k == TK::Closure) && ft.params.len == args.len) {
+                for (auto [i, x] : args) { _ = this.sema_expr(fi, x, ft.params.get(i))?; }
+                return ft.ret;
+            }
+        }
+    }
+    return null;
+}
+
+!Type* Gen::sema_decl_call(FnInst* fi, FnDecl* decl, Env base_env, Type* recv, Expr*[] args, List<Type*> explicit, Type* expected) {
+    if (decl.is_async) { return null; }
+    auto off = 0;
+    if (recv != null) { off = 1; }
+    const auto np = decl.params.len;
+    auto nfixed = args.len;
+    if (np > 0) {
+        const auto lt = decl.params.get(np - 1).ty;
+        if (lt.k == TEK::Name && lt.name == "Fmt" && lt.args.len == 0) {
+            nfixed = np - off - 1;
+            if (args.len != nfixed + 1) { return null; }
+            const auto fa = args[nfixed];
+            if (fa.k == EK::Interp) {
+                for (auto part : fa.parts) { if (part.kind != 0) { _ = this.sema_expr(fi, part.e, null)?; } }
+            } else if (fa.k != EK::StrLit) {
+                return null;
+            }
+        }
+    }
+    if (!decl.variadic && nfixed + off != np - (args.len - nfixed)) { return null; }
+    const auto env = this.copy_env(base_env)?;
+    const auto tps = decl.type_params.slice();
+    if (explicit.len > 0) {
+        if (explicit.len != tps.len) { return null; }
+        for (auto [i, tp] : tps) { env.put(tp, explicit.get(i))?; }
+    }
+    auto have = List<bool>::init(a);
+    for (auto _i : 0..nfixed) { have.push(false)?; }
+    for (auto i : 0..nfixed) {
+        const auto x = args[i];
+        const auto pi = i + off;
+        if (pi >= np) { continue; }
+        const auto pte = decl.params.get(pi).ty;
+        const auto generic = te_mentions(pte, tps);
+        if (generic && !all_bound(tps, env) && is_literal(x)) { continue; }
+        Type* exp = null;
+        if (!generic || all_bound(tps, env)) { exp = this.resolve_type(pte, env)?; }
+        const auto t = this.sema_expr(fi, x, exp)?;
+        have.set(i, true);
+        if (generic) {
+            if (t == null) { return null; }
+            this.unify(pte, t, tps, env)?;
+        }
+    }
+    for (auto i : 0..nfixed) {
+        if (have.get(i)) { continue; }
+        const auto x = args[i];
+        const auto pi = i + off;
+        if (pi >= np) { continue; }
+        const auto pte = decl.params.get(pi).ty;
+        Type* exp = null;
+        if (all_bound(tps, env)) { exp = this.resolve_type(pte, env)?; }
+        const auto t = this.sema_expr(fi, x, exp)?;
+        if (t == null) { return null; }
+        this.unify(pte, t, tps, env)?;
+    }
+    if (recv != null) {
+        const auto pte = decl.params.get(0).ty;
+        if (pte.k == TEK::Ptr) { this.unify(pte.elem, recv, tps, env)?; } else { this.unify(pte, recv, tps, env)?; }
+    }
+    if (!all_bound(tps, env)) { this.infer_from_poll(tps, env)?; }
+    if (!all_bound(tps, env) && decl.ret != null && expected != null) { this.unify(decl.ret, expected, tps, env)?; }
+    if (!all_bound(tps, env)) { return null; }
+    if (decl.ret == null) { return t_void; }
+    return this.resolve_type(decl.ret, env);
 }
