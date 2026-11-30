@@ -94,7 +94,7 @@ bool Gen::is_builtin(str name) {
         const auto c = this.gen_cond(args.get(0))?;
         const auto lbad = this.new_label("afail")?;
         const auto lok = this.new_label("aok")?;
-        sprint(this.ins()?, "  br i1 {c.v}, label %{lok}, label %{lbad}\n")?;
+        this.e_cbr(c.v, lok, lbad)?;
         terminated = true;
         this.label(lbad)?;
         this.gen_fail(args, 1, true, line)?;
@@ -161,7 +161,7 @@ bool is_agg_type(Type* t) { return t.k == TK::Strct || t.k == TK::Array || t.k =
     call_args.push(be)?;
     call_args.push(this.mk_pre(fv, line)?)?;
     _ = this.call_fn("__panic", call_args, line)?;
-    sprint(this.ins()?, "  unreachable\n")?;
+    this.e_unr()?;
     terminated = true;
 }
 

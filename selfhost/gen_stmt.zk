@@ -146,7 +146,7 @@ struct ZipState {
             const auto lend = this.new_label("endif")?;
             auto target = lend;
             if (s.els != null) { target = le; }
-            sprint(this.ins()?, "  br i1 {c.v}, label %{lt}, label %{target}\n")?;
+            this.e_cbr(c.v, lt, target)?;
             terminated = true;
             auto jn = this.join_begin()?;
             this.label(lt)?;
@@ -165,7 +165,7 @@ struct ZipState {
             this.label(lend)?;
             if (s.els == null && then_term) { this.fact_from_cond(s.e); }
             if (!jn.any) {
-                sprint(this.ins()?, "  unreachable\n")?;
+                this.e_unr()?;
                 terminated = true;
             }
         }
@@ -180,7 +180,7 @@ struct ZipState {
             this.label(lc)?;
             this.set_await(s.e);
             const auto c = this.gen_cond(s.e)?;
-            sprint(this.ins()?, "  br i1 {c.v}, label %{lb}, label %{le}\n")?;
+            this.e_cbr(c.v, lb, le)?;
             terminated = true;
             this.label(lb)?;
             this.gen_stmt(s.body)?;
@@ -190,7 +190,7 @@ struct ZipState {
             if (!terminated) { this.br(lc)?; }
             this.label(le)?;
             if (infinite && lp2.nbrk == 0) {
-                sprint(this.ins()?, "  unreachable\n")?;
+                this.e_unr()?;
                 terminated = true;
             }
         }
@@ -224,8 +224,8 @@ struct ZipState {
             const auto c = this.tmp()?;
             auto pred = "ult";
             if (lo.ty.signed) { pred = "slt"; }
-            sprint(this.ins()?, "  {c} = icmp {pred} {lty} {cur.v}, {hv}\n")?;
-            sprint(this.ins()?, "  br i1 {c}, label %{lb}, label %{le}\n")?;
+            this.e_cmp(c, "icmp", pred, lty, cur.v, hv)?;
+            this.e_cbr(c, lb, le)?;
             terminated = true;
             this.label(lb)?;
             this.push_scope()?;
@@ -241,7 +241,7 @@ struct ZipState {
             this.label(lstep)?;
             const auto cur2 = this.load(lo.ty, it)?;
             const auto nx = this.tmp()?;
-            sprint(this.ins()?, "  {nx} = add {lty} {cur2.v}, 1\n")?;
+            this.e_bin(nx, "add", lty, cur2.v, "1")?;
             this.store(Value{ .ty = lo.ty, .v = nx }, it)?;
             this.br(lc)?;
             this.label(le)?;
@@ -329,7 +329,7 @@ struct ZipState {
                 const auto c = this.compare(Tag::eqeq, v, pv, pat.line)?;
                 auto lalt = lnext;
                 if (pi + 1 < arm.pats.len) { lalt = this.new_label("alt")?; }
-                sprint(this.ins()?, "  br i1 {c.v}, label %{lbody}, label %{lalt}\n")?;
+                this.e_cbr(c.v, lbody, lalt)?;
                 terminated = true;
                 if (pi + 1 < arm.pats.len) { this.label(lalt)?; }
             }
@@ -346,14 +346,14 @@ struct ZipState {
     this.join_finish(&jn, res == null && !this.match_covers(v, arms))?;
     this.end_match(lend, res)?;
     if (!jn.any) {
-        sprint(this.ins()?, "  unreachable\n")?;
+        this.e_unr()?;
         terminated = true;
     }
 }
 
 !void Gen::end_match(str lend, MatchRes* res) {
     if (res != null) {
-        sprint(this.ins()?, "  unreachable\n")?;
+        this.e_unr()?;
         terminated = true;
     }
     this.label(lend)?;
@@ -520,10 +520,10 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
                     bind = up;
                 }
                 const auto c = this.tmp()?;
-                sprint(this.ins()?, "  {c} = icmp eq i32 {tag.v}, {up.idx}\n")?;
+                this.e_cmp(c, "icmp", "eq", "i32", tag.v, this.num(up.idx)?)?;
                 auto lalt = lnext;
                 if (pi + 1 < arm.pats.len) { lalt = this.new_label("alt")?; }
-                sprint(this.ins()?, "  br i1 {c}, label %{lbody}, label %{lalt}\n")?;
+                this.e_cbr(c, lbody, lalt)?;
                 terminated = true;
                 if (pi + 1 < arm.pats.len) { this.label(lalt)?; }
             }
@@ -549,7 +549,7 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     this.join_finish(&jn, res == null && !this.match_covers(v, arms))?;
     this.end_match(lend, res)?;
     if (!jn.any) {
-        sprint(this.ins()?, "  unreachable\n")?;
+        this.e_unr()?;
         terminated = true;
     }
 }
@@ -610,8 +610,8 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     const auto cur = this.load(t_i64, it)?;
     if (lslot.len > 0) { len = this.load(t_i64, lslot)?.v; }
     const auto c = this.tmp()?;
-    sprint(this.ins()?, "  {c} = icmp slt i64 {cur.v}, {len}\n")?;
-    sprint(this.ins()?, "  br i1 {c}, label %{lb}, label %{le}\n")?;
+    this.e_cmp(c, "icmp", "slt", "i64", cur.v, len)?;
+    this.e_cbr(c, lb, le)?;
     terminated = true;
     this.label(lb)?;
     this.push_scope()?;
@@ -648,7 +648,7 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     this.label(lstep)?;
     const auto cur2 = this.load(t_i64, it)?;
     const auto nx = this.tmp()?;
-    sprint(this.ins()?, "  {nx} = add i64 {cur2.v}, 1\n")?;
+    this.e_bin(nx, "add", "i64", cur2.v, "1")?;
     this.store(Value{ .ty = t_i64, .v = nx }, it)?;
     this.br(lc)?;
     this.label(le)?;
@@ -701,7 +701,7 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     this.label(lc)?;
     const auto cond = this.call_method(next, it, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
     if (cond.ty.k != TK::Bool) { this.err(s.line); eprintln("iterator next() must return bool"); return error.CompileFailed; }
-    sprint(this.ins()?, "  br i1 {cond.v}, label %{lb}, label %{le}\n")?;
+    this.e_cbr(cond.v, lb, le)?;
     terminated = true;
     this.label(lb)?;
     this.push_scope()?;
@@ -732,7 +732,7 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     if (index.len > 0) {
         const auto cur = this.load(t_i64, index)?;
         const auto nx = this.tmp()?;
-        sprint(this.ins()?, "  {nx} = add i64 {cur.v}, 1\n")?;
+        this.e_bin(nx, "add", "i64", cur.v, "1")?;
         this.store(Value{ .ty = t_i64, .v = nx }, index)?;
     }
     this.br(lc)?;
@@ -874,11 +874,11 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
             c = this.tmp()?;
             auto pred = "slt";
             if (z.kind == 0 && !z.elem.signed) { pred = "ult"; }
-            sprint(this.ins()?, "  {c} = icmp {pred} {this.llty(ty)?} {cur.v}, {end.v}\n")?;
+            this.e_cmp(c, "icmp", pred, this.llty(ty)?, cur.v, end.v)?;
         }
         auto next = lb;
         if (i + 1 < sources.len) { next = this.new_label("zip_next")?; }
-        sprint(this.ins()?, "  br i1 {c}, label %{next}, label %{le}\n")?;
+        this.e_cbr(c, next, le)?;
         terminated = true;
         if (i + 1 < sources.len) { this.label(next)?; }
     }
@@ -920,7 +920,7 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
         if (z.kind == 0) { ty = z.elem; }
         const auto cur = this.load(ty, z.index)?;
         const auto nx = this.tmp()?;
-        sprint(this.ins()?, "  {nx} = add {this.llty(ty)?} {cur.v}, 1\n")?;
+        this.e_bin(nx, "add", this.llty(ty)?, cur.v, "1")?;
         this.store(Value{ .ty = ty, .v = nx }, z.index)?;
     }
     this.br(lc)?;
@@ -960,10 +960,10 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     if (!is_err && maybe_err && rt.k == TK::Errun && has_val && this.has_err_defers()) {
         const auto tag = this.extract(val, 0, t_i32)?;
         const auto c = this.tmp()?;
-        sprint(this.ins()?, "  {c} = icmp ne i32 {tag.v}, 0\n")?;
+        this.e_cmp(c, "icmp", "ne", "i32", tag.v, "0")?;
         const auto le = this.new_label("reterr")?;
         const auto lo = this.new_label("retok")?;
-        sprint(this.ins()?, "  br i1 {c}, label %{le}, label %{lo}\n")?;
+        this.e_cbr(c, le, lo)?;
         terminated = true;
         this.label(le)?;
         this.run_defers(scopes.len - 1, 0, true, false)?;

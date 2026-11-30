@@ -472,6 +472,70 @@ struct Gen {
         code.push(x)?;
     }
 
+    !str txt(Fmt f) {
+        auto b = this.sb();
+        sprint(&b, f)?;
+        return b.slice();
+    }
+
+    !void e_cbr(str c, str l1, str l2) {
+        const auto x = this.mk_ins("br", "")?;
+        x.c = c;
+        x.l1 = l1;
+        x.l2 = l2;
+        this.emit(x)?;
+    }
+
+    !void e_ubr(str l) {
+        const auto x = this.mk_ins("br", "")?;
+        x.l1 = l;
+        this.emit(x)?;
+    }
+
+    !void e_ret(str ty, str v) {
+        const auto x = this.mk_ins("ret", "")?;
+        x.ts = ty;
+        x.a = v;
+        if (v.len == 0) { x.ts = "void"; }
+        this.emit(x)?;
+    }
+
+    !void e_unr() { this.emit(this.mk_ins("unreachable", "")?)?; }
+
+    !void e_cmp(str d, str op, str pred, str ty, str l, str r) {
+        const auto x = this.mk_ins(op, d)?;
+        x.pred = pred;
+        x.ts2 = ty;
+        x.a = l;
+        x.b = r;
+        this.emit(x)?;
+    }
+
+    !void e_bin(str d, str op, str ty, str l, str r) {
+        const auto x = this.mk_ins(op, d)?;
+        x.ts = ty;
+        x.a = l;
+        x.b = r;
+        this.emit(x)?;
+    }
+
+    !void e_cast(str d, str op, str from, str v, str to) {
+        const auto x = this.mk_ins(op, d)?;
+        x.ts2 = from;
+        x.a = v;
+        x.ts = to;
+        this.emit(x)?;
+    }
+
+    !void e_sel(str d, str c, str ty, str l, str r) {
+        const auto x = this.mk_ins("select", d)?;
+        x.c = c;
+        x.ts = ty;
+        x.a = l;
+        x.b = r;
+        this.emit(x)?;
+    }
+
     !Ins* mk_ins(str op, str dest) {
         const auto x = a.create<Ins>()?;
         x.op = op;
@@ -642,7 +706,7 @@ struct Gen {
             const auto gp = this.tmp()?;
             sprint(this.ins()?, "  {gp} = getelementptr {this.llty(ty)?}, ptr null, i32 1\n")?;
             const auto sz = this.tmp()?;
-            sprint(this.ins()?, "  {sz} = ptrtoint ptr {gp} to i64\n")?;
+            this.e_cast(sz, "ptrtoint", "ptr", gp, "i64")?;
             sprint(this.ins()?, "  call void @llvm.memset.p0.i64(ptr {ptr}, i8 0, i64 {sz}, i1 false)\n")?;
             return;
         }
@@ -1105,7 +1169,7 @@ struct Gen {
         if (!terminated) {
             this.run_defers(scopes.len - 1, 0, false, false)?;
             if (fi.ret.k == TK::Void) {
-                sprint(this.ins()?, "  ret void\n")?;
+                this.e_ret("", "")?;
             } else if (fi.ret.k == TK::Errun && fi.ret.elem.k == TK::Void) {
                 sprint(this.ins()?, "  ret {{ i32 }} zeroinitializer\n")?;
             } else {
@@ -1114,7 +1178,7 @@ struct Gen {
                     eprintln("function '{decl.name}' does not return a value on every path; add a 'return' at the end");
                     return error.CompileFailed;
                 }
-                sprint(this.ins()?, "  unreachable\n")?;
+                this.e_unr()?;
             }
             terminated = true;
         }

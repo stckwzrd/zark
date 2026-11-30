@@ -1128,15 +1128,15 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
 
     if (ret.k == TK::Void) {
         sprint(this.ins()?, "  call void @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  ret void\n")?;
+        this.e_ret("", "")?;
     } else if (this.is_empty_c(ret)?) {
         sprint(this.ins()?, "  call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  ret void\n")?;
+        this.e_ret("", "")?;
     } else if (sret) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
         sprint(this.ins()?, "  store {this.llty(ret)?} {r}, ptr %c.sret\n")?;
-        sprint(this.ins()?, "  ret void\n")?;
+        this.e_ret("", "")?;
     } else if (is_c_agg(ret) && c_arch == 1) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
@@ -1145,7 +1145,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         const auto rt = this.c_ret_ty(ret)?;
         const auto w = this.tmp()?;
         sprint(this.ins()?, "  {w} = load {rt}, ptr {ab}\n")?;
-        sprint(this.ins()?, "  ret {rt} {w}\n")?;
+        this.e_ret(rt, w)?;
     } else if (is_c_agg(ret)) {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
@@ -1157,7 +1157,7 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
             auto ty = t_i64;
             if (c.c0 == 2) { ty = t_f64; }
             const auto w0 = this.load(ty, buf)?;
-            sprint(this.ins()?, "  ret {rt} {w0.v}\n")?;
+            this.e_ret(rt, w0.v)?;
         } else {
             auto t0 = t_i64;
             if (c.c0 == 2) { t0 = t_f64; }
@@ -1169,12 +1169,12 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
             sprint(this.ins()?, "  {a0} = insertvalue {rt} undef, {cword_ty(c.c0)} {w0.v}, 0\n")?;
             const auto a1 = this.tmp()?;
             sprint(this.ins()?, "  {a1} = insertvalue {rt} {a0}, {cword_ty(c.c1)} {w1.v}, 1\n")?;
-            sprint(this.ins()?, "  ret {rt} {a1}\n")?;
+            this.e_ret(rt, a1)?;
         }
     } else {
         const auto r = this.tmp()?;
         sprint(this.ins()?, "  {r} = call {this.llty(ret)?} @{fi.llname}({cargs.slice()})\n")?;
-        sprint(this.ins()?, "  ret {this.llty(ret)?} {r}\n")?;
+        this.e_ret(this.llty(ret)?, r)?;
     }
 
     const auto w = this.ftext()?;

@@ -253,10 +253,10 @@ bool can_coerce(Type* from, Type* to) {
             if (rt.k != TK::Errun) { this.err(e.line); eprintln("'?' used in a function that does not return an error union (make it return !T)"); return error.CompileFailed };
             const auto tag = this.extract(v, 0, t_i32)?;
             const auto c = this.tmp()?;
-            sprint(this.ins()?, "  {c} = icmp ne i32 {tag.v}, 0\n")?;
+            this.e_cmp(c, "icmp", "ne", "i32", tag.v, "0")?;
             const auto lerr = this.new_label("tryerr")?;
             const auto lok = this.new_label("tryok")?;
-            sprint(this.ins()?, "  br i1 {c}, label %{lerr}, label %{lok}\n")?;
+            this.e_cbr(c, lerr, lok)?;
             terminated = true;
             this.label(lerr)?;
             const auto rv = this.insert(rt, "zeroinitializer", tag, 0)?;
@@ -285,14 +285,14 @@ bool can_coerce(Type* from, Type* to) {
             const auto t = this.tmp()?;
             if (v.ty.k == TK::Enm) {
                 const auto ev = this.enum_value(v.ty, e.name, e.line)?;
-                sprint(this.ins()?, "  {t} = icmp eq i32 {v.v}, {ev.v}\n")?;
+                this.e_cmp(t, "icmp", "eq", "i32", v.v, ev.v)?;
                 return Value{ .ty = t_bool, .v = t };
             }
             if (!is_union(v.ty)) { this.err(e.line); eprintln("'is' needs an enum or union, got '{this.type_name(v.ty)?}'"); return error.CompileFailed; }
             const auto idx = field_index(v.ty.si, e.name);
             if (idx < 0) { this.err(e.line); eprintln("union '{v.ty.si.display}' has no variant '{e.name}'{this.hint(e.name, this.field_names(v.ty.si))}"); return error.CompileFailed; }
             const auto tag = this.extract(v, 0, t_i32)?;
-            sprint(this.ins()?, "  {t} = icmp eq i32 {tag.v}, {idx}\n")?;
+            this.e_cmp(t, "icmp", "eq", "i32", tag.v, this.num(idx)?)?;
             return Value{ .ty = t_bool, .v = t };
         }
     }
@@ -336,7 +336,7 @@ bool can_coerce(Type* from, Type* to) {
                 if (lt != null && lt.k == TK::Int) {
                     this.check_lit_range(e.l.ival, true, lt, e.line)?;
                     const auto nt = this.tmp()?;
-                    sprint(this.ins()?, "  {nt} = sub {this.llty(lt)?} 0, {this.unum(e.l.ival)?}\n")?;
+                    this.e_bin(nt, "sub", this.llty(lt)?, "0", this.unum(e.l.ival)?)?;
                     return Value{ .ty = lt, .v = nt };
                 }
             }
@@ -349,12 +349,12 @@ bool can_coerce(Type* from, Type* to) {
             const auto t = this.tmp()?;
             if (v.ty.k == TK::Array && v.ty.vec) {
                 if (v.ty.elem.k == TK::Int) {
-                    sprint(this.ins()?, "  {t} = sub {this.llty(v.ty)?} zeroinitializer, {v.v}\n")?;
+                    this.e_bin(t, "sub", this.llty(v.ty)?, "zeroinitializer", v.v)?;
                 } else {
                     sprint(this.ins()?, "  {t} = fneg {this.llty(v.ty)?} {v.v}\n")?;
                 }
             } else if (v.ty.k == TK::Int) {
-                sprint(this.ins()?, "  {t} = sub {this.llty(v.ty)?} 0, {v.v}\n")?;
+                this.e_bin(t, "sub", this.llty(v.ty)?, "0", v.v)?;
             } else if (v.ty.k == TK::Float) {
                 sprint(this.ins()?, "  {t} = fneg {this.llty(v.ty)?} {v.v}\n")?;
             } else {
@@ -366,14 +366,14 @@ bool can_coerce(Type* from, Type* to) {
         Tag::bang => {
             const auto v = this.gen_cond(e.l)?;
             const auto t = this.tmp()?;
-            sprint(this.ins()?, "  {t} = xor i1 {v.v}, true\n")?;
+            this.e_bin(t, "xor", "i1", v.v, "true")?;
             return Value{ .ty = t_bool, .v = t };
         }
         Tag::tilde => {
             const auto v = this.gen_expr(e.l, expected)?;
             if (v.ty.k != TK::Int) { this.err(e.line); eprintln("'~' needs an integer"); return error.CompileFailed };
             const auto t = this.tmp()?;
-            sprint(this.ins()?, "  {t} = xor {this.llty(v.ty)?} {v.v}, -1\n")?;
+            this.e_bin(t, "xor", this.llty(v.ty)?, v.v, "-1")?;
             return Value{ .ty = v.ty, .v = t };
         }
         Tag::amp => {
@@ -615,11 +615,11 @@ bool has_defaults(Type* t) {
     }
     const auto tag = this.extract(v, 0, t_i32)?;
     const auto c = this.tmp()?;
-    sprint(this.ins()?, "  {c} = icmp ne i32 {tag.v}, 0\n")?;
+    this.e_cmp(c, "icmp", "ne", "i32", tag.v, "0")?;
     const auto lerr = this.new_label("cerr")?;
     const auto lok = this.new_label("cok")?;
     const auto lend = this.new_label("cend")?;
-    sprint(this.ins()?, "  br i1 {c}, label %{lerr}, label %{lok}\n")?;
+    this.e_cbr(c, lerr, lok)?;
     terminated = true;
     this.label(lok)?;
     auto okv = Value{ .ty = t_void, .v = "" };
@@ -830,7 +830,7 @@ bool has_defaults(Type* t) {
 !void Gen::bounds_check(str idx, str len, i64 line) {
     if (!safety) { return; }
     const auto c = this.tmp()?;
-    sprint(this.ins()?, "  {c} = icmp uge i64 {idx}, {len}\n")?;
+    this.e_cmp(c, "icmp", "uge", "i64", idx, len)?;
     auto lead = List<str>::init(a);
     lead.push(idx)?;
     lead.push(len)?;
@@ -883,7 +883,7 @@ bool has_defaults(Type* t) {
     const auto np = this.tmp()?;
     sprint(this.ins()?, "  {np} = getelementptr {this.llty(elem)?}, ptr {ptr}, i64 {lo}\n")?;
     const auto nl = this.tmp()?;
-    sprint(this.ins()?, "  {nl} = sub i64 {hi}, {lo}\n")?;
+    this.e_bin(nl, "sub", "i64", hi, lo)?;
     const auto st = this.mk_elem(TK::Slice, elem)?;
     const auto s1 = this.insert(st, "undef", Value{ .ty = t_ptr_u8, .v = np }, 0)?;
     const auto s2 = this.insert(st, s1, Value{ .ty = t_i64, .v = nl }, 1)?;
@@ -916,9 +916,9 @@ str operator_name(Tag t) {
         const auto lr = this.new_label("rhs")?;
         const auto lend = this.new_label("lend")?;
         if (op == Tag::andand) {
-            sprint(this.ins()?, "  br i1 {l.v}, label %{lr}, label %{lend}\n")?;
+            this.e_cbr(l.v, lr, lend)?;
         } else {
-            sprint(this.ins()?, "  br i1 {l.v}, label %{lend}, label %{lr}\n")?;
+            this.e_cbr(l.v, lend, lr)?;
         }
         terminated = true;
         this.label(lr)?;
@@ -970,7 +970,7 @@ str operator_name(Tag t) {
             args.push(this.mk_pre(r, line)?)?;
             const auto eq = this.call_method(methods.get(eb.slice())?, recv, args, this.no_types(), null, line)?;
             const auto nt = this.tmp()?;
-            sprint(this.ins()?, "  {nt} = xor i1 {eq.v}, true\n")?;
+            this.e_bin(nt, "xor", "i1", eq.v, "true")?;
             return Value{ .ty = t_bool, .v = nt };
         }
     }
@@ -978,7 +978,7 @@ str operator_name(Tag t) {
         auto off = this.to_i64(r, line)?;
         if (op == Tag::minus) {
             const auto n = this.tmp()?;
-            sprint(this.ins()?, "  {n} = sub i64 0, {off.v}\n")?;
+            this.e_bin(n, "sub", "i64", "0", off.v)?;
             off = Value{ .ty = t_i64, .v = n };
         }
         const auto t = this.tmp()?;
@@ -1097,11 +1097,11 @@ str operator_name(Tag t) {
     if (l.ty.k == TK::Int && (op == Tag::shl || op == Tag::shr)) {
         const auto bm = l.ty.bits - 1;
         const auto m = this.tmp()?;
-        sprint(this.ins()?, "  {m} = and {ty} {r.v}, {bm}\n")?;
-        sprint(this.ins()?, "  {t} = {ins} {ty} {l.v}, {m}\n")?;
+        this.e_bin(m, "and", ty, r.v, this.txt("{bm}")?)?;
+        this.e_bin(t, ins, ty, l.v, m)?;
         return Value{ .ty = l.ty, .v = t };
     }
-    sprint(this.ins()?, "  {t} = {ins} {ty} {l.v}, {r.v}\n")?;
+    this.e_bin(t, ins, ty, l.v, r.v)?;
     if (safety && dbg && !wrapping && l.ty.k == TK::Int && (op == Tag::plus || op == Tag::minus || op == Tag::star)) {
         if (!skip_ovf) { this.check_overflow(op, l, r, t, line)?; }
     }
@@ -1127,7 +1127,7 @@ str operator_name(Tag t) {
             const auto o = this.tmp()?;
             sprint(this.ins()?, "  {o} = or i64 {l.v}, {r.v}\n  {fast} = icmp ult i64 {o}, 4294967296\n")?;
         }
-        sprint(this.ins()?, "  br i1 {fast}, label %{lcont}, label %{lslow}\n")?;
+        this.e_cbr(fast, lcont, lslow)?;
         terminated = true;
         this.label(lslow)?;
     }
@@ -1158,9 +1158,9 @@ str operator_name(Tag t) {
         const auto c2 = this.tmp()?;
         sprint(this.ins()?, "  {z} = icmp eq i64 {l.v}, 0\n  {m1} = icmp eq i64 {l.v}, -1\n  {sp} = or i1 {z}, {m1}\n  {ls} = select i1 {sp}, i64 1, i64 {l.v}\n  {q} = sdiv i64 {res}, {ls}\n  {qne} = icmp ne i64 {q}, {r.v}\n  {nsp} = xor i1 {sp}, true\n  {c1} = and i1 {nsp}, {qne}\n  {rmin} = icmp eq i64 {r.v}, -9223372036854775808\n  {c2} = and i1 {m1}, {rmin}\n  {c} = or i1 {c1}, {c2}\n")?;
     } else if (!sg && op == Tag::plus) {
-        sprint(this.ins()?, "  {c} = icmp ult {ty} {res}, {l.v}\n")?;
+        this.e_cmp(c, "icmp", "ult", ty, res, l.v)?;
     } else if (!sg) {
-        sprint(this.ins()?, "  {c} = icmp ult {ty} {l.v}, {r.v}\n")?;
+        this.e_cmp(c, "icmp", "ult", ty, l.v, r.v)?;
     } else {
         const auto x = this.tmp()?;
         const auto y = this.tmp()?;
@@ -1243,7 +1243,7 @@ bool is_vec(Type* t) { return t.k == TK::Array && t.vec; }
     vals.push(this.num(line)?)?;
     colds.items[ci].ins.push(ColdIn{ .pred = cur_label, .vals = vals })?;
     const auto lok = this.new_label("ok")?;
-    sprint(this.ins()?, "  br i1 {cond}, label %{colds.items[ci].label}, label %{lok}\n")?;
+    this.e_cbr(cond, colds.items[ci].label, lok)?;
     terminated = true;
     this.label(lok)?;
 }
@@ -1285,11 +1285,11 @@ bool is_safe_divisor(str v) {
     auto m1 = "";
     if (!freestanding && !is_safe_divisor(r.v)) {
         const auto z = this.tmp()?;
-        sprint(this.ins()?, "  {z} = icmp eq {ty} {r.v}, 0\n")?;
+        this.e_cmp(z, "icmp", "eq", ty, r.v, "0")?;
         this.guard(z, "__divz", List<str>::init(a), line)?;
         if (sg) {
             m1 = this.tmp()?;
-            sprint(this.ins()?, "  {m1} = icmp eq {ty} {r.v}, -1\n")?;
+            this.e_cmp(m1, "icmp", "eq", ty, r.v, "-1")?;
             if (safety) {
                 auto minb = this.sb();
                 if (l.ty.bits == 64) { minb.append("-9223372036854775808")?; } else { sprint(&minb, "-{(1 as i64) << (l.ty.bits - 1)}")?; }
@@ -1299,7 +1299,7 @@ bool is_safe_divisor(str v) {
                 this.guard(both, "__ovf", List<str>::init(a), line)?;
             }
             dv = this.tmp()?;
-            sprint(this.ins()?, "  {dv} = select i1 {m1}, {ty} 1, {ty} {r.v}\n")?;
+            this.e_sel(dv, m1, ty, "1", r.v)?;
         }
     }
     auto ins = "udiv";
@@ -1308,14 +1308,14 @@ bool is_safe_divisor(str v) {
         if (sg) { ins = "srem"; } else { ins = "urem"; }
     }
     const auto q = this.tmp()?;
-    sprint(this.ins()?, "  {q} = {ins} {ty} {l.v}, {dv}\n")?;
+    this.e_bin(q, ins, ty, l.v, dv)?;
     if (m1.len == 0) { return Value{ .ty = l.ty, .v = q }; }
     const auto res = this.tmp()?;
     if (op == Tag::slash) {
         const auto neg = this.tmp()?;
         sprint(this.ins()?, "  {neg} = sub {ty} 0, {l.v}\n  {res} = select i1 {m1}, {ty} {neg}, {ty} {q}\n")?;
     } else {
-        sprint(this.ins()?, "  {res} = select i1 {m1}, {ty} 0, {ty} {q}\n")?;
+        this.e_sel(res, m1, ty, "0", q)?;
     }
     return Value{ .ty = l.ty, .v = res };
 }
@@ -1375,7 +1375,7 @@ Type* scalar_hint(Type* t) {
         sprint(this.ins()?, "  {t} = call i1 @{fi.llname}({{ ptr, i64 }} {l.v}, {{ ptr, i64 }} {r.v})\n")?;
         if (op == Tag::neq) {
             const auto t2 = this.tmp()?;
-            sprint(this.ins()?, "  {t2} = xor i1 {t}, true\n")?;
+            this.e_bin(t2, "xor", "i1", t, "true")?;
             return Value{ .ty = t_bool, .v = t2 };
         }
         return Value{ .ty = t_bool, .v = t };
@@ -1393,7 +1393,7 @@ Type* scalar_hint(Type* t) {
             Tag::ge => { if (signed) { pred = "sge"; } else { pred = "uge"; } }
             _ => {}
         }
-        sprint(this.ins()?, "  {t} = icmp {pred} {this.llty(l.ty)?} {l.v}, {r.v}\n")?;
+        this.e_cmp(t, "icmp", pred, this.llty(l.ty)?, l.v, r.v)?;
     } else if (k == TK::Float) {
         auto pred = "";
         match (op) {
@@ -1405,7 +1405,7 @@ Type* scalar_hint(Type* t) {
             Tag::ge => pred = "oge";
             _ => {}
         }
-        sprint(this.ins()?, "  {t} = fcmp {pred} {this.llty(l.ty)?} {l.v}, {r.v}\n")?;
+        this.e_cmp(t, "fcmp", pred, this.llty(l.ty)?, l.v, r.v)?;
     } else {
         this.err(line); eprintln("cannot compare '{this.type_name(l.ty)?}'");
         return error.CompileFailed;
@@ -1430,7 +1430,7 @@ Type* scalar_hint(Type* t) {
         const auto signed = src.k == TK::Int && src.signed;
         if (sbits == dbits) { return Value{ .ty = to, .v = v.v } }
         if (sbits > dbits) {
-            sprint(this.ins()?, "  {t} = trunc {from} {v.v} to {tt}\n")?;
+            this.e_cast(t, "trunc", from, v.v, tt)?;
         } else {
             auto op = "zext";
             if (signed) { op = "sext"; }
@@ -1453,11 +1453,11 @@ Type* scalar_hint(Type* t) {
     }
     if ((src.k == TK::Ptr || src.k == TK::Null) && to.k == TK::Ptr) { return Value{ .ty = to, .v = v.v } };
     if (src.k == TK::Ptr && to.k == TK::Int) {
-        sprint(this.ins()?, "  {t} = ptrtoint ptr {v.v} to {tt}\n")?;
+        this.e_cast(t, "ptrtoint", "ptr", v.v, tt)?;
         return Value{ .ty = to, .v = t };
     }
     if (src.k == TK::Int && to.k == TK::Ptr) {
-        sprint(this.ins()?, "  {t} = inttoptr {from} {v.v} to ptr\n")?;
+        this.e_cast(t, "inttoptr", from, v.v, "ptr")?;
         return Value{ .ty = to, .v = t };
     }
     if (src.k == TK::Slice && to.k == TK::Ptr) { return this.extract(v, 0, to) };
