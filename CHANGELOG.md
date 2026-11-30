@@ -5,6 +5,31 @@ and the version follows [SemVer](https://semver.org/): the compiler, the languag
 and the standard library share one version, and a `-pre` suffix means the checks
 and the standard library may still change before the release.
 
+## [Unreleased]
+
+One way to write each thing. The old spellings are compile errors that say what to write.
+
+### Changed
+- `::` names what belongs to a type, module or enum (`List<i64>::init`, `Color::Red`,
+  `net::connect`); `.` reaches into a value and through a pointer. `->` for members is gone,
+  and `.` after a type or `::` after a value is an error.
+- A variant is always written with its type: `Color::Red`, `Shape::Circle(r)`, `x is Shape::Empty`.
+  The type arguments of a generic union can be left out when the context gives them (`Poll::Ready(v)`).
+- `match (x)` takes its value in parentheses, like `if` and `while`.
+- `null` only; `nullptr` is gone.
+- `print`, `println`, `eprint`, `eprintln`, `panic`, `bprint` and `sprint` take one string:
+  `println("{a} {b}")` instead of `println(a, b)`. `comptime` now works inside the braces.
+- A method is declared inside its struct; `R T::m()` outside the struct is only for another file.
+- Build modes are the default (checked), `-O` (checked, optimized) and `--release`. `--fast`,
+  `--fast-math`, `--no-safety` and `--check-overflow` are gone, and so are the `std/builtin`
+  constants `fast` and `overflow_checks`.
+
+### Fixed
+- Inside a method, a bare field name (`l` instead of `this.l`) skipped the checks for copying or
+  moving a resource out from behind a pointer.
+- Inside a module, a bare field name that matched a function of the module called the function.
+- A union pattern or `x is T::V` accepted a variant of another type with the same variant name.
+
 ## [0.6.0-pre] - 2026-11-27
 
 A soundness release: the ownership checker no longer accepts two ways to end up

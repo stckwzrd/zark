@@ -253,7 +253,7 @@ void main() {
 
 ### Unions and binding the payload
 
-For a union, the pattern `.Variant(name)` binds the contents of the variant to a name. The bound value is read-only and lives inside the branch.
+For a union, the pattern `Type::Variant(name)` binds the contents of the variant to a name. The bound value is read-only and lives inside the branch.
 
 ```zark run
 union Shape {
@@ -277,7 +277,7 @@ void main() {
 }
 ```
 
-If the payload is not needed, write the variant without parentheses: `.Empty` (for a variant without a payload) or `.Circle(_)`.
+If the payload is not needed, write the variant without parentheses: `Shape::Empty` (for a variant without a payload) or `Shape::Circle(_)`.
 
 ### `match` as an expression
 

@@ -89,9 +89,9 @@ void main() {
 }
 ```
 
-With `--release` (and `--fast`, `--freestanding`) the checks are removed and plain `+` wraps around within the type, as in C for unsigned numbers. The standard library is compiled without the checks.
+With `--release` (and `--freestanding`) the checks are removed and plain `+` wraps around within the type, as in C for unsigned numbers. The standard library is compiled without the checks.
 
-A typical use is a hash. These operators also never get the "signed overflow is undefined" assumption of `--fast`:
+A typical use is a hash:
 
 ```zark run
 void main() {

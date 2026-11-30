@@ -3001,6 +3001,67 @@ struct CBind {
 /// while the target triple still drives the layouts. Never used for codegen.
 bool cross_parse_x86() { return c_arch == 1 && vrt_arch() == 0 && vrt_os() == 1; }
 
+str struct_line_name(str l) {
+    auto rest = l;
+    if (str_starts_with(rest, "align(")) {
+        const auto k = str_find(rest, ") ");
+        if (k < 0) { return ""; }
+        rest = rest[k + 2..];
+    }
+    if (str_starts_with(rest, "owned ")) { rest = rest[6..]; }
+    if (str_starts_with(rest, "packed ")) { rest = rest[7..]; }
+    if (!str_starts_with(rest, "struct ") || !str_ends_with(l, "}")) { return ""; }
+    auto n = 7;
+    while (n < rest.len && rest[n] != ' ' && rest[n] != '{' && rest[n] != '<') { n += 1; }
+    return rest[7..n];
+}
+
+/// moves each one-line `R T::m(...) { ... }` of the bindings into the one-line `struct T { ... }`
+!str attach_members(Allocator a, str src) {
+    auto lines = List<str>::init(a);
+    auto it = str_split(src, "\n");
+    while (it.next()) { lines.push(it.part)?; }
+    auto at = Map<i64>::init(a);
+    for (auto [i, l] : lines) {
+        const auto n = struct_line_name(l);
+        if (n.len > 0) { at.put(n, i)?; }
+    }
+    auto moved = List<bool>::init(a);
+    for (auto _ : lines) { moved.push(false)?; }
+    auto extra = Map<str>::init(a);
+    for (auto [i, l] : lines) {
+        if (str_starts_with(l, "extern ") || struct_line_name(l).len > 0) { continue; }
+        const auto k = str_find(l, "::");
+        if (k <= 0) { continue; }
+        auto s = k;
+        while (s > 0 && l[s - 1] != ' ') { s -= 1; }
+        const auto owner = l[s..k];
+        if (!at.has(owner) || str_find(l[0..s], "=") >= 0 || str_find_byte(l[k..], '(') < 0) { continue; }
+        auto b = List<u8>::init(a);
+        b.append(extra.get_or(owner, ""))?;
+        sprint(&b, " {l[0..s]}{l[k + 2..]}")?;
+        extra.put(owner, b.slice())?;
+        moved.items[i] = true;
+    }
+    auto out = List<u8>::init(a);
+    for (auto [i, l] : lines) {
+        if (moved.get(i)) { continue; }
+        if (i > 0) { out.push('\n')?; }
+        const auto sn = struct_line_name(l);
+        if (sn.len > 0) {
+            const auto ex = extra.get_or(sn, "");
+            if (ex.len > 0) {
+                auto head = l[0..l.len - 1];
+                if (str_ends_with(head, " ")) { head = head[0..head.len - 1]; }
+                sprint(&out, "{head}{ex} }}")?;
+                continue;
+            }
+        }
+        out.append(l)?;
+    }
+    return out.slice();
+}
+
 !CBind cbind_header(Allocator a, str header, str from_dir, str[] flags) {
     const auto dir = ".zark-cache/cbind";
     fs::make_dirs(dir)?;
@@ -3061,7 +3122,7 @@ bool cross_parse_x86() { return c_arch == 1 && vrt_arch() == 0 && vrt_os() == 1;
         const auto wraps = e.c.slice();
         sprint(&ic, "#pragma GCC diagnostic ignored \"-Wignored-qualifiers\"\n#pragma GCC diagnostic ignored \"-Wdeprecated-declarations\"\n#include \"{abs}\"\n{undefs}{wraps}")?;
     }
-    return CBind{ .zk = e.out.slice(), .inline_c = ic.slice(), .deps = lx.out.deps, .from = lx.out.from, .warnings = e.warnings };
+    return CBind{ .zk = attach_members(a, e.out.slice())?, .inline_c = ic.slice(), .deps = lx.out.deps, .from = lx.out.from, .warnings = e.warnings };
 }
 
 !i32 cbind_main(Allocator a) {

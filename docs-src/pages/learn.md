@@ -23,7 +23,7 @@ How the course is organized:
 
 ## Lesson 1. Values and printing
 
-Everything starts in `main`. `println` prints its arguments separated by spaces; inside a string, an expression in curly braces is computed and substituted.
+Everything starts in `main`. `println` prints one string; an expression in curly braces inside it is computed and substituted.
 
 ```zark run
 void main() {

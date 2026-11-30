@@ -8,9 +8,7 @@ i64 cfg_arch = 0;
 bool cfg_macos = false;
 bool cfg_freestanding = false;
 bool cfg_safety = true;
-bool cfg_overflow = true;
 bool cfg_optimized = false;
-bool cfg_fast = false;
 bool cfg_test = false;
 
 str cfg_os_name() {
@@ -32,8 +30,6 @@ str cfg_abi_name() { if (cfg_arch == 1) { return "aapcs64"; } return "sysv"; }
         "is_test" => return cfg_test;
         "optimized" => return cfg_optimized;
         "safety" => return cfg_safety;
-        "overflow_checks" => return cfg_overflow;
-        "fast" => return cfg_fast;
         _ => return error.UnknownBuiltin;
     }
 }
@@ -44,9 +40,7 @@ i64 cfg_encode() {
     if (cfg_macos) { n |= 2; }
     if (cfg_freestanding) { n |= 4; }
     if (cfg_safety) { n |= 8; }
-    if (cfg_overflow) { n |= 16; }
     if (cfg_optimized) { n |= 32; }
-    if (cfg_fast) { n |= 64; }
     if (cfg_test) { n |= 128; }
     return n;
 }
@@ -56,9 +50,7 @@ void cfg_decode(i64 n) {
     cfg_macos = (n & 2) != 0;
     cfg_freestanding = (n & 4) != 0;
     cfg_safety = (n & 8) != 0;
-    cfg_overflow = (n & 16) != 0;
     cfg_optimized = (n & 32) != 0;
-    cfg_fast = (n & 64) != 0;
     cfg_test = (n & 128) != 0;
 }
 
@@ -197,6 +189,21 @@ struct Parser {
             }
             this.parse_decl(&decls)?;
             this.end_decl(&decls)?;
+        }
+        for (auto d : decls) {
+            if (d.k != DK::Func || !d.f.outside) { continue; }
+            for (auto s : decls) {
+                auto kind = "";
+                if (s.k == DK::Struct && s.s.name == d.f.receiver) { kind = "struct"; if (s.s.is_union) { kind = "union"; } }
+                if (s.k == DK::Enum && s.en.name == d.f.receiver) { kind = "enum"; }
+                if (kind.len > 0) {
+                    if (!quiet) {
+                        eprintln("{file}:{d.f.line}: error: declare '{d.f.name}' inside '{kind} {d.f.receiver}'; 'R {d.f.receiver}::{d.f.name}()' outside it is only for another file");
+                        show_source(file, d.f.line, d.f.receiver_off);
+                    }
+                    return error.ParseFailed;
+                }
+            }
         }
         return decls;
     }
@@ -512,7 +519,9 @@ struct Parser {
             Tag::kw_match => {
                 _ = this.advance();
                 const auto s = this.st(SK::Match, t)?;
-                s.e = this.parse_cond()?;
+                if (!this.at(Tag::lparen)) { this.fail("write the value in parentheses: 'match (x) {{'")?; }
+                s.e = this.parse_paren_cond()?;
+                if (!this.at(Tag::lbrace)) { this.fail("put the whole value in the parentheses: 'match (x) {{'")?; }
                 this.parse_match_arms(&s.arms)?;
                 return s;
             }
@@ -836,7 +845,11 @@ struct Parser {
 
     !str qualified(str name) {
         if (!this.is_alias(name) || !(this.at(Tag::dot) || this.at(Tag::coloncolon)) || this.peek_at(1).tag != Tag::ident) { return name; }
-        rw_log(file, this.advance().off, "Q", "");
+        if (this.at(Tag::dot)) {
+            u8[256] mb;
+            this.fail(bprint(mb[..], "'{name}' is a module: write '{name}::{this.peek_at(1).text}'") catch "a module member is written with '::'")?;
+        }
+        _ = this.advance();
         const auto member = this.advance().text;
         auto b = List<u8>::init(a);
         sprint(&b, "{name}.{member}")?;
@@ -892,9 +905,12 @@ struct Parser {
                 no_struct = saved;
                 e = ix;
             } else if (t.tag == Tag::dot || t.tag == Tag::arrow || t.tag == Tag::coloncolon) {
+                if (t.tag == Tag::arrow) { this.fail("'->' is not used for members: write '.', it also reaches through a pointer")?; }
                 _ = this.advance();
                 const auto f = this.ex(EK::Field, t)?;
                 f.l = e;
+                f.ival = 1;
+                if (t.tag == Tag::coloncolon) { f.ival = 2; }
                 const auto mt = this.expect(Tag::ident)?;
                 f.name = mt.text;
                 f.name_off = mt.off;
@@ -910,16 +926,20 @@ struct Parser {
                 e = q;
             } else if (t.tag == Tag::kw_is) {
                 _ = this.advance();
-                if (!this.eat(Tag::dot)) {
-                    const auto first = this.expect(Tag::ident)?;
-                    if (!this.eat(Tag::coloncolon)) { _ = this.expect(Tag::dot)?; }
-                    if (this.is_alias(first.text) && this.at(Tag::ident) && (this.peek_at(1).tag == Tag::dot || this.peek_at(1).tag == Tag::coloncolon)) {
-                        _ = this.advance();
-                        _ = this.advance();
-                    }
+                if (!this.at(Tag::ident) || this.peek_at(1).tag != Tag::coloncolon) { this.fail("write the variant with its type: 'x is Type::Variant'")?; }
+                const auto first = this.advance();
+                _ = this.advance();
+                const auto te = this.ex(EK::Ident, first)?;
+                te.name = first.text;
+                if (this.is_alias(first.text) && this.at(Tag::ident) && this.peek_at(1).tag == Tag::coloncolon) {
+                    auto qb = List<u8>::init(a);
+                    sprint(&qb, "{first.text}.{this.advance().text}")?;
+                    te.name = qb.slice();
+                    _ = this.advance();
                 }
                 const auto x = this.ex(EK::Is, t)?;
                 x.l = e;
+                x.r = te;
                 const auto vt = this.expect(Tag::ident)?;
                 x.name = vt.text;
                 x.name_off = vt.off;
@@ -953,11 +973,14 @@ struct Parser {
     }
 
     !Expr* parse_primary() {
+        if (this.at(Tag::ident) && this.peek().text == "nullptr") { this.fail("write 'null'")?; }
         const auto t = this.advance();
         match (t.tag) {
             Tag::kw_match => {
                 const auto e = this.ex(EK::Match, t)?;
-                e.l = this.parse_cond()?;
+                if (!this.at(Tag::lparen)) { this.fail("write the value in parentheses: 'match (x) {{'")?; }
+                e.l = this.parse_paren_cond()?;
+                if (!this.at(Tag::lbrace)) { this.fail("put the whole value in the parentheses: 'match (x) {{'")?; }
                 this.parse_match_arms(&e.arms)?;
                 return e;
             }

@@ -86,7 +86,7 @@ The alias is put before any member of the file: a function, a type, a constant, 
 
 Inside the file itself its names work **without a prefix**: the renaming is seen only by those who import it.
 
-Methods and variant literals (`.Y`, `.Yes(5)`) do not need a prefix: they are inferred from the type.
+Methods need no prefix: `p.sum()` finds the method by the type of `p`. Variants are written with their type, so from outside the module that is `geo::Axis::Y`.
 
 ## One file, several names
 

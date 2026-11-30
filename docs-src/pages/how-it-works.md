@@ -60,7 +60,6 @@ A comparison for a program of 10 thousand lines, from source to executable (the 
 | Builder | Time |
 |---|---|
 | zark, own backend, safe mode (bounds, division and overflow checks) | about 200 ms |
-| zark, own backend, `--no-safety` | about 135 ms |
 | clang -O0 | about 315 ms |
 | gcc -O0 | about 710 ms |
 

@@ -120,10 +120,6 @@ arg 2: b c
 | `--llvm` | the LLVM backend without optimizations |
 | `-O` | LLVM `-O2`; bounds checks stay |
 | `--release` | `-O2` with the bounds checks removed |
-| `--no-safety` | remove the bounds checks without enabling optimizations |
-| `--fast-math` | `--fast` plus permission to reorder floating-point operations (`fast` on `fadd`, `fmul` and so on, like `-ffast-math`): sums and products can be vectorized, but results may differ slightly |
-| `--check-overflow` | checks `+`, `-` and `*` for overflow even in a `--release` build (a safe build always checks your code; the prelude is not checked) |
-| `--fast` | `--release` plus the assumption that signed overflow does not happen (`nsw`, as in C++): sometimes faster on integer loops, but the behavior is undefined on overflow |
 | `-g` | own backend only: keep every local variable in memory and describe it for gdb (`print x`, `info locals`); slower code |
 | `--time` | print the time of the frontend, the backend and the link |
 | `-o name` | the name of the output file |

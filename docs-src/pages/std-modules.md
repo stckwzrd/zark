@@ -70,7 +70,7 @@ import "std/path" as path;
 
 | Function | What it does |
 |---|---|
-| `info(p)`, `link_info(p)` | `Info{ kind, size, modified, mode }`; `kind` is `.File`, `.Dir`, `.Link` or `.Other` |
+| `info(p)`, `link_info(p)` | `Info{ kind, size, modified, mode }`; `kind` is `fs::Kind::File`, `Dir`, `Link` or `Other` |
 | `exists`, `is_dir`, `is_file` | |
 | `list_dir(a, p)` | a `DirList` sorted by name: `for (auto e : d.slice()) { e.name; e.kind }` |
 | `walk(a, root)`, `walk_all(a, root)` | every file below `root` (with directories for `walk_all`), as relative paths |

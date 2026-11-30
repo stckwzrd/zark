@@ -19,7 +19,7 @@ These are **built-in** functions of the compiler. The format is `println("x = {x
 
 | Function | What it does |
 |---|---|
-| `print(...)` | prints the arguments separated by spaces |
+| `print("...")` | prints the string, `{x}` inside it is replaced by the value |
 | `println(...)` | the same plus a newline |
 | `eprint(...)`, `eprintln(...)` | the same to stderr |
 | `!str bprint(u8[] buf, ...)` | formats into a buffer; `error.NoSpace` if it does not fit |

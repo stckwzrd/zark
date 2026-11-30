@@ -83,7 +83,7 @@ printf 'namespace n { int f(int x, const int& y); }\n' > we.hpp
 for w in "-Wmissing-prototypes" "-Weverything" "-Wall -Wextra -Wold-style-cast"; do
     "$ZARK" cbind we.hpp -Werror $w --inline-c we.cpp > we.zk 2> we.err || fail "werror $w: exit $?: $(cat we.err)"
     [ -s we.err ] && fail "werror $w: warnings: $(cat we.err)"
-    grep -q "n::f" we.zk || fail "werror $w: n::f not bound"
+    grep -q "struct n { static i32 f(" we.zk || fail "werror $w: n::f not bound"
     clang++ -c -Werror $w we.cpp -o we.o || fail "werror $w: C++ file does not compile"
 done
 
@@ -163,13 +163,13 @@ for f in "" --llvm -O; do
 done
 
 mkdir -p neg
-printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); auto n = geo_NT::create(a, 1)?; println(n.get().get()); }\n' > neg/leak.zk
+printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); auto n = geo_NT::create(a, 1)?; println("{n.get().get()}"); }\n' > neg/leak.zk
 if out=$("$ZARK" ir neg/leak.zk 2>&1); then fail "neg leak: expected failure"; fi
 case "$out" in *"not consumed on every path"*) ;; *) fail "neg leak: got: $out" ;; esac
-printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); auto n = geo_NT::create(a, 1)?; const auto p = n.get(); n.deinit(); println(p.get()); }\n' > neg/after_deinit.zk
+printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); auto n = geo_NT::create(a, 1)?; const auto p = n.get(); n.deinit(); println("{p.get()}"); }\n' > neg/after_deinit.zk
 if out=$("$ZARK" ir neg/after_deinit.zk 2>&1); then fail "neg after_deinit: expected failure"; fi
 case "$out" in *"may have moved or freed"*) ;; *) fail "neg after_deinit: got: $out" ;; esac
-printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); auto n = geo_NT::create(a, 1)?; const auto p = n.release(); println(n.get().get()); _ = p; }\n' > neg/after_release.zk
+printf 'import "../methods.zk";\n!void main() { const auto a = c_allocator(); auto n = geo_NT::create(a, 1)?; const auto p = n.release(); println("{n.get().get()}"); _ = p; }\n' > neg/after_release.zk
 if out=$("$ZARK" ir neg/after_release.zk 2>&1); then fail "neg after_release: expected failure"; fi
 case "$out" in *"used after 'release'"*) ;; *) fail "neg after_release: got: $out" ;; esac
 
@@ -244,26 +244,26 @@ grep -q "try\|zark_cxx_fail" proj/.zark-cache/cbind/*.cpp && fail "import_manife
 
 "$ZARK" cbind tests/cxxbind/byvalue.hpp > bv_none.zk 2> /dev/null || fail "by_value: cbind exit $?"
 grep -q "i32 bump(V\* a, S\* s)" bv_none.zk || fail "by_value: bump is not a pointer by default"
-grep -q "i32 g::fill(g_Q\* a, g_R\* r)" bv_none.zk || fail "by_value: fill is not a pointer by default"
+grep -q "i32 fill(g_Q\* a, g_R\* r)" bv_none.zk || fail "by_value: fill is not a pointer by default"
 for list in V,g::Q V,Q; do
     "$ZARK" cbind tests/cxxbind/byvalue.hpp --by-value=$list > bv.zk 2> /dev/null || fail "by_value $list: cbind exit $?"
     grep -q "i32 bump(V a, S\* s)" bv.zk || fail "by_value $list: bump is not by value"
     grep -q "i32 store(V a, void\* p)" bv.zk || fail "by_value $list: store is not by value"
-    grep -q "void Own::poke(V a)" bv.zk || fail "by_value $list: poke is not by value"
-    grep -q "i32 g::fill(g_Q a, g_R\* r)" bv.zk || fail "by_value $list: fill is not by value"
+    grep -q "void poke(V a)" bv.zk || fail "by_value $list: poke is not by value"
+    grep -q "i32 fill(g_Q a, g_R\* r)" bv.zk || fail "by_value $list: fill is not by value"
 done
 "$ZARK" cbind tests/cxxbind/byvalue.hpp --by-value=V > bv_v.zk 2> /dev/null || fail "by_value V: cbind exit $?"
-grep -q "i32 g::fill(g_Q\* a, g_R\* r)" bv_v.zk || fail "by_value V: unlisted Q is not a pointer"
+grep -q "i32 fill(g_Q\* a, g_R\* r)" bv_v.zk || fail "by_value V: unlisted Q is not a pointer"
 
 mkdir -p bvp/src
 cp tests/cxxbind/byvalue.hpp bvp/src/
 printf '[package]\nname = "bvp"\n\n[build]\nby_value = ["V"]\n' > bvp/zark.toml
-printf 'import "byvalue.hpp" as b;\nvoid main() { auto s = b::S{ .v = b::V{ .x = 1 }, .y = 2 }; println(b::bump(b::V{ .x = 5 }, &s)); }\n' > bvp/src/main.zk
+printf 'import "byvalue.hpp" as b;\nvoid main() { auto s = b::S{ .v = b::V{ .x = 1 }, .y = 2 }; println("{b::bump(b::V{ .x = 5 }, &s)}"); }\n' > bvp/src/main.zk
 out=$(cd bvp && "$ZARK" run 2>&1) || fail "by_value manifest: $out"
 [ "$out" = 7 ] || fail "by_value manifest: got: $out"
 grep -q "i32 bump(V a, S\* s)" bvp/.zark-cache/cbind/*.zk || fail "by_value manifest: bump is not by value"
 printf '[package]\nname = "bvp"\n\n[build]\nby_value = ["g::Q"]\n' > bvp/zark.toml
-printf 'import "byvalue.hpp" as b;\nvoid main() { auto s = b::S{ .v = b::V{ .x = 1 }, .y = 2 }; auto v = b::V{ .x = 5 }; println(b::bump(&v, &s)); }\n' > bvp/src/main.zk
+printf 'import "byvalue.hpp" as b;\nvoid main() { auto s = b::S{ .v = b::V{ .x = 1 }, .y = 2 }; auto v = b::V{ .x = 5 }; println("{b::bump(&v, &s)}"); }\n' > bvp/src/main.zk
 out=$(cd bvp && "$ZARK" run 2>&1) || fail "by_value cache: $out"
 [ "$out" = 7 ] || fail "by_value cache: got: $out"
 [ $(ls bvp/.zark-cache/cbind/*.zk | wc -l) -eq 2 ] || fail "by_value cache: expected two cached bindings: $(ls bvp/.zark-cache/cbind)"

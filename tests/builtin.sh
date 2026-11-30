@@ -27,7 +27,7 @@ i64 ct_target() {
     comptime if (b::os == "macos" && b::arch == "aarch64") { return 17; }
     else { return 99; }
 }
-!void main() { println(comptime ct_target()); }
+!void main() { println("{comptime ct_target()}"); }
 EOF
 "$ZARK" ir "$tmp/ct-target.zk" --os macos --arch aarch64 > "$tmp/ct-target.ll"
 grep -Fq '@ct.1 = private unnamed_addr constant [8 x i8] c"\11\00\00\00\00\00\00\00"' "$tmp/ct-target.ll"
@@ -37,18 +37,14 @@ i64 get_mode() {
     comptime if (b::optimized && !b::safety) { return 123; }
     else { return 321; }
 }
-!void main() { println(b::optimized, b::safety, b::overflow_checks, b::fast, comptime get_mode()); }
+!void main() { println("{b::optimized} {b::safety} {comptime get_mode()}"); }
 EOF
 "$ZARK" run "$tmp/mode.zk" > "$tmp/debug.out"
 "$ZARK" run "$tmp/mode.zk" -O > "$tmp/optimized.out"
 "$ZARK" run "$tmp/mode.zk" --release > "$tmp/release.out"
-"$ZARK" run "$tmp/mode.zk" --release --check-overflow > "$tmp/checked.out"
-"$ZARK" run "$tmp/mode.zk" --fast > "$tmp/fast.out"
-grep -qx 'false true true false 321' "$tmp/debug.out"
-grep -qx 'true true true false 321' "$tmp/optimized.out"
-grep -qx 'true false false false 123' "$tmp/release.out"
-grep -qx 'true false true false 123' "$tmp/checked.out"
-grep -qx 'true false false true 123' "$tmp/fast.out"
+grep -qx 'false true 321' "$tmp/debug.out"
+grep -qx 'true true 321' "$tmp/optimized.out"
+grep -qx 'true false 123' "$tmp/release.out"
 cat > "$tmp/invalid.zk" <<'EOF'
 import "std/builtin" as b;
 void main() { comptime if (b::unknown) { } }

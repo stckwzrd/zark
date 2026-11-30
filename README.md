@@ -7,7 +7,6 @@
 | 10k-line program → executable | time |
 |---|---|
 | **zark** (native backend, safe mode) | **~200 ms** |
-| zark, `--no-safety` | ~135 ms |
 | clang -O0 | ~315 ms |
 | gcc -O0 | ~710 ms |
 
@@ -71,10 +70,7 @@ ZARK=build/zark tests/run.sh              # test suite
 | `--time` | print frontend/backend/link times |
 | `-O` | LLVM `-O2`, bounds checks stay on |
 | `--release` | `-O2` and bounds checks removed |
-| `--fast-math` | `--fast` plus fast-math flags on float arithmetic (reassociation, like `-ffast-math`) |
 | `-g` | own backend: keep locals in memory and describe them for gdb (`print x`, `info locals`) |
-| `--check-overflow` | checks `+`, `-` and `*` for overflow even with `--release` (a safe build always checks your code; the prelude is not checked) |
-| `--fast` | `--release` plus `nsw` on signed arithmetic (signed overflow is undefined, as in C++) |
 | `-o out` | output binary |
 | `-- a b` | arguments for `zark run` |
 

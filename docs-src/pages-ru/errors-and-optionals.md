@@ -407,7 +407,7 @@ void main() {
 }
 ```
 
-Методы: `is_some()` и `unwrap_or(запасное)`. Образцы `.Some(v)` и `.None` работают в [`match`](control-flow.md#match-как-выражение), а `is` проверяет вариант.
+Методы: `is_some()` и `unwrap_or(запасное)`. Образцы `Option::Some(v)` и `Option::None` работают в [`match`](control-flow.md#match-как-выражение), а `is` проверяет вариант.
 
 ### Указатель или `?T*`
 

@@ -455,7 +455,7 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     } else if (m == "?") {
         eprintln("a match expression on '{this.type_name(v.ty)?}' needs a '_' arm");
     } else {
-        eprintln("match is not exhaustive: missing '.{m}' (add the arm or a '_' arm)");
+        eprintln("match is not exhaustive: missing '{this.variant_ref(v.ty)?}::{m}' (add the arm or a '_' arm)");
     }
     return error.CompileFailed;
 }
@@ -479,15 +479,15 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     auto bind = "";
     auto head = pat;
     if (pat.k == EK::Call) {
-        if (pat.args.len != 1 || pat.args.get(0).k != EK::Ident) { this.err(pat.line); eprintln("union pattern takes one binding name: .Variant(x)"); return error.CompileFailed };
+        if (pat.args.len != 1 || pat.args.get(0).k != EK::Ident) { this.err(pat.line); eprintln("union pattern takes one binding name: Type::Variant(x)"); return error.CompileFailed };
         bind = pat.args.get(0).name;
         head = pat.l;
     }
     if (head.k == EK::EnumLit || head.k == EK::Field) {
-        if (head.k == EK::EnumLit) { rw_log(file, head.off, "E", si.decl.name); } else { rw_log(file, head.off, "M", "S"); }
+        if (head.k == EK::EnumLit) { this.short_variant(t, head.name, head.line)?; } else { this.static_member(head)?; this.variant_owner(head.l, t, head.name, pat.line)?; }
         name = head.name;
     } else {
-        this.err(pat.line); eprintln("expected a union pattern like .Variant or .Variant(x)");
+        this.err(pat.line); eprintln("expected a union pattern like Type::Variant or Type::Variant(x)");
         return error.CompileFailed;
     }
     const auto idx = field_index(si, name);

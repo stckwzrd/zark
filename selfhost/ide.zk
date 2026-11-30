@@ -587,16 +587,7 @@ void add_user_members(Items* it, Project* p) {
     }
 }
 
-void add_all_variants(Items* it, Project* p) {
-    for (auto e : p.members.entries) {
-        if (!e.used) { continue; }
-        const auto s = e.value;
-        if (s.k != SymK::Variant && !(s.k == SymK::Field && s.sd != null && s.sd.is_union)) { continue; }
-        it.add(s.name, 20, s.owner, "");
-    }
-}
-
-const auto KEYWORDS = ["auto", "const", "static", "template", "if", "else", "while", "for", "return", "break", "continue", "struct", "enum", "union", "extern", "export", "defer", "errdefer", "catch", "orelse", "match", "is", "as", "import", "type", "sizeof", "alignof", "true", "false", "null", "nullptr", "this", "volatile", "packed", "test"];
+const auto KEYWORDS = ["auto", "const", "static", "template", "if", "else", "while", "for", "return", "break", "continue", "struct", "enum", "union", "extern", "export", "defer", "errdefer", "catch", "orelse", "match", "is", "as", "import", "type", "sizeof", "alignof", "true", "false", "null", "this", "volatile", "packed", "test"];
 const auto PRIMS = ["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "void", "str"];
 const auto BUILTINS = ["panic", "assert", "embed", "asm"];
 
@@ -694,21 +685,16 @@ Symbol* this_literal_fields(Project* p, str text, i64 off) {
     auto w = Walker{ .p = p, .fi = fi, .locals = share_list(&p.near), .tps = List<Symbol*>::init(a), .self_ty = null };
     auto trig = 0;
     if (ps > 0 && text[ps - 1] == '.') { trig = 1; }
-    if (ps > 1 && ((text[ps - 1] == ':' && text[ps - 2] == ':') || (text[ps - 1] == '>' && text[ps - 2] == '-'))) { trig = 2; }
+    if (ps > 1 && text[ps - 1] == ':' && text[ps - 2] == ':') { trig = 2; }
     if (trig > 0) {
         const auto dot = ps - trig;
         const auto before = prev_sig(text, dot);
-        const auto tight = dot > 0 && (is_idc(text[dot - 1]) || text[dot - 1] == ')' || text[dot - 1] == ']');
         if (trig == 1 && (before == '{' || before == ',')) {
             const auto fields = this_literal_fields(p, text, dot);
             if (fields != null) {
                 for (auto f : fields.sd.fields) { it.add(f.name, 5, type_str(a, f.ty), ""); }
                 return it;
             }
-        }
-        if (trig == 1 && (!tight || before == 0 || before == '(' || before == ',' || before == '=' || before == '{')) {
-            add_all_variants(&it, p);
-            return it;
         }
         const auto start = back_chain(text, dot);
         const auto e = parse_expr_text(a, p, text[start..dot]);

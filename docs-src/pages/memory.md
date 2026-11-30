@@ -322,7 +322,7 @@ void main() {
 }
 ```
 
-The check follows names, not memory. It sees `a.free(buf)` followed by `buf`, but it does not see `auto copy = buf; a.free(buf); use(copy)`, and it does not track fields (`this->items`). For those cases use the `DebugAllocator`, which stops the program at the exact access.
+The check follows names, not memory. It sees `a.free(buf)` followed by `buf`, but it does not see `auto copy = buf; a.free(buf); use(copy)`, and it does not track fields (`this.items`). For those cases use the `DebugAllocator`, which stops the program at the exact access.
 
 ## Pointers that outlive their memory
 
@@ -381,7 +381,7 @@ void main() {
 }
 ```
 
-Changing a container while a loop walks over it is the same mistake in another costume: the loop keeps reading the old buffer. The compiler follows `for` loops too, and `this->items` counts as much as a local variable:
+Changing a container while a loop walks over it is the same mistake in another costume: the loop keeps reading the old buffer. The compiler follows `for` loops too, and `this.items` counts as much as a local variable:
 
 ```zark error
 void main() {

@@ -12,6 +12,8 @@ documentation, portability fixes and performance work are.
 - Read [INSTALL.md](INSTALL.md) and build the compiler once with `./bootstrap.sh`.
 - Read [SPEC.md](SPEC.md), at least sections 11 and 12: they list what the compiler does
   not check and what is undefined or implementation-defined.
+- Read [CONVENTIONS.md](CONVENTIONS.md): how Zark code is written, how a library API looks,
+  and what a language change has to include.
 - Look at the open issues. Labels say what kind of work it is: `bug`, `soundness`,
   `crash`, `miscompile`, `diagnostics`, `docs`, `platform`, `speed`.
 

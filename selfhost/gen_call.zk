@@ -97,9 +97,6 @@ bool Gen::names_type(Expr* e) {
 }
 
 !Value Gen::gen_call(Expr* e, Type* expected) {
-    if (rw_n < 64) { rw_calls[rw_n] = e; }
-    rw_n += 1;
-    defer rw_n -= 1;
     const auto callee = e.l;
     if (callee.k == EK::Ident && !this.has_var(callee.name)) {
         const auto name = callee.name;
@@ -129,10 +126,10 @@ bool Gen::names_type(Expr* e) {
     if (callee.k == EK::Field) { return this.gen_field_call(callee, share_list(&e.args), this.no_types(), expected, e.line) };
     if (callee.k == EK::EnumLit) {
         const auto t = variant_target(lit_target(expected), callee.name);
-        if (t == null) { this.err(e.line); eprintln("cannot infer union type for '.{callee.name}(...)'"); return error.CompileFailed; }
+        if (t == null) { this.err(e.line); eprintln("write the variant with its type, like 'Shape::{callee.name}(...)'"); return error.CompileFailed; }
         if (!is_union(t)) { this.err(e.line); eprintln("'.{callee.name}(...)' used where '{this.type_name(t)?}' is expected"); return error.CompileFailed; }
         if (e.args.len != 1) { this.err(e.line); eprintln("a union variant takes exactly one payload"); return error.CompileFailed; }
-        rw_log(file, callee.off, "E", rw_tname(t));
+        this.short_variant(t, callee.name, e.line)?;
         return this.make_union(t, callee.name, e.args.get(0), e.line);
     }
     const auto fv = this.gen_expr(callee, null)?;
@@ -140,7 +137,7 @@ bool Gen::names_type(Expr* e) {
 }
 
 !Value Gen::gen_field_call(Expr* f, List<Expr*> args, List<Type*> explicit, Type* expected, i64 line) {
-    if (this.names_type(f.l)) { rw_log(file, f.off, "M", "S"); } else { rw_log(file, f.off, "M", "V"); }
+    if (this.names_type(f.l)) { this.static_member(f)?; } else { this.value_member(f)?; }
     if (this.names_type(f.l)) {
         const auto t = this.type_from_expr(f.l, expected, f.name, line)?;
         if (is_union(t) && field_index(t.si, f.name) >= 0) {
@@ -320,7 +317,7 @@ bool Gen::names_type(Expr* e) {
 
 !Value Gen::call_method(FnDecl* md, Addr recv, List<Expr*> args, List<Type*> explicit, Type* expected, i64 line) {
     const auto env = this.recv_env(md, recv.ty)?;
-    if (md.params.len == 0) { this.err(line); eprintln("'{md.name}' is a static method; call it as Type.{md.name}()"); return error.CompileFailed; }
+    if (md.params.len == 0) { this.err(line); eprintln("'{md.name}' is a static method; call it as Type::{md.name}()"); return error.CompileFailed; }
     return this.call_decl(md, env, &recv, args, explicit, expected, line);
 }
 
@@ -348,21 +345,6 @@ bool Gen::names_type(Expr* e) {
     }
 }
 
-!void Gen::rw_fmt(List<Expr*>* args, i64 nfixed) {
-    auto i = rw_n - 1;
-    if (i > 63) { i = 63; }
-    while (i >= 0) {
-        const auto c = rw_calls[i];
-        if (c.args.items.ptr == args.items.ptr) {
-            auto nb = this.sb();
-            sprint(&nb, "{nfixed}")?;
-            rw_log(file, c.off, "F", nb.slice());
-            return;
-        }
-        i -= 1;
-    }
-}
-
 !Value Gen::call_decl(FnDecl* decl, Env base_env, Addr* recv, List<Expr*> args, List<Type*> explicit, Type* expected, i64 line) {
     auto off = 0;
     if (recv != null) { off = 1; }
@@ -382,7 +364,11 @@ bool Gen::names_type(Expr* e) {
             return this.call_decl_core(decl, base_env, recv, na, explicit, expected, line);
         }
     }
-    if (args.len != nfixed + 1 || (args.get(nfixed).k != EK::Interp && args.get(nfixed).k != EK::StrLit)) { this.rw_fmt(&args, nfixed)?; }
+    if (args.len != nfixed + 1 || (args.get(nfixed).k != EK::Interp && args.get(nfixed).k != EK::StrLit)) {
+        this.err(line);
+        eprintln("'{decl.name}' takes one string; put the values into it: {decl.name}(\"{{a}} {{b}}\")");
+        return error.CompileFailed;
+    }
     const auto fv = this.gen_fmt(args.slice(), nfixed, first)?;
     auto na = List<Expr*>::init(a);
     for (auto i : 0..nfixed) { na.push(args.get(i))?; }

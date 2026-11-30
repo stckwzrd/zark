@@ -7,6 +7,19 @@ struct BodyCheck {
     List<str> cons;
     Map<i64> vars;
     str what;
+
+    i64 tparam_of(TypeExpr* te) {
+        if (te == null || te.k != TEK::Name || te.args.len > 0) { return -1; }
+        for (auto [i, n] : names) {
+            if (n == te.name) { return i; }
+        }
+        return -1;
+    }
+
+    i64 operand(Expr* e) {
+        if (e.k != EK::Ident) { return -1; }
+        return vars.get(e.name) catch -1;
+    }
 }
 
 str op_text(Tag t) {
@@ -44,19 +57,6 @@ i64 constraint_level(str c) {
         "Num", "Int", "Float" => return 3;
     }
     return 0;
-}
-
-i64 BodyCheck::tparam_of(TypeExpr* te) {
-    if (te == null || te.k != TEK::Name || te.args.len > 0) { return -1; }
-    for (auto [i, n] : names) {
-        if (n == te.name) { return i; }
-    }
-    return -1;
-}
-
-i64 BodyCheck::operand(Expr* e) {
-    if (e.k != EK::Ident) { return -1; }
-    return vars.get(e.name) catch -1;
 }
 
 !void Gen::check_expr(BodyCheck* c, Expr* e) {

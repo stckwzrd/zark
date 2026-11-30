@@ -136,7 +136,11 @@ bool is_agg_type(Type* t) { return t.k == TK::Strct || t.k == TK::Array || t.k =
 
 !void Gen::gen_fail(List<Expr*> args, i64 from, bool is_assert, i64 line) {
     if (!is_assert && args.len != 1) { this.err(line); eprintln("panic takes one argument"); return error.CompileFailed; }
-    if (args.len > from && args.get(from).k != EK::Interp && args.get(from).k != EK::StrLit) { this.rw_fmt(&args, from)?; }
+    if (args.len > from && args.get(from).k != EK::Interp && args.get(from).k != EK::StrLit) {
+        this.err(line);
+        eprintln("panic takes one string; put the values into it: panic(\"{{a}} {{b}}\")");
+        return error.CompileFailed;
+    }
     const auto fv = this.gen_fmt(args.slice(), from, Value{ .ty = null, .v = "" })?;
     auto call_args = List<Expr*>::init(a);
     const auto fe = a.create<Expr>()?;
@@ -320,7 +324,7 @@ bool Gen::user_fmt(Type* t) {
         TK::Void => sprint(b, "    return __fmt_lit(w, \"void\");\n")?;
         TK::ErrVal => sprint(b, "    __fmt_lit(w, \"error.\")?;\n    return __fmt_lit(w, __errname(*(p as *{tn})));\n")?;
         TK::Enm => {
-            sprint(b, "    match *(p as *{tn}) {{\n")?;
+            sprint(b, "    match (*(p as *{tn})) {{\n")?;
             for (auto v : t.ei.decl.variants) {
                 sprint(b, "        .{v} => return __fmt_lit(w, ")?;
                 auto lit = this.sb();
@@ -393,7 +397,7 @@ bool Gen::user_fmt(Type* t) {
 
 !void Gen::union_body(List<u8>*b, Type* t, str tn) {
     const auto si = t.si;
-    sprint(b, "    auto q = p as *{tn};\n    match *q {{\n")?;
+    sprint(b, "    auto q = p as *{tn};\n    match (*q) {{\n")?;
     for (auto f : si.fields) {
         auto name = this.sb();
         sprint(&name, "{si.display}.{f.name}")?;

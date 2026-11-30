@@ -114,7 +114,7 @@ void main() {
 ```text
 fn const static template struct union enum type import as extern export
 if else while for match return break continue defer errdefer
-test is orelse catch sizeof alignof true false null nullptr error
+test is orelse catch sizeof alignof true false null error
 ```
 
 > **Примечание.** `auto`, `this` и `Self` — не ключевые слова в строгом смысле, но имеют особый смысл: `auto` вместо типа, `this` и `Self` внутри [методов](structs-unions-enums.md#методы).

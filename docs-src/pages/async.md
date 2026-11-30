@@ -165,7 +165,7 @@ async i64 first(async::Channel<i64>* ch) {
 ```
 
 `select_recv(a.recv(), b.recv())` waits for whichever channel is ready first and unregisters
-the other one; it yields `.First(v)` or `.Second(v)`, where `v` is `!T`:
+the other one; it yields `SelectRecvResult::First(v)` or `SelectRecvResult::Second(v)`, where `v` is `!T`:
 
 ```zark
 async !i64 pick(async::Channel<i64>* a, async::Channel<i64>* b) {

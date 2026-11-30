@@ -3,7 +3,44 @@
 import "gen_stmt.zk";
 import "gen_ct.zk";
 
-str rw_tname(Type* t) {
+!void Gen::static_member(Expr* f) {
+    if (f.ival != 1) { return; }
+    this.err(f.line);
+    eprintln("'.{f.name}' after a type: write '::{f.name}' ('::' names what belongs to a type, module or enum, '.' reaches into a value)");
+    return error.CompileFailed;
+}
+
+!void Gen::value_member(Expr* f) {
+    if (f.ival != 2) { return; }
+    if (f.l.k == EK::Ident && !this.has_var(f.l.name) && !consts.has(f.l.name) && this.member_expr(f.l)? == null) { return; }
+    this.err(f.line);
+    eprintln("'::{f.name}' on a value: write '.{f.name}' ('::' is only for types, modules and enums)");
+    return error.CompileFailed;
+}
+
+!str Gen::variant_ref(Type* t) {
+    auto b = this.sb();
+    for (auto c : variant_type_name(t)) { if (c == '.') { b.append("::")?; } else { b.push(c)?; } }
+    return b.slice();
+}
+
+!void Gen::short_variant(Type* t, str name, i64 line) {
+    if (file == "<fmt>") { return; }
+    this.err(line);
+    eprintln("write the variant with its type: '{this.variant_ref(t)?}::{name}'");
+    return error.CompileFailed;
+}
+
+!void Gen::variant_owner(Expr* te, Type* t, str name, i64 line) {
+    if (t.k != TK::Enm && !is_union(t)) { return; }
+    const auto ht = this.type_from_expr(te, t, name, line)?;
+    if (type_eq(ht, t)) { return; }
+    this.err(line);
+    eprintln("'{this.type_name(ht)?}::{name}' is not a variant of '{this.type_name(t)?}'");
+    return error.CompileFailed;
+}
+
+str variant_type_name(Type* t) {
     if (t.k == TK::Enm) { return t.ei.decl.name; }
     return t.si.decl.name;
 }
@@ -150,8 +187,8 @@ bool can_coerce(Type* from, Type* to) {
         }
         EK::EnumLit => {
             const auto t = variant_target(lit_target(expected), e.name);
-            if (t == null) { this.err(e.line); eprintln("cannot infer enum type for '.{e.name}'"); return error.CompileFailed; }
-            rw_log(file, e.off, "E", rw_tname(t));
+            if (t == null) { this.err(e.line); eprintln("write the variant with its type, like 'Color::{e.name}'"); return error.CompileFailed; }
+            this.short_variant(t, e.name, e.line)?;
             if (is_union(t)) { return this.make_union(t, e.name, null, e.line); }
             if (t.k != TK::Enm) { this.err(e.line); eprintln("'.{e.name}' used where '{this.type_name(t)?}' is expected"); return error.CompileFailed };
             return this.enum_value(t, e.name, e.line);
@@ -162,13 +199,13 @@ bool can_coerce(Type* from, Type* to) {
         EK::Call => return this.gen_call(e, expected);
         EK::Field => {
             if (e.l.k == EK::Ident && !this.has_var(e.l.name) && enums.has(e.l.name)) {
-                rw_log(file, e.off, "M", "S");
+                this.static_member(e)?;
                 const auto t = this.mk(TK::Enm)?;
                 t.ei = enums.get(e.l.name)?;
                 return this.enum_value(t, e.name, e.line);
             }
             if (this.names_type(e.l)) {
-                rw_log(file, e.off, "M", "S");
+                this.static_member(e)?;
                 const auto t = this.type_from_expr(e.l, expected, e.name, e.line)?;
                 if (is_union(t)) { return this.make_union(t, e.name, null, e.line); }
                 this.err(e.line); eprintln("'{this.type_name(t)?}' has no constant '{e.name}'");
@@ -238,7 +275,7 @@ bool can_coerce(Type* from, Type* to) {
         }
         EK::Is => {
             const auto v = this.gen_expr(e.l, null)?;
-            if (v.ty.k == TK::Enm || is_union(v.ty)) { rw_log(file, e.off, "I", rw_tname(v.ty)); }
+            if (e.r != null) { this.variant_owner(e.r, v.ty, e.name, e.line)?; }
             const auto t = this.tmp()?;
             if (v.ty.k == TK::Enm) {
                 const auto ev = this.enum_value(v.ty, e.name, e.line)?;
@@ -678,21 +715,12 @@ bool has_defaults(Type* t) {
     }
     if (e.k == EK::Field) {
         if (e.l.k == EK::Ident && !this.has_var(e.l.name) && enums.has(e.l.name)) {
-            rw_log(file, e.off, "M", "S");
+            this.static_member(e)?;
             const auto et = this.mk(TK::Enm)?;
             et.ei = enums.get(e.l.name)?;
             return this.spill(this.enum_value(et, e.name, e.line)?);
         }
-        rw_log(file, e.off, "M", "V");
-        if (e.l.k == EK::Ident && e.l.name == "this" && this.has_var("this") && !this.has_var(e.name) && cur != null && cur.decl.receiver.len > 0) {
-            auto tt = this.lookup_var("this")?.ty;
-            if (tt.k == TK::Ptr) { tt = tt.elem; }
-            if (tt.k == TK::Strct && !tt.si.decl.is_union && field_index(tt.si, e.name) >= 0) {
-                auto nb = this.sb();
-                sprint(&nb, "{e.name_off}")?;
-                rw_log(file, e.l.off, "T", nb.slice());
-            }
-        }
+        this.value_member(e)?;
         if (!assign_target && moved.len > 0) {
             const auto pk = this.place_key(e)?;
             if (pk.len > 0) { this.move_use_key(pk, this.place_name(e), e.line)?; }
@@ -1026,9 +1054,9 @@ str operator_name(Tag t) {
     if (et.k == TK::Int) {
         const auto sg = et.signed;
         match (op) {
-            Tag::plus => { if (sg && fast && !wrapping) { ins = "add nsw"; } else { ins = "add"; } }
-            Tag::minus => { if (sg && fast && !wrapping) { ins = "sub nsw"; } else { ins = "sub"; } }
-            Tag::star => { if (sg && fast && !wrapping) { ins = "mul nsw"; } else { ins = "mul"; } }
+            Tag::plus => ins = "add";
+            Tag::minus => ins = "sub";
+            Tag::star => ins = "mul";
             Tag::slash => { if (sg) { ins = "sdiv"; } else { ins = "udiv"; } }
             Tag::percent => { if (sg) { ins = "srem"; } else { ins = "urem"; } }
             Tag::amp => ins = "and";
@@ -1067,12 +1095,8 @@ str operator_name(Tag t) {
         sprint(this.ins()?, "  {t} = {ins} {ty} {l.v}, {m}\n")?;
         return Value{ .ty = l.ty, .v = t };
     }
-    if (fastmath && et.k == TK::Float && (ins == "fadd" || ins == "fsub" || ins == "fmul" || ins == "fdiv")) {
-        sprint(this.ins()?, "  {t} = {ins} fast {ty} {l.v}, {r.v}\n")?;
-        return Value{ .ty = l.ty, .v = t };
-    }
     sprint(this.ins()?, "  {t} = {ins} {ty} {l.v}, {r.v}\n")?;
-    if (ovf && dbg && !wrapping && l.ty.k == TK::Int && (op == Tag::plus || op == Tag::minus || op == Tag::star)) {
+    if (safety && dbg && !wrapping && l.ty.k == TK::Int && (op == Tag::plus || op == Tag::minus || op == Tag::star)) {
         if (!skip_ovf) { this.check_overflow(op, l, r, t, line)?; }
     }
     return Value{ .ty = l.ty, .v = t };

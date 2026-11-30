@@ -14,7 +14,7 @@ cat > "$tmp/t.zk" <<'EOF'
 i64 add64(i64 a, i64 b) { return a + b; }
 i32 add32(i32 a, i32 b) { return a + b; }
 i8 add8(i8 a, i8 b) { return a + b; }
-void main() { println(add64(1, 2) + (add32(1, 2) as i64) + (add8(1, 2) as i64)); }
+void main() { println("{add64(1, 2) + (add32(1, 2) as i64) + (add8(1, 2) as i64)}"); }
 EOF
 $ZARK build "$tmp/t.zk" --native -o "$tmp/t" >/dev/null 2>&1 || { echo "FAIL overflow asm: build"; exit 1; }
 body() { objdump -d --no-show-raw-insn "$tmp/t" | sed -n "/<vb.$1>:/,/^\$/p"; }

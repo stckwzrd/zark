@@ -213,8 +213,6 @@ void main() {
 }
 ```
 
-The literal `.Name` works when the type is known from the context: for `const Color c`, for a function parameter, for a `return`, for the second operand of a comparison. Without a context, write `Color::Green`.
-
 You cannot set the number of a variant (`A = 5`): it is always 0, 1, 2 and so on.
 
 You can walk over all the values through a conversion from an integer:
@@ -317,7 +315,7 @@ void main() {
 
 ### Taking it apart with `match`
 
-The pattern `.Variant(name)` binds the payload. The bound value is a copy, read-only.
+The pattern `Type::Variant(name)` binds the payload. The bound value is a copy, read-only.
 
 ```zark run
 union Shape {

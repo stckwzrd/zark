@@ -24,13 +24,13 @@ for i in range(2000):
     body.append(f"        for (auto x : l) {{ sum += x + *p{i}; }}")
     body.append(f"        if (sum > {i}) {{ sum -= 1; }} else {{ sum += 2; }}")
     body.append("    }")
-open(d + "/big.zk", "w").write("\n".join(head + body + ["    println(sum);", "}"]) + "\n")
+open(d + "/big.zk", "w").write("\n".join(head + body + ["    println(\"{sum}\");", "}"]) + "\n")
 live = [f"    auto p{i} = l.at(0);" for i in range(600)]
-open(d + "/live.zk", "w").write("\n".join(head + live + ["    println(sum);", "}"]) + "\n")
+open(d + "/live.zk", "w").write("\n".join(head + live + ["    println(\"{sum}\");", "}"]) + "\n")
 guards = ["void main() {", "    i64[8] a;", "    i64 s = 0;", "    i64 k = 3;"]
 for j in range(8000):
     guards.append(f"    s += a[{j % 8}] / ({j % 8} + k);")
-guards += ["    println(s);", "}"]
+guards += ["    println(\"{s}\");", "}"]
 open(d + "/guards.zk", "w").write("\n".join(guards) + "\n")
 PY
 fail() { echo "FAIL scale ($1)"; head -3 "$dir/err"; exit 1; }

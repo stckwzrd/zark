@@ -114,7 +114,7 @@ Keywords cannot be used as names:
 ```text
 fn const static template struct union enum type import as extern export
 if else while for match return break continue defer errdefer
-test is orelse catch sizeof alignof true false null nullptr error
+test is orelse catch sizeof alignof true false null error
 ```
 
 > **Note:** `auto`, `this` and `Self` are not keywords in the strict sense, but they have a special meaning: `auto` in place of a type, `this` and `Self` inside [methods](structs-unions-enums.md#methods).

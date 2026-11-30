@@ -407,7 +407,7 @@ void main() {
 }
 ```
 
-Methods: `is_some()` and `unwrap_or(fallback)`. The patterns `.Some(v)` and `.None` work in [`match`](control-flow.md#match-as-an-expression), and `is` tests the variant.
+Methods: `is_some()` and `unwrap_or(fallback)`. The patterns `Option::Some(v)` and `Option::None` work in [`match`](control-flow.md#match-as-an-expression), and `is` tests the variant.
 
 ### A pointer or `?T*`
 

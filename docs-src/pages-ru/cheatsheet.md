@@ -86,7 +86,7 @@ void main() {
 | приведение | `x as T` |
 | указатели | `&x`, `*p`, `p[i]`, `p + n`, `p.поле` |
 | срезы | `x[a..b]`, `x[a..]`, `x[..b]`, `x[..]` |
-| проверка варианта | `x is .Вариант` |
+| проверка варианта | `x is Тип::Вариант` |
 | ошибка / опционал | `f()?`, `f() catch v`, `f() catch \|e\| { ... }`, `x orelse v` |
 
 Приоритет, от слабого к сильному: `catch`/`orelse`, `||`, `&&`, сравнения, `|`, `^`, `&`, сдвиги, `+ -`, `* / %`, `as`, унарные, постфиксные. См. [операторы](operators.md).
@@ -121,7 +121,7 @@ void main() {
 | `for (auto i : a..b) { }` | `a` включительно, `b` нет |
 | `for (auto x : seq) { }`, `for (auto [i, x] : seq) { }` | массив, срез, `List` |
 | `break`, `continue`, `return [e]` | выходы |
-| `match v { pat => e, ... }` | значения, enum, строки, union; `_` — остальное |
+| `match (v) { pat => e, ... }` | значения, enum, строки, union; `_` — остальное |
 | `defer stmt`, `errdefer stmt` | выполнить при выходе из блока (`errdefer` — только при ошибке) |
 
 См. [управление потоком](control-flow.md).
@@ -178,8 +178,8 @@ void main() {
 | литерал | `P{ .x = 1, .y = 2 }`, `P{ .x = 1 }` (остальное нулями), `P{}` |
 | метод | внутри `struct`: `void m() { ... }`, `this` — указатель |
 | статический | `static Self new() { ... }`, вызов `P::new()` |
-| enum | `.Имя` (по контексту) или `Color::Red`; `as i64` |
-| union | `.Имя(payload)`, `.Имя`; `match` с привязкой |
+| enum | `Color::Red`; `as i64` |
+| union | `Shape::Circle(payload)`, `Shape::Empty`; `match` с привязкой |
 | дженерик | `struct Pair<A, B> { ... }`, `Pair<i64, str>{ ... }` |
 
 См. [структуры, union и enum](structs-unions-enums.md).

@@ -78,7 +78,7 @@ str name(Dir d) {
 void main() { println("{name(Dir::West)}"); }
 ```
 
-Fix: add `.West` (this is the check that makes adding a variant safe).
+Fix: add `Dir::West` (this is the check that makes adding a variant safe).
 
 A struct that does not satisfy an interface:
 

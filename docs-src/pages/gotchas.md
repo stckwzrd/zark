@@ -173,7 +173,7 @@ void main() {
 
 ### `if` is not an expression
 
-`auto x = if (a) { 1 } else { 2 };` is an error. Use `match` (`match a { true => 1, false => 2 }`) or a variable declared in advance.
+`auto x = if (a) { 1 } else { 2 };` is an error. Use `match` (`match (a) { true => 1, false => 2 }`) or a variable declared in advance.
 
 ### In a `catch` block an expression must come last
 
@@ -265,10 +265,6 @@ void main() {
 ```
 
 The compiler does not check mutability at a method call: it passes a pointer. Declare the method `const` to forbid changing fields inside it.
-
-### `.Name` needs a context
-
-`const auto x = .Red;` does not compile: it is unclear whose variant this is. Write `Color::Red` or `const Color x = .Red;`.
 
 ### `number as Enum` is not checked
 

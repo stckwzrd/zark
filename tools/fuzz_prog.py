@@ -461,10 +461,10 @@ def u_union(rng, k):
     code, _, val = ExprGen(rng, []).gen_of(pty, 2)
     body = []
     events = []
-    body.append(f"    const U{k} u{k} = .{pname}({code});")
+    body.append(f"    const U{k} u{k} = U{k}::{pname}({code});")
     first, fty = variants[0]
-    body.append(f"    match u{k} {{")
-    body.append(f"        .{first}(v) => {{ h = mix(h, {as_int_code('v', fty)}); }},")
+    body.append(f"    match (u{k}) {{")
+    body.append(f"        U{k}::{first}(v) => {{ h = mix(h, {as_int_code('v', fty)}); }},")
     body.append("        _ => { h = mix(h, 99); },")
     body.append("    }")
     if pick == 0:
@@ -483,14 +483,14 @@ def u_enum(rng, k):
     body = []
     events = []
     body.append(f"    const auto e{k} = E{k}::{names[pick]};")
-    body.append(f"    if (e{k} is .{names[pick]}) {{ h = mix(h, 1); }} else {{ h = mix(h, 2); }}")
+    body.append(f"    if (e{k} is E{k}::{names[pick]}) {{ h = mix(h, 1); }} else {{ h = mix(h, 2); }}")
     events.append(("mix", 1))
-    body.append(f"    match e{k} {{")
+    body.append(f"    match (e{k}) {{")
     for i, n in enumerate(names):
-        body.append(f"        .{n} => {{ h = mix(h, {10 + i}); }},")
+        body.append(f"        E{k}::{n} => {{ h = mix(h, {10 + i}); }},")
     body.append("    }")
     events.append(("mix", 10 + pick))
-    body.append(f"    if (e{k} is .{names[other]}) {{ h = mix(h, 3); }} else {{ h = mix(h, 4); }}")
+    body.append(f"    if (e{k} is E{k}::{names[other]}) {{ h = mix(h, 3); }} else {{ h = mix(h, 4); }}")
     events.append(("mix", 4))
     return Unit(decl=decl, body="\n".join(body), events=events)
 
@@ -561,10 +561,10 @@ def u_func_defer(rng, k):
 def u_closure_loop(rng, k):
     a = rng.randint(1, 5)
     body = f"""    for (auto i : 0..3) {{
-        const U{k} u = .V0((i as i64) +% {a});
+        const U{k} u = U{k}::V0((i as i64) +% {a});
         const auto c{k} = [u]() -> i64 {{
-            match u {{
-                .V0(x) => {{ return x *% 2; }},
+            match (u) {{
+                U{k}::V0(x) => {{ return x *% 2; }},
                 _ => {{ return 7; }},
             }}
             return 0;

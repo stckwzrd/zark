@@ -8,6 +8,7 @@ struct Resolver {
     str prefix;
     Map<bool> names;
     List<str> locals;
+    List<str> fields;
     str from;          // alias mode: names written "from.x" become "to.x"
     str to;
 
@@ -50,7 +51,13 @@ struct Resolver {
         if (e == null) { return; }
         match (e.k) {
             EK::Ident => {
+                for (auto x : fields) { if (x == e.name) { return; } }
                 e.name = this.rename(e.name)?;
+                return;
+            }
+            EK::Call => {
+                if (e.l.k == EK::Ident) { e.l.name = this.rename(e.l.name)?; } else { this.rexpr(e.l)?; }
+                for (auto x : e.args) { this.rexpr(x)?; }
                 return;
             }
             EK::Interp => {
@@ -191,12 +198,12 @@ struct Resolver {
             const auto d = &decls[i];
             match (d.k) {
                 DK::Func => {
-                    const auto mark = r.locals.len;
+                    r.fields.len = 0;
                     for (auto [j, n] : snames) {
-                        if (n == d.f.receiver) { for (auto fld : sds.get(j).fields) { r.locals.push(fld.name)?; } }
+                        if (n == d.f.receiver) { for (auto fld : sds.get(j).fields) { r.fields.push(fld.name)?; } }
                     }
                     r.rfn(d.f)?;
-                    r.locals.len = mark;
+                    r.fields.len = 0;
                 }
                 DK::Struct => {
                     const auto mark = r.locals.len;
@@ -225,12 +232,12 @@ struct Resolver {
 /// in `decls`, references written through the import name `from` (from::x) are rewritten to
 /// the name `to` the module was first imported under ("" = the global namespace)
 !void alias_module(Allocator a, Decl[] decls, str from, str to) {
-    auto r = Resolver{ .a = a, .prefix = "", .names = Map<bool>::init(a), .locals = List<str>::init(a), .from = from, .to = to };
+    auto r = Resolver{ .a = a, .prefix = "", .names = Map<bool>::init(a), .locals = List<str>::init(a), .fields = List<str>::init(a), .from = from, .to = to };
     r.walk(decls)?;
 }
 
 !void resolve_module(Allocator a, Decl[] decls, str prefix) {
-    auto r = Resolver{ .a = a, .prefix = prefix, .names = Map<bool>::init(a), .locals = List<str>::init(a) };
+    auto r = Resolver{ .a = a, .prefix = prefix, .names = Map<bool>::init(a), .locals = List<str>::init(a), .fields = List<str>::init(a) };
     for (auto d : decls) {
         match (d.k) {
             DK::Func => {

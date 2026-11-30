@@ -105,6 +105,7 @@ struct FnDecl {
     bool invalidates;
     bool borrows;
     bool is_async;
+    bool outside;
     str link_name;          // extern: the C symbol when `name` got a module prefix ("" = name)
 }
 
@@ -151,18 +152,4 @@ struct Decl {
     i64 path_off;           // Import path string
     TypeExpr* ty;           // Alias target
     i64 line;
-}
-
-void rw_log(str file, i64 off, str kind, str info) {
-    const auto path = env("ZARK_REWRITE") catch "";
-    if (path.len == 0) { return; }
-    u8[1024] buf;
-    u8[4096] pb;
-    const auto rec = bprint(buf[..], "{kind}\t{file}\t{off}\t{info}\n") catch "";
-    const auto cp = to_cstr(pb[..], path) catch null;
-    if (cp == null) { return; }
-    const auto fd = Sys::open(cp, 0o1 | 0o100 | 0o2000, 0o644) catch -1;
-    if (fd < 0) { return; }
-    _ = Sys::write(fd, rec.ptr, rec.len as u64) catch 0;
-    _ = Sys::close(fd) catch 0;
 }

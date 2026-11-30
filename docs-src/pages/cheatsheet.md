@@ -86,7 +86,7 @@ A variable is mutable, `const` makes it immutable, `auto` infers the type, and w
 | conversion | `x as T` |
 | pointers | `&x`, `*p`, `p[i]`, `p + n`, `p.field` |
 | slices | `x[a..b]`, `x[a..]`, `x[..b]`, `x[..]` |
-| variant test | `x is .Variant` |
+| variant test | `x is Type::Variant` |
 | error / optional | `f()?`, `f() catch v`, `f() catch \|e\| { ... }`, `x orelse v` |
 
 Precedence, from weak to strong: `catch`/`orelse`, `||`, `&&`, comparisons, `|`, `^`, `&`, shifts, `+ -`, `* / %`, `as`, unary, postfix. See [operators](operators.md).
@@ -121,7 +121,7 @@ void main() {
 | `for (auto i : a..b) { }` | `a` inclusive, `b` not |
 | `for (auto x : seq) { }`, `for (auto [i, x] : seq) { }` | an array, slice, `List` |
 | `break`, `continue`, `return [e]` | exits; `outer: for ...` with `break outer;` leaves an outer loop |
-| `match v { pat => e, ... }` | values, enums, strings, unions; `_` is the rest |
+| `match (v) { pat => e, ... }` | values, enums, strings, unions; `_` is the rest |
 | `defer stmt`, `errdefer stmt` | run when leaving the block (`errdefer` only on an error) |
 
 See [control flow](control-flow.md).
@@ -178,8 +178,8 @@ void main() {
 | literal | `P{ .x = 1, .y = 2 }`, `P{ .x = 1 }` (the rest zeroed), `P{}` |
 | method | inside `struct`: `void m() { ... }`, `this` is a pointer |
 | static | `static Self new() { ... }`, called as `P::new()` |
-| enum | `.Name` (by context) or `Color::Red`; `as i64` |
-| union | `.Name(payload)`, `.Name`; `match` with binding |
+| enum | `Color::Red`; `as i64` |
+| union | `Shape::Circle(payload)`, `Shape::Empty`; `match` with binding |
 | generic | `struct Pair<A, B> { ... }`, `Pair<i64, str>{ ... }` |
 
 See [structs, unions and enums](structs-unions-enums.md).

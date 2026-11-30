@@ -110,7 +110,7 @@ If you need a string value, build it in a buffer: `bprint` or `sprint` (see [Bui
 | `eprint(...)` | to stderr, without a newline |
 | `eprintln(...)` | to stderr, with a newline |
 
-Arguments can be listed with commas: they are printed separated by spaces. **Any** type can be printed:
+The functions take one string; values go into it in braces. **Any** type can be printed:
 
 ```zark run
 struct P { i64 x; f64 y; }
@@ -139,7 +139,7 @@ How types are printed:
 | `str` | the text; inside structs and arrays, in quotes |
 | `'a'` | a number (the byte code) |
 | pointer | the address, like `%p` |
-| enum | `.Name` |
+| enum | `.Name` (the variant name) |
 | error | `error.Name` |
 | struct | `Name{ field: value }` |
 | union | `Name.Variant(payload)` |

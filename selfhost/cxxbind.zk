@@ -4012,16 +4012,16 @@ bool cx_is_operator(str n) {
         auto dl = List<u8>::init(a);
         sprint(&dl, "zark_cxx_{e.hid}_{r.del_decl.seq}")?;
         auto ob = List<u8>::init(a);
-        sprint(&ob, "owned struct {own} {{ {zr}* ptr; void* mem; u64 size; Allocator a; static Self init({zr}* p, u64 z, Allocator al) {{ return Self{{ .ptr = p, .mem = p, .size = z, .a = al }}; }} static Self adopt({zr}* p, void* hm, u64 z, Allocator al) {{ return Self{{ .ptr = p, .mem = hm, .size = z, .a = al }}; }} {zr}* get() borrows {{ return this->ptr; }} void deinit() move {{ if (this->a.alloc_fn == null) {{ {dl.slice()}(this->ptr); }} else {{ {dt.slice()}(this->ptr); if (this->a.free_fn != null) {{ this->a.free_fn(this->a.ctx, this->mem, this->size); }} }} }} {zr}* release() move {{ return this->ptr; }}")?;
+        sprint(&ob, "owned struct {own} {{ {zr}* ptr; void* mem; u64 size; Allocator a; static Self init({zr}* p, u64 z, Allocator al) {{ return Self{{ .ptr = p, .mem = p, .size = z, .a = al }}; }} static Self adopt({zr}* p, void* hm, u64 z, Allocator al) {{ return Self{{ .ptr = p, .mem = hm, .size = z, .a = al }}; }} {zr}* get() borrows {{ return this.ptr; }} void deinit() move {{ if (this.a.alloc_fn == null) {{ {dl.slice()}(this.ptr); }} else {{ {dt.slice()}(this.ptr); if (this.a.free_fn != null) {{ this.a.free_fn(this.a.ctx, this.mem, this.size); }} }} }} {zr}* release() move {{ return this.ptr; }}")?;
         if (!r.abstract && r.copyable && r.copy_decl != null) {
             auto cp = List<u8>::init(a);
             sprint(&cp, "zark_cxx_{e.hid}_{r.copy_decl.seq}")?;
-            sprint(&ob, " !Self clone(Allocator a) {{ const auto __p = a.create<{zr}>()?; {cp.slice()}(__p, this->ptr); return Self{{ .ptr = __p, .mem = __p, .size = sizeof({zr}), .a = a }}; }}")?;
+            sprint(&ob, " !Self clone(Allocator a) {{ const auto __p = a.create<{zr}>()?; {cp.slice()}(__p, this.ptr); return Self{{ .ptr = __p, .mem = __p, .size = sizeof({zr}), .a = a }}; }}")?;
         }
         for (auto b : r.allbases.slice()) {
             if (b.r == null || !b.r.own || !b.r.virtual_dtor) { continue; }
             const auto bz = b.r.d.name;
-            sprint(&ob, " {bz}_own into_{bz}() move {{ return {bz}_own::adopt(this->ptr.as_{bz}(), this->mem, this->size, this->a); }}")?;
+            sprint(&ob, " {bz}_own into_{bz}() move {{ return {bz}_own::adopt(this.ptr.as_{bz}(), this.mem, this.size, this.a); }}")?;
         }
         sprint(&ob, " }")?;
         _ = e.line(own, 1, ob.slice())?;
@@ -4315,7 +4315,7 @@ bool cx_is_operator(str n) {
         e = cx_emit(a, &w, hid)?;
         ic = cx_cpp(a, abs, &e)?;
     }
-    return CBind{ .zk = e.out.slice(), .inline_c = ic, .deps = deps, .from = from, .warnings = e.warnings };
+    return CBind{ .zk = attach_members(a, e.out.slice())?, .inline_c = ic, .deps = deps, .from = from, .warnings = e.warnings };
 }
 
 !CBind cx_bind(Allocator a, str header, str from_dir, str[] flags) {

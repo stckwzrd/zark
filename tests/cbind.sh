@@ -343,14 +343,14 @@ i32 twice(i32 x) { return x * 2; }
 void main() {
     *counter_ptr() += 1;
     const auto t = table_ptr();
-    t->a = 9;
+    t.a = 9;
     *hook_ptr() = twice;
     const auto a = arr_ptr();
     a[1] = 3;
     (*bytes_ptr())[0] = 4;
     *type_ptr() = 6;
     const auto h = *handle_ptr();
-    println("{*counter_ptr()} {read_counter()} {t->b} {call_hook(21)} {(*names_ptr())[2][1]} {a[2]} {(*bytes_ptr())[2]} {h != null}");
+    println("{*counter_ptr()} {read_counter()} {t.b} {call_hook(21)} {(*names_ptr())[2][1]} {a[2]} {(*bytes_ptr())[2]} {h != null}");
 }
 EOF
 for f in "" --llvm -O; do

@@ -20,9 +20,9 @@ void usage() {
     eprintln("zark {VERSION} (self-hosted) — a compact systems language (own x86-64 backend; LLVM for --release)
 
 usage:
-  zark run   <file.zk> [extra.c|.cpp|.o ...] [-O|--release|--fast] [-- program args]
+  zark run   <file.zk> [extra.c|.cpp|.o ...] [-O|--release] [-- program args]
   zark build <file.zk> [extra.c|.cpp|.o ...] [-o out] [-O] [--release]
-  zark test  <file.zk> [extra.c|.cpp|.o ...] [-O|--release|--fast]   run the test blocks of a file
+  zark test  <file.zk> [extra.c|.cpp|.o ...] [-O|--release]   run the test blocks of a file
   zark fmt   [--check] <file.zk ...>  format source files in place
   zark lsp                          language server on stdin/stdout
   zark ir    <file.zk> [--arch x86_64|aarch64] [--os linux|macos]  print LLVM IR to stdout
@@ -409,9 +409,6 @@ void restore_stack() {
     auto force_native = false;
     auto timing = false;
     auto freestanding = false;
-    auto fast = false;
-    auto fastmath = false;
-    auto ovf = false;
     auto debug = false;
     auto ct_opts = List<str>::init(a);
     auto ct_cfg = -1;
@@ -435,19 +432,8 @@ void restore_stack() {
             auto v = "";
             if (i < argv.len) { v = argv.get(i); }
             if (!set_target(x, v)) { return 1; }
-        } else if (x == "--fast-math") {
-            fast = true;
-            fastmath = true;
-            opt = true;
-            safety = false;
         } else if (x == "-g") {
             debug = true;
-        } else if (x == "--check-overflow") {
-            ovf = true;
-        } else if (x == "--fast") {
-            opt = true;
-            safety = false;
-            fast = true;
         } else if (x == "--freestanding") {
             freestanding = true;
             safety = false;
@@ -461,11 +447,12 @@ void restore_stack() {
         } else if (x == "--ct-key" || x == "--ct-mode" || x == "--ct-out" || x == "--ct-chain") {
             i += 1;
             if (i < argv.len) { ct_opts.push(x)?; ct_opts.push(argv.get(i))?; }
-        } else if (x == "--no-safety") {
-            safety = false;
         } else if (x == "-o") {
             i += 1;
             if (i < argv.len) { out_path = argv.get(i); }
+        } else if (str_starts_with(x, "--") && !str_starts_with(x, "--by-value=")) {
+            eprintln("error: unknown option '{x}'");
+            return 1;
         } else if (str_ends_with(x, ".zk")) {
             src_file = x;
             // `zark run script.zk a b` from a shebang line: everything after a script is its arguments
@@ -491,23 +478,17 @@ void restore_stack() {
 
     if (src_file.len == 0) { return build_sources(a, &sp, out_path, is_run, opt, prog_args); }
 
-    if (safety) { ovf = true; }
     cfg_arch = c_arch;
     cfg_macos = c_apple;
     cfg_freestanding = freestanding;
     cfg_safety = safety;
-    cfg_overflow = ovf;
     cfg_optimized = opt;
-    cfg_fast = fast;
     cfg_test = is_test;
     if (ct_cfg >= 0) { cfg_decode(ct_cfg); }
     const auto t0 = now_ns();
     const auto g = new_gen(a, safety)?;
     const auto can_native = vrt_native() != 0;
     g.freestanding = freestanding;
-    g.fast = fast;
-    g.fastmath = fastmath;
-    g.ovf = ovf;
     g.self_path = osm::exe_path(a)?;
     g.ct_extras = extras;
     for (auto j : 0..ct_opts.len / 2) {
@@ -533,11 +514,6 @@ void restore_stack() {
         g.flush_diag();
         return 1;
     };
-    const auto rwroot = env("ZARK_REWRITE_ROOT") catch "";
-    if (rwroot.len > 0) {
-        g.generate_check(rwroot) catch g.flush_diag();
-        return 0;
-    }
     g.generate() catch |e| {
         g.flush_diag();
         if (e != error.CompileFailed) { eprintln("error: internal compiler error: {e}"); }

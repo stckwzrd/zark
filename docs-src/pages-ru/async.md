@@ -167,7 +167,7 @@ async i64 first(async::Channel<i64>* ch) {
 ```
 
 `select_recv(a.recv(), b.recv())` ждёт первый готовый канал и снимает регистрацию со
-второго; результат — `.First(v)` или `.Second(v)`, где `v` имеет тип `!T`:
+второго; результат — `SelectRecvResult::First(v)` или `SelectRecvResult::Second(v)`, где `v` имеет тип `!T`:
 
 ```zark
 async !i64 pick(async::Channel<i64>* a, async::Channel<i64>* b) {

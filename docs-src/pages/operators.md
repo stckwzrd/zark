@@ -218,7 +218,8 @@ These operations stand right after an expression and bind the tightest:
 | `f(a, b)` | call |
 | `x[i]` | index |
 | `x[a..b]` | slice |
-| `x.name` | a field or a method (`->` and `::` mean the same) |
+| `x.name` | a field or a method of a value, also through a pointer |
+| `T::name` | a static method, an enum or union variant, a module member |
 | `x?` | propagate the error |
 
 ```zark run
@@ -271,7 +272,7 @@ From the weakest to the strongest:
 | 10 | `*` `/` `%` |
 | 11 | `as` |
 | 12 | unary `-` `!` `~` `&` `*` |
-| 13 (strongest) | postfix: `()` `[]` `[a..b]` `.f` `->f` `::f` `?` |
+| 13 (strongest) | postfix: `()` `[]` `[a..b]` `.f` `::f` `?` |
 
 All binary operators are left-associative: `10 - 3 - 2` is `(10 - 3) - 2`.
 
@@ -313,7 +314,7 @@ The first two lines print `5`: a successful result on the left stays as it is, a
 
 ## `is`: testing a variant
 
-`x is .Variant` gives a `bool`: it tests an enum or the tag of a union.
+`x is Type::Variant` gives a `bool`: it tests an enum or the tag of a union.
 
 ```zark run
 enum State { Idle, Busy }

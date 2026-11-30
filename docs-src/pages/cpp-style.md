@@ -34,7 +34,6 @@ The rules:
 - Variables and parameters are **mutable** by default. `const` makes a value immutable.
 - The result of a function stands before its name. A function without a result is `void`.
 - The semicolon is mandatory, as in C++. It is not needed after the `}` of a block, function or `struct`.
-- `nullptr` is the same as `null`.
 
 Types: `T*` is a pointer, `T[]` a slice, `T[N]` an array, `!T` an error, `?T` an optional value. A number or constant in brackets is always an array size: `i64[4]`, `Point[4]`.
 
@@ -58,7 +57,7 @@ i32 main() {
 }
 ```
 
-- Methods live inside `struct`. The fields are available by the bare name (`x`) and through `this->x` (or `this.x`). A local variable with the same name shadows the field.
+- Methods live inside `struct`. The fields are available by the bare name (`x`) and through `this.x`. A local variable with the same name shadows the field.
 - `static` declares a function without `this`: `Point::origin()`.
 - `const` after the parameter list forbids the method to change fields through `this` (assignment and `+=` give an error). It also cannot call a non-const method through `this`.
 - A literal with dots, `Point{ .x = 3 }`, zeroes the other fields, as in C++. `Point{}` has all fields zero.
@@ -90,7 +89,7 @@ i32 main() {
 }
 ```
 
-The variants of a union are written like fields: `type Name;`. A variant without data is simply `Name;`. `::` is equivalent to `.`: `Color::Green`, `net::connect(...)`, `Point::origin()`.
+The variants of a union are written like fields: `type Name;`. A variant without data is simply `Name;`. `::` names what belongs to a type, module or enum: `Color::Green`, `net::connect(...)`, `Point::origin()`. `.` reaches into a value, also through a pointer: `p.x`, `list.push(1)`.
 
 ## Templates
 
