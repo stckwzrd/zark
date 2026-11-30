@@ -240,11 +240,14 @@ bool Parser::lambda_ahead() {
         arrow_only = saved;
     }
     const auto f = a.create<FnDecl>()?;
+    const auto first = expr_ids + 1;
     *f = FnDecl{
         .name = "closure", .type_params = this.strs(), .constraints = this.strs(), .params = params, .ret = ret,
         .body = this.parse_block()?, .line = t.line, .file = file, .receiver_params = this.strs(), .captures = caps, .capture_offs = cap_offs
     };
     f.end_off = f.body.end_off;
+    f.first_id = first;
+    f.end_id = expr_ids + 1;
     e.func = f;
     return e;
 }
@@ -274,6 +277,7 @@ bool Parser::lambda_ahead() {
     const auto is_extern = flags == 1;
     const auto is_export = flags == 2;
     Stmt* body = null;
+    const auto first = expr_ids + 1;
     if (!is_extern) { body = this.parse_block()?; }
     const auto f = a.create<FnDecl>()?;
     *f = FnDecl{
@@ -283,6 +287,8 @@ bool Parser::lambda_ahead() {
     };
     f.invalidates = invalidates;
     f.borrows = borrows;
+    f.first_id = first;
+    f.end_id = expr_ids + 1;
     if (body != null) { f.end_off = body.end_off; }
     return f;
 }
