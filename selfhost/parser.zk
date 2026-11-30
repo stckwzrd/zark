@@ -102,6 +102,18 @@ struct Parser {
         }
         return false;
     }
+    !void fail_at(i64 off, Fmt msg) {
+        if (!quiet) {
+            auto line = 0;
+            for (auto t : toks) { if (t.off == off) { line = t.line; break; } }
+            u8[512] mb;
+            const auto text = bprint(mb[..], msg) catch "duplicate name";
+            eprintln("{file}:{line}: error: {text}");
+            show_source(file, line, off);
+        }
+        return error.ParseFailed;
+    }
+
     !void fail(str msg) {
         const auto t = this.peek();
         if (!quiet) {
@@ -320,6 +332,9 @@ struct Parser {
                 }
                 _ = this.expect(Tag::rbrace)?;
                 const auto sd = a.create<StructDecl>()?;
+                for (auto [i, f] : fields) {
+                    for (auto j : 0..i) { if (fields.items[j].name == f.name) { this.fail_at(f.off, "'{f.name}' is declared twice in '{name}'")?; } }
+                }
                 *sd = StructDecl{ .name = name, .type_params = tps, .constraints = cons, .fields = fields, .line = t.line, .name_off = nt.off, .is_union = is_union, .packed = at_packed, .owned = at_owned, .align = at_align };
                 at_packed = false;
                 at_owned = false;
@@ -350,6 +365,9 @@ struct Parser {
                     this.skip_semis();
                 }
                 _ = this.expect(Tag::rbrace)?;
+                for (auto [i, v] : vs) {
+                    for (auto j : 0..i) { if (vs.items[j] == v) { this.fail_at(voffs.get(i), "'{v}' is declared twice in '{name}'")?; } }
+                }
                 const auto ed = a.create<EnumDecl>()?;
                 *ed = EnumDecl{ .name = name, .variants = vs, .variant_offs = voffs, .line = t.line, .name_off = nt.off };
                 d.k = DK::Enum;
