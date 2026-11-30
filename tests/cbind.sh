@@ -5,12 +5,13 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL cbind: $*"; exit 1; }
 command -v timeout >/dev/null || timeout() { shift; "$@"; }
+copy() { cp -r "$1" "$2" && find "$2" -name .zark-cache -type d -prune -exec rm -rf {} +; }
 native=
 if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then native=--native; fi
 nohid() { sed -E -e 's/zark_(inl|var|bf)_[0-9a-f]{16}_/zark_\1_H_/g' -e 's/ZARK_USE_[0-9a-f]{16}_/ZARK_USE_H_/g' "$@"; }
 cd "$T"
 mkdir -p tests
-cp -r "$R/tests/cbind" tests/
+copy "$R/tests/cbind" tests/
 
 a64=0
 case "$(uname -m)" in aarch64|arm64) a64=1 ;; esac
@@ -23,32 +24,48 @@ golden() {
 hostos=linux
 [ "$(uname -s)" = Darwin ] && hostos=macos
 names="scalars structs params layout names consts clash shorten unions unionval fnptr flex ambig inline wrapfix align16 vars bits"
-for name in $names; do
-    flags="-fsigned-char"
+par() {
+    if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 43 ]; then "$@"; return; fi
+    while [ "$(jobs -rp | wc -l)" -ge "$(nproc 2>/dev/null || echo 4)" ]; do wait -n; done
+    local k
+    k=$(echo "$*" | tr ' ' .)
+    ( "$@" > "par.$k.log" 2>&1 || touch "par.$k.failed" ) &
+}
+par_done() {
+    wait
+    for f in par.*.failed; do
+        [ -e "$f" ] || continue
+        cat "${f%.failed}.log"
+        exit 1
+    done
+}
+host() {
+    local name=$1 flags="-fsigned-char" exp=$1
     [ "$name" = shorten ] && flags="$flags -fshort-enums"
-    exp=$name
     [ $a64 = 1 ] && exp=$(golden $hostos $name)
     timeout 20 "$ZARK" cbind "tests/cbind/$name.h" $flags > "$name.zk" 2> "$name.err" || fail "$name: exit $?: $(cat "$name.err")"
     diff -u <(nohid "tests/cbind/$exp.out") <(nohid "$name.zk") || fail "$name: output differs"
     diff -u "tests/cbind/$exp.err" "$name.err" || fail "$name: warnings differ"
     printf 'import "%s.zk";\nvoid main() {}\n' "$name" > "use_$name.zk"
     "$ZARK" ir "use_$name.zk" > /dev/null || fail "$name: bindings do not compile"
-done
-
+}
+cross() {
+    local os=$1 name=$2 flags="-fsigned-char" exp
+    [ "$name" = shorten ] && flags="$flags -fshort-enums"
+    exp=$(golden $os $name)
+    timeout 20 "$ZARK" cbind "tests/cbind/$name.h" $flags --arch aarch64 --os $os > "a64_${os}_$name.zk" 2> "a64_${os}_$name.err" || fail "$name aarch64 $os: exit $?: $(cat "a64_${os}_$name.err")"
+    diff -u <(nohid "tests/cbind/$exp.out") <(nohid "a64_${os}_$name.zk") || fail "$name aarch64 $os: output differs"
+    diff -u "tests/cbind/$exp.err" "a64_${os}_$name.err" || fail "$name aarch64 $os: warnings differ"
+    printf 'import "a64_%s_%s.zk";\nvoid main() {}\n' "$os" "$name" > "use_a64_${os}_$name.zk"
+    "$ZARK" ir --arch aarch64 --os $os "use_a64_${os}_$name.zk" > /dev/null || fail "$name aarch64 $os: bindings do not compile"
+}
+for name in $names; do par host "$name"; done
 if [ $a64 = 0 ]; then
     for os in linux macos; do
-        for name in $names; do
-            flags="-fsigned-char"
-            [ "$name" = shorten ] && flags="$flags -fshort-enums"
-            exp=$(golden $os $name)
-            timeout 20 "$ZARK" cbind "tests/cbind/$name.h" $flags --arch aarch64 --os $os > "a64_$name.zk" 2> "a64_$name.err" || fail "$name aarch64 $os: exit $?: $(cat "a64_$name.err")"
-            diff -u <(nohid "tests/cbind/$exp.out") <(nohid "a64_$name.zk") || fail "$name aarch64 $os: output differs"
-            diff -u "tests/cbind/$exp.err" "a64_$name.err" || fail "$name aarch64 $os: warnings differ"
-            printf 'import "a64_%s.zk";\nvoid main() {}\n' "$name" > "use_a64_$name.zk"
-            "$ZARK" ir --arch aarch64 --os $os "use_a64_$name.zk" > /dev/null || fail "$name aarch64 $os: bindings do not compile"
-        done
+        for name in $names; do par cross "$os" "$name"; done
     done
 fi
+par_done
 
 for sign in signed unsigned; do
     exp=out
@@ -343,14 +360,14 @@ i32 twice(i32 x) { return x * 2; }
 void main() {
     *counter_ptr() += 1;
     const auto t = table_ptr();
-    t->a = 9;
+    t.a = 9;
     *hook_ptr() = twice;
     const auto a = arr_ptr();
     a[1] = 3;
     (*bytes_ptr())[0] = 4;
     *type_ptr() = 6;
     const auto h = *handle_ptr();
-    println("{*counter_ptr()} {read_counter()} {t->b} {call_hook(21)} {(*names_ptr())[2][1]} {a[2]} {(*bytes_ptr())[2]} {h != null}");
+    println("{*counter_ptr()} {read_counter()} {t.b} {call_hook(21)} {(*names_ptr())[2][1]} {a[2]} {(*bytes_ptr())[2]} {h != null}");
 }
 EOF
 for f in "" --llvm -O; do
@@ -546,7 +563,7 @@ printf 'struct E {};\nstruct H { struct E a[1000000000]; };\nint f(struct H h);\
 timeout 5 "$ZARK" cbind empty.h > empty.zk 2>&1 || fail "empty array: exit $?"
 grep -qx "extern i32 f(H h);" empty.zk || fail "empty array: f missing"
 
-cp -r "$R/tests/cbind/interop" interop
+copy "$R/tests/cbind/interop" interop
 for f in "" --llvm -O; do
     out=$(cd interop && "$ZARK" run $f main.zk lib.c -I. 2>&1) || fail "import_basic $f: $out"
     [ "$out" = "$(cat interop/main.out)" ] || fail "import_basic $f: got: $out"
@@ -574,7 +591,7 @@ mkdir -p shim
 real=$(compiler_path clang)
 printf '#!/bin/sh\necho "$*" >> "%s/clang.log"\nexec "%s" "$@"\n' "$T" "$real" > shim/clang
 chmod +x shim/clang
-cp -r "$R/tests/cbind/interop" hit
+copy "$R/tests/cbind/interop" hit
 (cd hit && PATH="$T/shim:$PATH" "$ZARK" run main.zk lib.c > /dev/null 2>&1) || fail "import_cache_hit: first run"
 grep -q -- "-E" clang.log || fail "import_cache_hit: shim not used: $(cat clang.log)"
 : > clang.log
@@ -668,7 +685,7 @@ if out=$(cd mf && "$ZARK" run 2>&1); then fail "import_manifest: feature still b
 clang interop/sizes.c -o sizes_c || fail "sizeof_matches: C program"
 out=$(cd interop && "$ZARK" run sizes.zk 2>&1) || fail "sizeof_matches: $out"
 [ "$out" = "$(./sizes_c)" ] || fail "sizeof_matches: zark $out vs C $(./sizes_c)"
-cp -r "$R/tests/cbind/interop" cor
+copy "$R/tests/cbind/interop" cor
 (cd cor && "$ZARK" run main.zk lib.c > /dev/null 2>&1) || fail "import_corrupt: first run"
 zk=$(ls cor/.zark-cache/cbind/*.zk)
 for damage in "cut $zk" "empty $zk" "copy $zk" "remove ${zk%.zk}.c" "empty ${zk%.zk}.c" "copy ${zk%.zk}.c"; do

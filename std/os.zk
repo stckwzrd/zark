@@ -28,10 +28,10 @@ struct Output {
     Allocator a;
 
     void deinit() move {
-        this->a.free(this->out);
-        this->a.free(this->err);
+        a.free(out);
+        a.free(err);
     }
-    bool ok() const { return this->code == 0; }
+    bool ok() const { return code == 0; }
 }
 
 /// options for exec_with
@@ -91,24 +91,24 @@ owned struct Child {
 
     /// Waits once. A signal is reported as 128 plus the signal number.
     !i32 wait() {
-        if (this->reaped) { return error.AlreadyWaited; }
+        if (reaped) { return error.AlreadyWaited; }
         i32 status = 0;
-        while (waitpid(this->pid, &status, 0) < 0) {
-            if (vrt_errno() == 10) { this->reaped = true; return error.WaitFailed; }
+        while (waitpid(pid, &status, 0) < 0) {
+            if (vrt_errno() == 10) { reaped = true; return error.WaitFailed; }
             if (vrt_errno() != 4) { errno_error()?; }
         }
-        this->reaped = true;
+        reaped = true;
         if ((status & 0x7f) != 0) { return 128 + (status & 0x7f); }
         return (status >> 8) & 0xff;
     }
 
     !void signal(i32 sig) {
-        if (this->reaped) { return error.AlreadyWaited; }
+        if (reaped) { return error.AlreadyWaited; }
         if (sig <= 0) { return error.InvalidArgument; }
-        if (kill(this->pid, sig) != 0) { errno_error()?; }
+        if (kill(pid, sig) != 0) { errno_error()?; }
     }
 
-    void deinit() move { if (!this->reaped) { stop_child(this->pid); } }
+    void deinit() move { if (!reaped) { stop_child(pid); } }
 }
 
 /// starts the program (found through PATH), waits for it and collects stdout and stderr

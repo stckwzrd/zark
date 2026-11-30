@@ -26,7 +26,7 @@ main = "src/main.zk"
 dep = { git = "$tmp/dep", rev = "main" }
 EOF
 echo 'import "dep" as dep;
-!void main() { println(dep::VALUE); }' > "$tmp/app/src/main.zk"
+!void main() { println("{dep::VALUE}"); }' > "$tmp/app/src/main.zk"
 
 cd "$tmp/app"
 "$ZARK" update >/dev/null 2>&1
@@ -90,7 +90,7 @@ printf '#include "clib.h"\nint cadd(int a, int b) { return a + b; }\n' > "$tmp/c
 "$ZARK" add "$tmp/clib" --rev main --c >/dev/null 2>&1
 grep -q 'include = \["include"\]' zark.toml || { echo "FAIL: add --c did not find the include directory"; exit 1; }
 python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace("include = [\"include\"]", "include = [\"include\"], sources = [\"src/*.c\"]"))' zark.toml
-printf 'import "clib.h" as clib;\n!void main() { println(clib::cadd(40, 2)); }\n' > src/main.zk
+printf 'import "clib.h" as clib;\n!void main() { println("{clib::cadd(40, 2)}"); }\n' > src/main.zk
 [ "$("$ZARK" run 2>/dev/null)" = 42 ] || { echo "FAIL: a C dependency did not compile and link"; exit 1; }
 
 mkdir -p "$tmp/reldep/src" "$tmp/relapp/src"
@@ -98,7 +98,7 @@ printf '[package]\nname = "reldep"\nversion = "0.1.0"\nlib = "src/lib.zk"\n' > "
 echo 'const auto REL = 5;' > "$tmp/reldep/src/lib.zk"
 ( cd "$tmp/reldep" && git init -q -b main && git add -A && commit reldep )
 printf '[package]\nname = "relapp"\nversion = "0.1.0"\nmain = "src/main.zk"\n' > "$tmp/relapp/zark.toml"
-printf 'import "reldep" as reldep;\n!void main() { println(reldep::REL); }\n' > "$tmp/relapp/src/main.zk"
+printf 'import "reldep" as reldep;\n!void main() { println("{reldep::REL}"); }\n' > "$tmp/relapp/src/main.zk"
 ( cd "$tmp/relapp" && "$ZARK" add ../reldep --rev main >/dev/null 2>&1 )
 ( cd "$tmp/relapp" && [ "$("$ZARK" run 2>/dev/null)" = 5 ] ) || { echo "FAIL: a relative git url did not resolve"; exit 1; }
 

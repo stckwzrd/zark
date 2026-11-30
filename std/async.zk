@@ -76,43 +76,43 @@ struct JoinHandle<T> {
     u64 gen;
 
     Task* live() {
-        if (this->ex.gens.get(this->gi) != this->gen) { panic("JoinHandle used after take() or detach()"); }
-        return this->task;
+        if (ex.gens.get(gi) != gen) { panic("JoinHandle used after take() or detach()"); }
+        return task;
     }
 
-    bool done() { return this->live().state == 3; }
+    bool done() { return this.live().state == 3; }
     T take() {
-        assert(this->done());
-        const auto v = *this->slot;
-        this->detach();
+        assert(this.done());
+        const auto v = *slot;
+        this.detach();
         return v;
     }
 
     void detach() {
-        auto t = this->live();
-        this->ex.gens.set(this->gi, this->gen + 1);
-        this->ex.spare.push(this->gi) catch {};
+        auto t = this.live();
+        ex.gens.set(gi, gen + 1);
+        ex.spare.push(gi) catch {};
         t.released = true;
-        this->ex.release(t);
+        ex.release(t);
     }
 
     /// cancel the task now: it runs its deferred code inside this call, then
     /// the executor frees the frame on its next turn (immediately if the task
     /// had already finished)
     void cancel() {
-        auto t = this->live();
-        this->ex.gens.set(this->gi, this->gen + 1);
-        this->ex.spare.push(this->gi) catch {};
+        auto t = this.live();
+        ex.gens.set(gi, gen + 1);
+        ex.spare.push(gi) catch {};
         t.released = true;
         t.canceled = true;
         if (t.state != 3) { t.cancel_thunk(t.frame); }
         task_wake(t);
-        this->ex.release(t);
+        ex.release(t);
     }
 
     Poll<T> poll(Context* cx) {
-        if (this->done()) { return .Ready(this->take()); }
-        auto t = this->task;
+        if (this.done()) { return Poll::Ready(this.take()); }
+        auto t = task;
         t.joiner = cx.waker;
         const auto cur = t.ex.current;
         if (t.waiter != cur) {
@@ -124,7 +124,7 @@ struct JoinHandle<T> {
                 t.ex.release(old);
             }
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -141,30 +141,30 @@ struct Join2<A, B> {
 
     /// a finished side was already taken; only the pending one is cancelled
     void cancel() {
-        if (this->canceled) { return; }
-        this->canceled = true;
-        if (!this->adone) { this->a.cancel(); }
-        if (!this->bdone) { this->b.cancel(); }
+        if (canceled) { return; }
+        canceled = true;
+        if (!adone) { a.cancel(); }
+        if (!bdone) { b.cancel(); }
     }
 
     Poll<Pair<A, B>> poll(Context* cx) {
-        if (this->canceled) { return .Pending; }
-        if (!this->adone) {
-            match (this->a.poll(cx)) {
-                .Ready(v) => { this->av = v; this->adone = true; }
-                .Pending => {}
+        if (canceled) { return Poll::Pending; }
+        if (!adone) {
+            match (a.poll(cx)) {
+                Poll::Ready(v) => { av = v; adone = true; }
+                Poll::Pending => {}
             }
         }
-        if (!this->bdone) {
-            match (this->b.poll(cx)) {
-                .Ready(v) => { this->bv = v; this->bdone = true; }
-                .Pending => {}
+        if (!bdone) {
+            match (b.poll(cx)) {
+                Poll::Ready(v) => { bv = v; bdone = true; }
+                Poll::Pending => {}
             }
         }
-        if (this->adone && this->bdone) {
-            return .Ready(Pair<A, B>{ .first = this->av, .second = this->bv });
+        if (adone && bdone) {
+            return Poll::Ready(Pair<A, B>{ .first = av, .second = bv });
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -182,31 +182,31 @@ struct Select2<A, B> {
     bool canceled;
 
     void cancel() {
-        if (this->done || this->canceled) { return; }
-        this->canceled = true;
-        this->a.cancel();
-        this->b.cancel();
+        if (done || canceled) { return; }
+        canceled = true;
+        a.cancel();
+        b.cancel();
     }
 
     Poll<Select2Result<A, B>> poll(Context* cx) {
-        if (this->done || this->canceled) { return .Pending; }
-        match (this->a.poll(cx)) {
-            .Ready(v) => {
-                this->done = true;
-                this->b.cancel();
-                return .Ready(Select2Result<A, B>::First(v));
+        if (done || canceled) { return Poll::Pending; }
+        match (a.poll(cx)) {
+            Poll::Ready(v) => {
+                done = true;
+                b.cancel();
+                return Poll::Ready(Select2Result<A, B>::First(v));
             }
-            .Pending => {}
+            Poll::Pending => {}
         }
-        match (this->b.poll(cx)) {
-            .Ready(v) => {
-                this->done = true;
-                this->a.cancel();
-                return .Ready(Select2Result<A, B>::Second(v));
+        match (b.poll(cx)) {
+            Poll::Ready(v) => {
+                done = true;
+                a.cancel();
+                return Poll::Ready(Select2Result<A, B>::Second(v));
             }
-            .Pending => {}
+            Poll::Pending => {}
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -234,33 +234,33 @@ owned struct Channel<T> {
     }
 
     void deinit() move {
-        this->a.free(this->buf);
-        this->waiters.deinit();
+        a.free(buf);
+        waiters.deinit();
     }
 
     !void send(T v) {
-        if (this->closed) { return error.Closed; }
-        if (this->len == this->buf.len) {
-            auto cap = this->buf.len * 2;
+        if (closed) { return error.Closed; }
+        if (len == buf.len) {
+            auto cap = buf.len * 2;
             if (cap < 8) { cap = 8; }
-            const auto nb = this->a.alloc<T>(cap)?;
-            for (auto i : 0..this->len) { nb[i] = this->buf[(this->head + i) % this->buf.len]; }
-            this->a.free(this->buf);
-            this->buf = nb;
-            this->head = 0;
+            const auto nb = a.alloc<T>(cap)?;
+            for (auto i : 0..len) { nb[i] = buf[(head + i) % buf.len]; }
+            a.free(buf);
+            buf = nb;
+            head = 0;
         }
-        this->buf[(this->head + this->len) % this->buf.len] = v;
-        this->len += 1;
-        for (auto w : this->waiters.slice()) { w.wake(); }
-        this->waiters.clear();
+        buf[(head + len) % buf.len] = v;
+        len += 1;
+        for (auto w : waiters.slice()) { w.wake(); }
+        waiters.clear();
     }
 
     Recv<T> recv() { return Recv<T>{ .ch = this }; }
 
     void close() {
-        this->closed = true;
-        for (auto w : this->waiters.slice()) { w.wake(); }
-        this->waiters.clear();
+        closed = true;
+        for (auto w : waiters.slice()) { w.wake(); }
+        waiters.clear();
     }
 }
 
@@ -271,28 +271,28 @@ struct Recv<T> {
     bool waiting;
 
     Poll<!T> poll(Context* cx) {
-        if (this->ch.len > 0) {
-            const auto v = this->ch.buf[this->ch.head];
-            this->ch.head = (this->ch.head + 1) % this->ch.buf.len;
-            this->ch.len -= 1;
-            return .Ready(v);
+        if (ch.len > 0) {
+            const auto v = ch.buf[ch.head];
+            ch.head = (ch.head + 1) % ch.buf.len;
+            ch.len -= 1;
+            return Poll::Ready(v);
         }
-        if (this->ch.closed) { return .Ready(error.Closed); }
-        if (!this->waiting) {
-            this->waker = cx.waker;
-            this->waiting = true;
-            this->ch.waiters.push(this->waker) catch {};
+        if (ch.closed) { return Poll::Ready(error.Closed); }
+        if (!waiting) {
+            waker = cx.waker;
+            waiting = true;
+            ch.waiters.push(waker) catch {};
         }
-        return .Pending;
+        return Poll::Pending;
     }
 
     void cancel() {
-        if (!this->waiting) { return; }
+        if (!waiting) { return; }
         auto i = 0;
-        while (i < this->ch.waiters.len) {
-            if (this->ch.waiters.items[i].data == this->waker.data) { _ = this->ch.waiters.swap_remove(i); } else { i += 1; }
+        while (i < ch.waiters.len) {
+            if (ch.waiters.items[i].data == waker.data) { _ = ch.waiters.swap_remove(i); } else { i += 1; }
         }
-        this->waiting = false;
+        waiting = false;
     }
 }
 
@@ -305,31 +305,31 @@ struct SelectRecv<A, B> {
     bool done;
 
     void cancel() {
-        if (this->done) { return; }
-        this->done = true;
-        this->a.cancel();
-        this->b.cancel();
+        if (done) { return; }
+        done = true;
+        a.cancel();
+        b.cancel();
     }
 
     Poll<SelectRecvResult<!A, !B>> poll(Context* cx) {
-        if (this->done) { return .Pending; }
-        match (this->a.poll(cx)) {
-            .Ready(v) => {
-                this->done = true;
-                this->b.cancel();
-                return .Ready(SelectRecvResult<!A, !B>::First(v));
+        if (done) { return Poll::Pending; }
+        match (a.poll(cx)) {
+            Poll::Ready(v) => {
+                done = true;
+                b.cancel();
+                return Poll::Ready(SelectRecvResult<!A, !B>::First(v));
             }
-            .Pending => {}
+            Poll::Pending => {}
         }
-        match (this->b.poll(cx)) {
-            .Ready(v) => {
-                this->done = true;
-                this->a.cancel();
-                return .Ready(SelectRecvResult<!A, !B>::Second(v));
+        match (b.poll(cx)) {
+            Poll::Ready(v) => {
+                done = true;
+                a.cancel();
+                return Poll::Ready(SelectRecvResult<!A, !B>::Second(v));
             }
-            .Pending => {}
+            Poll::Pending => {}
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -362,47 +362,47 @@ owned struct Executor {
     }
 
     void deinit() move {
-        this->closing = true;
-        for (auto t : this->tasks.slice()) {
+        closing = true;
+        for (auto t : tasks.slice()) {
             if (t.state != 3 && !t.canceled) {
                 t.canceled = true;
                 t.cancel_thunk(t.frame);
             }
-            this->drop_io(t);
+            this.drop_io(t);
         }
-        this->timers.clear();
-        for (auto t : this->tasks.slice()) { this->a.free<u8>((t as *u8)[0..t.size as i64]); }
-        this->tasks.deinit();
-        this->queue.deinit();
-        this->batch.deinit();
-        this->timers.deinit();
-        this->regs.deinit();
-        this->gens.deinit();
-        this->spare.deinit();
-        vrt_poller_free(this->poller);
+        timers.clear();
+        for (auto t : tasks.slice()) { a.free<u8>((t as *u8)[0..t.size as i64]); }
+        tasks.deinit();
+        queue.deinit();
+        batch.deinit();
+        timers.deinit();
+        regs.deinit();
+        gens.deinit();
+        spare.deinit();
+        vrt_poller_free(poller);
     }
 
     template<F, T> !JoinHandle<T> spawn(move F fut) {
-        if (this->closing) { return error.SystemCall; }
-        const auto n = this->tasks.len + 1;
-        this->tasks.reserve(n)?;
-        this->queue.reserve(n)?;
-        this->batch.reserve(n)?;
-        this->gens.reserve(this->gens.len + 1)?;
-        this->spare.reserve(this->gens.len + 1)?;
-        auto b = this->a.create<TaskBox<F, T>>()?;
-        auto gi = this->gens.len;
-        if (this->spare.len > 0) { gi = this->spare.pop()?; } else { this->gens.push(0)?; }
+        if (closing) { return error.SystemCall; }
+        const auto n = tasks.len + 1;
+        tasks.reserve(n)?;
+        queue.reserve(n)?;
+        batch.reserve(n)?;
+        gens.reserve(gens.len + 1)?;
+        spare.reserve(gens.len + 1)?;
+        auto b = a.create<TaskBox<F, T>>()?;
+        auto gi = gens.len;
+        if (spare.len > 0) { gi = spare.pop()?; } else { gens.push(0)?; }
         b.fut = fut;
-        b.head = Task{ .frame = b as *void, .state = 1, .ex = this, .size = sizeof(TaskBox<F, T>), .index = this->tasks.len,
+        b.head = Task{ .frame = b as *void, .state = 1, .ex = this, .size = sizeof(TaskBox<F, T>), .index = tasks.len,
             .poll_thunk = [](void* p, Context* cx) -> bool {
                 auto b = p as *TaskBox<F, T>;
                 match (b.fut.poll(cx)) {
-                    .Ready(v) => {
+                    Poll::Ready(v) => {
                         b.result = v;
                         return true;
                     }
-                    .Pending => return false;
+                    Poll::Pending => return false;
                 }
                 return false;
             },
@@ -410,110 +410,110 @@ owned struct Executor {
                 auto b = p as *TaskBox<F, T>;
                 b.fut.cancel();
             } };
-        this->tasks.push(&b.head)?;
-        this->queue.push(&b.head)?;
-        return JoinHandle<T>{ .ex = this, .task = &b.head, .slot = &b.result, .gi = gi, .gen = this->gens.get(gi) };
+        tasks.push(&b.head)?;
+        queue.push(&b.head)?;
+        return JoinHandle<T>{ .ex = this, .task = &b.head, .slot = &b.result, .gi = gi, .gen = gens.get(gi) };
     }
 
     template<F, T> !T block_on(F* fut) {
         auto cx = Context{ .waker = Waker{ .data = this as *void, .wake_fn = main_wake } };
         u64[64] tokens;
         i32[64] events;
-        this->main_woken = true;
+        main_woken = true;
         while (true) {
-            this->fire_timers();
-            if (this->main_woken) {
-                this->main_woken = false;
+            this.fire_timers();
+            if (main_woken) {
+                main_woken = false;
                 match (fut.poll(&cx)) {
-                    .Ready(v) => {
-                        this->drop_io(null);
+                    Poll::Ready(v) => {
+                        this.drop_io(null);
                         return v;
                     }
-                    .Pending => {}
+                    Poll::Pending => {}
                 }
             }
-            this->run_batch();
-            if (this->main_woken || this->queue.len > 0) { continue; }
-            const auto timeout = this->timeout_ms();
-            if (timeout < 0 && this->io == 0) {
-                this->drop_io(null);
+            this.run_batch();
+            if (main_woken || queue.len > 0) { continue; }
+            const auto timeout = this.timeout_ms();
+            if (timeout < 0 && io == 0) {
+                this.drop_io(null);
                 fut.cancel();
                 return error.Deadlock;
             }
-            const auto n = vrt_poller_wait(this->poller, &tokens[0], &events[0], 64, timeout);
+            const auto n = vrt_poller_wait(poller, &tokens[0], &events[0], 64, timeout);
             if (n < 0) {
-                this->drop_io(null);
+                this.drop_io(null);
                 fut.cancel();
                 return error.SystemCall;
             }
             for (auto i : 0..n as i64) {
                 const auto e = events[i];
-                this->ready(tokens[i] as i32, (e & 5) != 0, (e & 6) != 0);
+                this.ready(tokens[i] as i32, (e & 5) != 0, (e & 6) != 0);
             }
         }
         return error.Deadlock;
     }
 
     void run_batch() {
-        const auto tmp = move_out(&this->batch);
-        this->batch = move_out(&this->queue);
-        this->queue = tmp;
+        const auto tmp = move_out(&batch);
+        batch = move_out(&queue);
+        queue = tmp;
         auto i = 0;
-        while (i < this->batch.len) {
-            auto t = this->batch.get(i);
+        while (i < batch.len) {
+            auto t = batch.get(i);
             t.state = 2;
             auto cx = Context{ .waker = Waker{ .data = t as *void, .wake_fn = task_wake } };
-            this->current = t;
+            current = t;
             auto done = true;
             if (!t.canceled) { done = t.poll_thunk(t.frame, &cx); }
-            this->current = null;
+            current = null;
             if (done) {
-                if (t.state == 1) { this->unqueue(t); }
+                if (t.state == 1) { this.unqueue(t); }
                 t.state = 3;
-                if (t.io > 0) { this->drop_io(t); }
+                if (t.io > 0) { this.drop_io(t); }
                 t.joiner.wake();
                 const auto w = t.waiter;
                 if (w != null) {
                     t.waiter = null;
                     w.waits -= 1;
-                    this->release(w);
+                    this.release(w);
                 }
-                this->release(t);
+                this.release(t);
             } else if (t.state == 2) {
                 t.state = 0;
             }
             i += 1;
         }
-        this->batch.clear();
+        batch.clear();
     }
 
     void unqueue(Task* t) {
-        for (auto i : 0..this->queue.len) {
-            if (this->queue.get(i) == t) {
-                _ = this->queue.swap_remove(i) catch t;
+        for (auto i : 0..queue.len) {
+            if (queue.get(i) == t) {
+                _ = queue.swap_remove(i) catch t;
                 return;
             }
         }
     }
 
     void release(Task* t) {
-        if (this->closing) { return; }
+        if (closing) { return; }
         if (t.state != 3 || !t.released || t.timers > 0 || t.waits > 0) { return; }
-        _ = this->tasks.swap_remove(t.index) catch t;
-        if (t.index < this->tasks.len) { this->tasks.get(t.index).index = t.index; }
-        this->a.free<u8>((t as *u8)[0..t.size as i64]);
+        _ = tasks.swap_remove(t.index) catch t;
+        if (t.index < tasks.len) { tasks.get(t.index).index = t.index; }
+        a.free<u8>((t as *u8)[0..t.size as i64]);
     }
 
     !u64 arm(i32 fd, bool write, Waker w) {
-        while (this->regs.len <= fd as i64) { this->regs.push(Reg{})?; }
-        auto g = &this->regs.items[fd as i64];
-        auto t = this->current;
+        while (regs.len <= fd as i64) { regs.push(Reg{})?; }
+        auto g = &regs.items[fd as i64];
+        auto t = current;
         if (write) {
             g.ww = w;
             g.wgen += 1;
             if (g.w && g.wt == t && !g.wready) { return g.wgen; }
             if (g.w && g.wt != null) { g.wt.io -= 1; }
-            if (!g.w) { this->io += 1; }
+            if (!g.w) { io += 1; }
             g.w = true;
             g.wready = false;
             g.wt = t;
@@ -522,14 +522,14 @@ owned struct Executor {
             g.rgen += 1;
             if (g.r && g.rt == t && !g.rready) { return g.rgen; }
             if (g.r && g.rt != null) { g.rt.io -= 1; }
-            if (!g.r) { this->io += 1; }
+            if (!g.r) { io += 1; }
             g.r = true;
             g.rready = false;
             g.rt = t;
         }
         if (t != null) { t.io += 1; }
-        if (vrt_poller_set(this->poller, fd, g.r as i32, g.w as i32, fd as u64) != 0) {
-            this->disarm(fd, write);
+        if (vrt_poller_set(poller, fd, g.r as i32, g.w as i32, fd as u64) != 0) {
+            this.disarm(fd, write);
             return error.SystemCall;
         }
         if (write) { return g.wgen; }
@@ -537,7 +537,7 @@ owned struct Executor {
     }
 
     void disarm(i32 fd, bool write) {
-        auto g = &this->regs.items[fd as i64];
+        auto g = &regs.items[fd as i64];
         if (write) {
             if (!g.w) { return; }
             g.w = false;
@@ -547,20 +547,20 @@ owned struct Executor {
             g.r = false;
             if (g.rt != null) { g.rt.io -= 1; }
         }
-        this->io -= 1;
-        _ = vrt_poller_set(this->poller, fd, g.r as i32, g.w as i32, fd as u64);
+        io -= 1;
+        _ = vrt_poller_set(poller, fd, g.r as i32, g.w as i32, fd as u64);
     }
 
     bool take_ready(i32 fd, bool write) {
-        auto g = &this->regs.items[fd as i64];
+        auto g = &regs.items[fd as i64];
         if (write && !g.wready || !write && !g.rready) { return false; }
-        this->disarm(fd, write);
+        this.disarm(fd, write);
         return true;
     }
 
     void ready(i32 fd, bool r, bool w) {
-        if (fd as i64 >= this->regs.len) { return; }
-        auto g = &this->regs.items[fd as i64];
+        if (fd as i64 >= regs.len) { return; }
+        auto g = &regs.items[fd as i64];
         if (r && g.r) {
             g.rready = true;
             g.rw.wake();
@@ -569,27 +569,27 @@ owned struct Executor {
             g.wready = true;
             g.ww.wake();
         }
-        _ = vrt_poller_set(this->poller, fd, (g.r && !g.rready) as i32, (g.w && !g.wready) as i32, fd as u64);
+        _ = vrt_poller_set(poller, fd, (g.r && !g.rready) as i32, (g.w && !g.wready) as i32, fd as u64);
     }
 
     void drop_io(Task* t) {
-        for (auto fd : 0..this->regs.len) {
-            const auto g = this->regs.get(fd);
-            if (g.r && g.rt == t) { this->disarm(fd as i32, false); }
-            if (g.w && g.wt == t) { this->disarm(fd as i32, true); }
+        for (auto fd : 0..regs.len) {
+            const auto g = regs.get(fd);
+            if (g.r && g.rt == t) { this.disarm(fd as i32, false); }
+            if (g.w && g.wt == t) { this.disarm(fd as i32, true); }
         }
     }
 
     void forget(i32 fd) {
-        if (fd as i64 >= this->regs.len) { return; }
-        this->disarm(fd, false);
-        this->disarm(fd, true);
+        if (fd as i64 >= regs.len) { return; }
+        this.disarm(fd, false);
+        this.disarm(fd, true);
     }
 
     !void add_timer(i64 deadline, Waker w) {
-        this->timers.push(Timer{ .deadline = deadline, .waker = w, .task = this->current })?;
-        if (this->current != null) { this->current.timers += 1; }
-        auto h = this->timers.slice();
+        timers.push(Timer{ .deadline = deadline, .waker = w, .task = current })?;
+        if (current != null) { current.timers += 1; }
+        auto h = timers.slice();
         auto i = h.len - 1;
         while (i > 0 && h[(i - 1) / 2].deadline > h[i].deadline) {
             swap(&h[i], &h[(i - 1) / 2]);
@@ -599,12 +599,12 @@ owned struct Executor {
 
     void fire_timers() {
         const auto now = now_ns();
-        while (this->timers.len > 0 && this->timers.get(0).deadline <= now) {
-            const auto w = this->timers.get(0).waker;
-            const auto t = this->timers.get(0).task;
-            this->timers.set(0, this->timers.get(this->timers.len - 1));
-            this->timers.len -= 1;
-            auto h = this->timers.slice();
+        while (timers.len > 0 && timers.get(0).deadline <= now) {
+            const auto w = timers.get(0).waker;
+            const auto t = timers.get(0).task;
+            timers.set(0, timers.get(timers.len - 1));
+            timers.len -= 1;
+            auto h = timers.slice();
             auto i = 0;
             while (true) {
                 auto m = i;
@@ -618,14 +618,14 @@ owned struct Executor {
             w.wake();
             if (t != null) {
                 t.timers -= 1;
-                this->release(t);
+                this.release(t);
             }
         }
     }
 
     i64 timeout_ms() {
-        if (this->timers.len == 0) { return -1; }
-        const auto left = this->timers.get(0).deadline - now_ns();
+        if (timers.len == 0) { return -1; }
+        const auto left = timers.get(0).deadline - now_ns();
         if (left <= 0) { return 0; }
         return (left + 999999) / 1000000;
     }
@@ -641,15 +641,15 @@ struct Sleep {
     void cancel() {}
 
     Poll<bool> poll(Context* cx) {
-        if (now_ns() >= this->deadline) { return .Ready(true); }
-        if (!this->armed) {
-            this->ex.add_timer(this->deadline, cx.waker) catch {
+        if (now_ns() >= deadline) { return Poll::Ready(true); }
+        if (!armed) {
+            ex.add_timer(deadline, cx.waker) catch {
                 cx.waker.wake();
-                return .Pending;
+                return Poll::Pending;
             };
-            this->armed = true;
+            armed = true;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -661,24 +661,24 @@ struct Io {
     u64 gen;
 
     Poll<bool> poll(Context* cx) {
-        if (this->armed && this->ex.take_ready(this->fd, this->write)) {
-            this->armed = false;
-            return .Ready(true);
+        if (armed && ex.take_ready(fd, write)) {
+            armed = false;
+            return Poll::Ready(true);
         }
-        this->gen = this->ex.arm(this->fd, this->write, cx.waker) catch {
-            this->armed = false;
-            return .Ready(false);
+        gen = ex.arm(fd, write, cx.waker) catch {
+            armed = false;
+            return Poll::Ready(false);
         };
-        this->armed = true;
-        return .Pending;
+        armed = true;
+        return Poll::Pending;
     }
 
     void cancel() {
-        if (!this->armed) { return; }
-        this->armed = false;
-        const auto g = this->ex.regs.get(this->fd as i64);
-        if (this->write && g.wgen != this->gen || !this->write && g.rgen != this->gen) { return; }
-        this->ex.disarm(this->fd, this->write);
+        if (!armed) { return; }
+        armed = false;
+        const auto g = ex.regs.get(fd as i64);
+        if (write && g.wgen != gen || !write && g.rgen != gen) { return; }
+        ex.disarm(fd, write);
     }
 }
 
@@ -686,16 +686,16 @@ struct Readable {
     Io io;
 
     static Readable on(Executor* ex, i32 fd) { return Readable{ .io = Io{ .ex = ex, .fd = fd } }; }
-    Poll<bool> poll(Context* cx) { return this->io.poll(cx); }
-    void cancel() { this->io.cancel(); }
+    Poll<bool> poll(Context* cx) { return io.poll(cx); }
+    void cancel() { io.cancel(); }
 }
 
 struct Writable {
     Io io;
 
     static Writable on(Executor* ex, i32 fd) { return Writable{ .io = Io{ .ex = ex, .fd = fd, .write = true } }; }
-    Poll<bool> poll(Context* cx) { return this->io.poll(cx); }
-    void cancel() { this->io.cancel(); }
+    Poll<bool> poll(Context* cx) { return io.poll(cx); }
+    void cancel() { io.cancel(); }
 }
 
 struct TcpListener {
@@ -712,16 +712,16 @@ struct TcpListener {
     }
 
     i64 port() {
-        const auto l = net::Listener{ .fd = this->fd };
+        const auto l = net::Listener{ .fd = fd };
         return l.port();
     }
 
-    Accept accept() { return Accept{ .ex = this->ex, .fd = this->fd, .r = Readable::on(this->ex, this->fd) }; }
+    Accept accept() { return Accept{ .ex = ex, .fd = fd, .r = Readable::on(ex, fd) }; }
 
     void close() move {
-        this->ex.forget(this->fd);
-        _ = close(this->fd);
-        this->fd = -1;
+        ex.forget(fd);
+        _ = close(fd);
+        fd = -1;
     }
 }
 
@@ -730,36 +730,36 @@ struct Accept {
     i32 fd;
     Readable r;
 
-    void cancel() { this->r.cancel(); }
+    void cancel() { r.cancel(); }
 
     Poll<!TcpStream> poll(Context* cx) {
         while (true) {
-            if (this->r.io.armed) {
-                match (this->r.poll(cx)) {
-                    .Ready(_) => {}
-                    .Pending => return .Pending;
+            if (r.io.armed) {
+                match (r.poll(cx)) {
+                    Poll::Ready(_) => {}
+                    Poll::Pending => return Poll::Pending;
                 }
             }
-            const auto fd = accept(this->fd, null, null);
+            const auto fd = accept(fd, null, null);
             if (fd >= 0) {
                 if (vrt_set_nonblocking(fd) != 0) {
                     _ = close(fd);
-                    return .Ready(error.SystemCall);
+                    return Poll::Ready(error.SystemCall);
                 }
-                return .Ready(TcpStream{ .ex = this->ex, .fd = fd });
+                return Poll::Ready(TcpStream{ .ex = ex, .fd = fd });
             }
             const auto e = vrt_errno();
             if (e == 11) {
-                match (this->r.poll(cx)) {
-                    .Ready(_) => return .Ready(error.SystemCall);
-                    .Pending => return .Pending;
+                match (r.poll(cx)) {
+                    Poll::Ready(_) => return Poll::Ready(error.SystemCall);
+                    Poll::Pending => return Poll::Pending;
                 }
             }
             if (e != 4 && e != 103) {
-                errno_error() catch |err| { return .Ready(err); };
+                errno_error() catch |err| { return Poll::Ready(err); };
             }
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -776,13 +776,13 @@ struct TcpStream {
         return TcpStream{ .ex = ex, .fd = c.fd };
     }
 
-    Read read(u8[] buf) { return Read{ .ex = this->ex, .fd = this->fd, .buf = buf, .r = Readable::on(this->ex, this->fd) }; }
-    Write write(str data) { return Write{ .ex = this->ex, .fd = this->fd, .data = data, .w = Writable::on(this->ex, this->fd) }; }
+    Read read(u8[] buf) { return Read{ .ex = ex, .fd = fd, .buf = buf, .r = Readable::on(ex, fd) }; }
+    Write write(str data) { return Write{ .ex = ex, .fd = fd, .data = data, .w = Writable::on(ex, fd) }; }
 
     void close() move {
-        this->ex.forget(this->fd);
-        _ = close(this->fd);
-        this->fd = -1;
+        ex.forget(fd);
+        _ = close(fd);
+        fd = -1;
     }
 }
 
@@ -792,30 +792,30 @@ struct Read {
     u8[] buf;
     Readable r;
 
-    void cancel() { this->r.cancel(); }
+    void cancel() { r.cancel(); }
 
     Poll<!i64> poll(Context* cx) {
         while (true) {
-            if (this->r.io.armed) {
-                match (this->r.poll(cx)) {
-                    .Ready(_) => {}
-                    .Pending => return .Pending;
+            if (r.io.armed) {
+                match (r.poll(cx)) {
+                    Poll::Ready(_) => {}
+                    Poll::Pending => return Poll::Pending;
                 }
             }
-            const auto n = recv(this->fd, this->buf.ptr, this->buf.len as u64, 0);
-            if (n >= 0) { return .Ready(n); }
+            const auto n = recv(fd, buf.ptr, buf.len as u64, 0);
+            if (n >= 0) { return Poll::Ready(n); }
             const auto e = vrt_errno();
             if (e == 11) {
-                match (this->r.poll(cx)) {
-                    .Ready(_) => return .Ready(error.SystemCall);
-                    .Pending => return .Pending;
+                match (r.poll(cx)) {
+                    Poll::Ready(_) => return Poll::Ready(error.SystemCall);
+                    Poll::Pending => return Poll::Pending;
                 }
             }
             if (e != 4) {
-                errno_error() catch |err| { return .Ready(err); };
+                errno_error() catch |err| { return Poll::Ready(err); };
             }
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -826,32 +826,32 @@ struct Write {
     i64 off;
     Writable w;
 
-    void cancel() { this->w.cancel(); }
+    void cancel() { w.cancel(); }
 
     Poll<!i64> poll(Context* cx) {
-        while (this->off < this->data.len) {
-            if (this->w.io.armed) {
-                match (this->w.poll(cx)) {
-                    .Ready(_) => {}
-                    .Pending => return .Pending;
+        while (off < data.len) {
+            if (w.io.armed) {
+                match (w.poll(cx)) {
+                    Poll::Ready(_) => {}
+                    Poll::Pending => return Poll::Pending;
                 }
             }
-            const auto n = vrt_send(this->fd, this->data.ptr + this->off, (this->data.len - this->off) as u64, net::MSG_NOSIGNAL);
+            const auto n = vrt_send(fd, data.ptr + off, (data.len - off) as u64, net::MSG_NOSIGNAL);
             if (n >= 0) {
-                this->off += n;
+                off += n;
                 continue;
             }
             const auto e = vrt_errno();
             if (e == 11) {
-                match (this->w.poll(cx)) {
-                    .Ready(_) => return .Ready(error.SystemCall);
-                    .Pending => return .Pending;
+                match (w.poll(cx)) {
+                    Poll::Ready(_) => return Poll::Ready(error.SystemCall);
+                    Poll::Pending => return Poll::Pending;
                 }
             }
             if (e != 4) {
-                errno_error() catch |err| { return .Ready(err); };
+                errno_error() catch |err| { return Poll::Ready(err); };
             }
         }
-        return .Ready(this->off);
+        return Poll::Ready(off);
     }
 }

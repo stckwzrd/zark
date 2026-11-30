@@ -35,13 +35,13 @@ const auto STD_BINARY_IO = embed("../std/binary_io.zk");
         const auto arch = cfg_arch_name();
         const auto abi = cfg_abi_name();
         sprint(&b, "const auto os = \"{os}\"; const auto arch = \"{arch}\"; const auto abi = \"{abi}\"; const auto endian = \"little\"; const auto pointer_bits = 64; const auto compiler_version = \"{VERSION}\";\n")?;
-        for (auto name : ["is_linux", "is_macos", "is_windows", "is_x86_64", "is_aarch64", "is_freestanding", "is_test", "optimized", "safety", "overflow_checks", "fast"]) {
+        for (auto name : ["is_linux", "is_macos", "is_windows", "is_x86_64", "is_aarch64", "is_freestanding", "is_test", "optimized", "safety"]) {
             const auto value = cfg_flag(name)?;
             sprint(&b, "const auto {name} = {value};\n")?;
         }
         return b.slice();
     }
-    match path {
+    match (path) {
         "<std>/fs.zk" => return STD_FS;
         "<std>/path.zk" => return STD_PATH;
         "<std>/time.zk" => return STD_TIME;
@@ -114,50 +114,50 @@ struct Loader {
     Map<str> ctypes;
 
     !void load_source(str src, str path, str prefix) {
-        auto toks = tokenize(this->a, src, path)?;
-        auto p = new_parser(this->a, toks.slice(), path);
+        auto toks = tokenize(a, src, path)?;
+        auto p = new_parser(a, toks.slice(), path);
         const auto decls = p.parse_file()?;
-        for (auto c : p.cts) { this->g.cts.put(c.name, c)?; }
-        for (auto d : decls) { if (d.k == .Check) { this->g.ct_checks.push(d.ct)?; } }
-        if (prefix.len == 0 && c_headers.len > 0 && c_headers.has(path)) { this->claim_c_types(decls.slice(), c_headers.get(path)?)?; }
+        for (auto c : p.cts) { g.cts.put(c.name, c)?; }
+        for (auto d : decls) { if (d.k == DK::Check) { g.ct_checks.push(d.ct)?; } }
+        if (prefix.len == 0 && c_headers.len > 0 && c_headers.has(path)) { this.claim_c_types(decls.slice(), c_headers.get(path)?)?; }
         const auto dir = dir_of(path);
-        auto renames = List<str>::init(this->a);
+        auto renames = List<str>::init(a);
         for (auto d : decls) {
-            if (d.k == .Import) {
+            if (d.k == DK::Import) {
                 auto target = "";
                 if (is_c_header(d.path)) {
-                    target = cbind_import(this->a, d.path, dir) catch |e| {
+                    target = cbind_import(a, d.path, dir) catch |e| {
                         if (e != error.CompileFailed) { eprintln("error: cannot bind {d.path}: {e}"); }
                         return error.CompileFailed;
                     };
                 } else {
-                    target = import_target(this->a, dir, d.path)?;
+                    target = import_target(a, dir, d.path)?;
                 }
-                const auto actual = this->load_file(target, d.alias)?;
+                const auto actual = this.load_file(target, d.alias)?;
                 if (d.alias.len > 0 && actual != d.alias) {
                     renames.push(d.alias)?;
                     renames.push(actual)?;
                 }
             }
         }
-        if (prefix.len > 0) { resolve_module(this->a, decls.slice(), prefix)?; }
+        if (prefix.len > 0) { resolve_module(a, decls.slice(), prefix)?; }
         auto k = 0;
         while (k < renames.len) {
-            alias_module(this->a, decls.slice(), renames.get(k), renames.get(k + 1))?;
+            alias_module(a, decls.slice(), renames.get(k), renames.get(k + 1))?;
             k += 2;
         }
-        this->g.add_decls(decls, path)?;
+        g.add_decls(decls, path)?;
     }
 
     !void claim_c_types(Decl[] decls, str header) {
-        if (this->ctypes.a.alloc_fn == null) { this->ctypes = Map<str>::init(this->a); }
+        if (ctypes.a.alloc_fn == null) { ctypes = Map<str>::init(a); }
         for (auto d : decls) {
             auto name = "";
-            if (d.k == .Struct) { name = d.s.name; }
-            if (d.k == .Alias) { name = d.path; }
+            if (d.k == DK::Struct) { name = d.s.name; }
+            if (d.k == DK::Alias) { name = d.path; }
             if (name.len == 0) { continue; }
-            if (this->ctypes.has(name)) {
-                const auto other = this->ctypes.get(name)?;
+            if (ctypes.has(name)) {
+                const auto other = ctypes.get(name)?;
                 if (cx_is_header(other) || cx_is_header(header)) {
                     eprintln("error: headers '{other}' and '{header}' both declare '{name}'; import them with 'as' or through one header that includes both");
                     return error.CompileFailed;
@@ -165,16 +165,16 @@ struct Loader {
                 eprintln("error: C headers '{other}' and '{header}' both declare '{name}' (from a header they both include); importing both is not supported yet, import the one header that includes both");
                 return error.CompileFailed;
             }
-            this->ctypes.put(name, header)?;
+            ctypes.put(name, header)?;
         }
     }
 
     /// loads a file once; returns the name its declarations live under (the first import's)
     !str load_file(str path, str prefix) {
         auto key = path;
-        if (!is_std_path(path) && !this->overrides.has(path)) { key = canonical(this->a, path)?; }
-        if (this->seen.has(key)) {
-            const auto old = this->seen.get(key)?;
+        if (!is_std_path(path) && !overrides.has(path)) { key = canonical(a, path)?; }
+        if (seen.has(key)) {
+            const auto old = seen.get(key)?;
             if (old != prefix && prefix.len == 0) {
                 if (c_headers.len > 0 && c_headers.has(path)) {
                     const auto h = c_headers.get(path)?;
@@ -186,31 +186,31 @@ struct Loader {
             }
             return old;
         }
-        if (prefix.len > 0 && this->prefixes.has(prefix)) {
-            eprintln("error: the name '{prefix}' is already used for '{c_header_name(this->prefixes.get(prefix)?)}'; pick another name for '{c_header_name(path)}'");
+        if (prefix.len > 0 && prefixes.has(prefix)) {
+            eprintln("error: the name '{prefix}' is already used for '{c_header_name(prefixes.get(prefix)?)}'; pick another name for '{c_header_name(path)}'");
             return error.CompileFailed;
         }
-        this->seen.put(key, prefix)?;
-        if (prefix.len > 0) { this->prefixes.put(prefix, path)?; }
-        if (this->overrides.has(path)) {
-            this->load_source(this->overrides.get(path)?, path, prefix)?;
+        seen.put(key, prefix)?;
+        if (prefix.len > 0) { prefixes.put(prefix, path)?; }
+        if (overrides.has(path)) {
+            this.load_source(overrides.get(path)?, path, prefix)?;
             return prefix;
         }
         if (is_std_path(path)) {
-            const auto ssrc = std_source(this->a, path) catch {
+            const auto ssrc = std_source(a, path) catch {
                 eprintln("error: there is no standard module '{path[6..path.len - 5]}' (available: fs, path, time, json, args, os, net, http, thread, async, collections, smart, file, binary, binary_io, encoding, io, csv, builtin)");
                 return error.CompileFailed;
             };
             if (diag_files.a.alloc_fn == null) { diag_files = Map<str>::init(c_allocator()); }
             diag_files.put(path, ssrc)?;
-            this->load_source(ssrc, path, prefix)?;
+            this.load_source(ssrc, path, prefix)?;
             return prefix;
         }
-        const auto src = read_file(this->a, path) catch |e| {
+        const auto src = read_file(a, path) catch |e| {
             eprintln("error: cannot read '{path}': {e}");
             return error.CompileFailed;
         };
-        this->load_source(src, path, prefix)?;
+        this.load_source(src, path, prefix)?;
         return prefix;
     }
 }

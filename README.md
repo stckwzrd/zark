@@ -7,7 +7,6 @@
 | 10k-line program → executable | time |
 |---|---|
 | **zark** (native backend, safe mode) | **~200 ms** |
-| zark, `--no-safety` | ~135 ms |
 | clang -O0 | ~315 ms |
 | gcc -O0 | ~710 ms |
 
@@ -71,10 +70,7 @@ ZARK=build/zark tests/run.sh              # test suite
 | `--time` | print frontend/backend/link times |
 | `-O` | LLVM `-O2`, bounds checks stay on |
 | `--release` | `-O2` and bounds checks removed |
-| `--fast-math` | `--fast` plus fast-math flags on float arithmetic (reassociation, like `-ffast-math`) |
 | `-g` | own backend: keep locals in memory and describe them for gdb (`print x`, `info locals`) |
-| `--check-overflow` | checks `+`, `-` and `*` for overflow even with `--release` (a safe build always checks your code; the prelude is not checked) |
-| `--fast` | `--release` plus `nsw` on signed arithmetic (signed overflow is undefined, as in C++) |
 | `-o out` | output binary |
 | `-- a b` | arguments for `zark run` |
 
@@ -140,9 +136,9 @@ or manually: `cd editors/vscode && npm ci && python3 pack.py && code --install-e
 **Control flow:** `if/else`, `while`, `for (auto i : 0..n)`, `for (auto x : slice)`, `for (auto [i, x] : list)`, `break/continue`, and `match`:
 
 ```zark
-match dir {
-    .North => println("up");
-    .East, .West => println("sideways");
+match (dir) {
+    Dir::North => println("up");
+    Dir::East, Dir::West => println("sideways");
     _ => {}
 }
 ```
@@ -259,7 +255,7 @@ import "std/binary" as binary;
     u8[4] bytes;
     if (f.read(bytes[..])? != 4) { return error.UnexpectedEnd; }
     auto reader = binary::Reader::init(bytes[..]);
-    println("value = {reader.read_uint(4, .Big)?}");
+    println("value = {reader.read_uint(4, binary::Endian::Big)?}");
 }
 ```
 
@@ -290,11 +286,11 @@ import "std/smart" as smart;
     values.push_back(2)?;
     values.push_front(1)?;
     auto it = values.iter();
-    while (it.next()) { println(*it.value()); }
+    while (it.next()) { println("{*it.value()}"); }
 
     auto boxed = smart::Box<i64>::init(a, 42, null)?;
     defer boxed.deinit();
-    println(*boxed.get());
+    println("{*boxed.get()}");
 }
 ```
 

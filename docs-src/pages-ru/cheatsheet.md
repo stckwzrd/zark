@@ -67,7 +67,7 @@ void main() {
     b += a;
     i32 zero;
     counter += 1;
-    println(a, b, zero, N, counter);
+    println("{a} {b} {zero} {N} {counter}");
 }
 ```
 
@@ -86,7 +86,7 @@ void main() {
 | приведение | `x as T` |
 | указатели | `&x`, `*p`, `p[i]`, `p + n`, `p.поле` |
 | срезы | `x[a..b]`, `x[a..]`, `x[..b]`, `x[..]` |
-| проверка варианта | `x is .Вариант` |
+| проверка варианта | `x is Тип::Вариант` |
 | ошибка / опционал | `f()?`, `f() catch v`, `f() catch \|e\| { ... }`, `x orelse v` |
 
 Приоритет, от слабого к сильному: `catch`/`orelse`, `||`, `&&`, сравнения, `|`, `^`, `&`, сдвиги, `+ -`, `* / %`, `as`, унарные, постфиксные. См. [операторы](operators.md).
@@ -101,16 +101,16 @@ void main() {
     auto i = 0;
     while (i < 2) { i += 1; }
 
-    for (auto k : 0..3) { print(k, ""); }
-    println();
-    for (auto [idx, v] : [10, 20]) { print("{idx}={v}", ""); }
-    println();
+    for (auto k : 0..3) { print("{k} "); }
+    println("");
+    for (auto [idx, v] : [10, 20]) { print("{idx}={v} "); }
+    println("");
 
-    const auto word = match n {
+    const auto word = match (n) {
         1, 2 => "few",
         _ => "many",
     };
-    println(word, i);
+    println("{word} {i}");
 }
 ```
 
@@ -121,7 +121,7 @@ void main() {
 | `for (auto i : a..b) { }` | `a` включительно, `b` нет |
 | `for (auto x : seq) { }`, `for (auto [i, x] : seq) { }` | массив, срез, `List` |
 | `break`, `continue`, `return [e]` | выходы |
-| `match v { pat => e, ... }` | значения, enum, строки, union; `_` — остальное |
+| `match (v) { pat => e, ... }` | значения, enum, строки, union; `_` — остальное |
 | `defer stmt`, `errdefer stmt` | выполнить при выходе из блока (`errdefer` — только при ошибке) |
 
 См. [управление потоком](control-flow.md).
@@ -135,7 +135,7 @@ template<T: Ord> T largest(T a, T b) { if (a > b) { return a; } return b; }
 void main() {
     const auto k = 10;
     const auto plus = [&k](i64 x) -> i64 { return x + k; };
-    println(add(1, 2), largest(3, 9), plus(5));
+    println("{add(1, 2)} {largest(3, 9)} {plus(5)}");
 }
 ```
 
@@ -156,19 +156,19 @@ struct Point {
     i64 x;
     i64 y;
     static Self new(i64 x, i64 y) { return Self{ .x = x, .y = y }; }
-    i64 sum() { return this->x + this->y; }
+    i64 sum() { return x + y; }
 }
 enum Color { Red, Green }
 union Shape { f64 Circle; Empty; }
 
 void main() {
     const auto p = Point::new(1, 2);
-    const Color c = .Green;
-    const Shape s = .Circle(2.0);
-    println(p.sum(), c, s);
-    match s {
-        .Circle(r) => println("r = {r}");
-        .Empty => {}
+    const Color c = Color::Green;
+    const Shape s = Shape::Circle(2.0);
+    println("{p.sum()} {c} {s}");
+    match (s) {
+        Shape::Circle(r) => println("r = {r}");
+        Shape::Empty => {}
     }
 }
 ```
@@ -178,8 +178,8 @@ void main() {
 | литерал | `P{ .x = 1, .y = 2 }`, `P{ .x = 1 }` (остальное нулями), `P{}` |
 | метод | внутри `struct`: `void m() { ... }`, `this` — указатель |
 | статический | `static Self new() { ... }`, вызов `P::new()` |
-| enum | `.Имя` (по контексту) или `Color::Red`; `as i64` |
-| union | `.Имя(payload)`, `.Имя`; `match` с привязкой |
+| enum | `Color::Red`; `as i64` |
+| union | `Shape::Circle(payload)`, `Shape::Empty`; `match` с привязкой |
 | дженерик | `struct Pair<A, B> { ... }`, `Pair<i64, str>{ ... }` |
 
 См. [структуры, union и enum](structs-unions-enums.md).
@@ -198,8 +198,8 @@ void main() {
 }
 
 void main() {
-    println(half(8) catch 0, half(7) catch 0);
-    println(find([4, 5], 5) orelse -1);
+    println("{half(8) catch 0} {half(7) catch 0}");
+    println("{find([4, 5], 5) orelse -1}");
 }
 ```
 
@@ -229,12 +229,12 @@ void main() {
     xs.push(3)?;
     xs.push(1)?;
     xs.sort();
-    println(xs.slice());
+    println("{xs.slice()}");
 
     auto m = Map<i64>::init(c_allocator());
     defer m.deinit();
     m.put("a", 1)?;
-    println(m.get("a")?, m.has("b"));
+    println("{m.get("a")?} {m.has("b")}");
 }
 ```
 

@@ -4,10 +4,10 @@ struct Yield1 {
     bool done;
 
     Poll<bool> poll(Context* cx) {
-        if (this->done) { return .Ready(true); }
-        this->done = true;
+        if (done) { return Poll::Ready(true); }
+        done = true;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -27,7 +27,7 @@ async i64 local_ptr() {
 async i64 arg_slice(str s) {
     auto t = s[1..3];
     await Yield1{};
-    println(t);
+    println("{t}");
     return t.len;
 }
 
@@ -53,7 +53,7 @@ async !i64 spawned(async::Executor* ex) {
 struct Buf {
     i64[3] a;
 
-    i64[] slice() { return this->a[0..3]; }
+    i64[] slice() { return a[0..3]; }
 }
 
 async i64 own_slice() {
@@ -71,20 +71,20 @@ async i64 own_slice() {
     defer ex.deinit();
     auto t1 = local_ptr();
     i64 r1 = ex.block_on(&t1)?;
-    println(r1);
+    println("{r1}");
     auto t2 = arg_slice("hello");
     i64 r2 = ex.block_on(&t2)?;
-    println(r2);
+    println("{r2}");
     auto l = List<i64>::init(c_allocator());
     defer l.deinit();
     l.push(1)?;
     auto t3 = list_before(&l);
     i64 r3 = ex.block_on(&t3)?;
-    println(r3);
+    println("{r3}");
     auto t4 = spawned(&ex);
     i64 r4 = ex.block_on(&t4)??;
-    println(r4);
+    println("{r4}");
     auto t5 = own_slice();
     i64 r5 = ex.block_on(&t5)?;
-    println(r5);
+    println("{r5}");
 }

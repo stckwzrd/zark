@@ -12,6 +12,8 @@ documentation, portability fixes and performance work are.
 - Read [INSTALL.md](INSTALL.md) and build the compiler once with `./bootstrap.sh`.
 - Read [SPEC.md](SPEC.md), at least sections 11 and 12: they list what the compiler does
   not check and what is undefined or implementation-defined.
+- Read [CONVENTIONS.md](CONVENTIONS.md): how Zark code is written, how a library API looks,
+  and what a language change has to include.
 - Look at the open issues. Labels say what kind of work it is: `bug`, `soundness`,
   `crash`, `miscompile`, `diagnostics`, `docs`, `platform`, `speed`.
 
@@ -74,15 +76,16 @@ quick rebuild while working on the compiler itself, `build/stage2 build selfhost
 
 ## Running the tests
 
-The full matrix on one machine:
+The suite runs its sections in parallel (`JOBS=N` sets how many, one per CPU by default).
+While working on the compiler, the quick mode checks the examples, edge cases, panics,
+diagnostics and the std tests in a few seconds; the full run adds the binders, fuzzers,
+the guide, QEMU and the invariant checks.
 
 ```sh
-ZARK=build/zark tests/run.sh            # native backend
-ZARK=build/zark tests/run.sh --llvm     # LLVM, no optimization
-ZARK=build/zark tests/run.sh -O         # LLVM -O2, bounds checks on
-tests/cbind.sh                          # C headers (uses build/zark by default)
-tests/cxxbind.sh                        # C++ headers
-ZARK=build/zark tests/baremetal.sh      # boots the kernel in QEMU, if installed
+ZARK=build/zark tests/run.sh --quick          # a few seconds
+ZARK=build/zark tests/run.sh                  # native backend, everything
+FLAGS=--llvm ZARK=build/zark tests/run.sh     # LLVM, no optimization
+FLAGS=-O ZARK=build/zark tests/run.sh         # LLVM -O2, checks on
 ```
 
 Under the sanitizers (Linux):

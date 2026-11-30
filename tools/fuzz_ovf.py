@@ -49,7 +49,7 @@ def program(t, op, cs):
             e = f"id_{t}({lit(t, a)}) {op} {b}"
         else:
             e = f"{a} {op} id_{t}({lit(t, b)})"
-        arms.append(f"    if (k == {k}) {{ println({e}); return; }}")
+        arms.append(f"    if (k == {k}) {{ println(\"{{{e}}}\"); return; }}")
     return (
         f"{t} id_{t}({t} x) {{ return x; }}\n"
         "void pick(i64 k) {\n" + "\n".join(arms) + "\n}\n"

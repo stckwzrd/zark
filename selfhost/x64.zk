@@ -53,15 +53,15 @@ struct Asm {
     List<Fixup> fixups;     // jumps to labels in the current function
     Map<i64> labels;
 
-    i64 pos() { return this->code.len; }
-    !void b(i64 x) { this->code.push((x & 0xff) as u8)?; }
-    !void d32(i64 x) { put_u32(&this->code, x)?; }
+    i64 pos() { return code.len; }
+    !void b(i64 x) { code.push((x & 0xff) as u8)?; }
+    !void d32(i64 x) { put_u32(&code, x)?; }
 
     /// opcode bytes packed big-endian into an int: 0x0FAF -> 0F AF
     !void opc(i64 op) {
-        if (op > 0xffff) { this->b(op >> 16)?; }
-        if (op > 0xff) { this->b(op >> 8)?; }
-        this->b(op)?;
+        if (op > 0xffff) { this.b(op >> 16)?; }
+        if (op > 0xff) { this.b(op >> 8)?; }
+        this.b(op)?;
     }
 
     !void rex(bool w, i64 r, i64 b, bool force) {
@@ -69,201 +69,201 @@ struct Asm {
         if (w) { x = x | 8; }
         if (r >= 8) { x = x | 4; }
         if (b >= 8) { x = x | 1; }
-        if (x != 0x40 || force) { this->b(x)?; }
+        if (x != 0x40 || force) { this.b(x)?; }
     }
 
     /// [base + disp32]
     !void mem(i64 reg, i64 base, i64 disp) {
-        this->b(0x80 | ((reg & 7) << 3) | (base & 7))?;
-        if ((base & 7) == 4) { this->b(0x24)?; }
-        this->d32(disp)?;
+        this.b(0x80 | ((reg & 7) << 3) | (base & 7))?;
+        if ((base & 7) == 4) { this.b(0x24)?; }
+        this.d32(disp)?;
     }
 
     /// generic  [pfx] [REX] op  modrm(mem)
     !void rm_mem(i64 pfx, bool w, i64 op, i64 reg, i64 base, i64 disp, bool byte_reg) {
-        if (pfx >= 0) { this->b(pfx)?; }
-        this->rex(w, reg, base, byte_reg && reg >= 4 && reg < 8)?;
-        this->opc(op)?;
-        this->mem(reg, base, disp)?;
+        if (pfx >= 0) { this.b(pfx)?; }
+        this.rex(w, reg, base, byte_reg && reg >= 4 && reg < 8)?;
+        this.opc(op)?;
+        this.mem(reg, base, disp)?;
     }
 
     /// generic  [pfx] [REX] op  modrm(reg, rm)
     !void rm_reg(i64 pfx, bool w, i64 op, i64 reg, i64 rm) {
-        if (pfx >= 0) { this->b(pfx)?; }
-        this->rex(w, reg, rm, false)?;
-        this->opc(op)?;
-        this->b(0xC0 | ((reg & 7) << 3) | (rm & 7))?;
+        if (pfx >= 0) { this.b(pfx)?; }
+        this.rex(w, reg, rm, false)?;
+        this.opc(op)?;
+        this.b(0xC0 | ((reg & 7) << 3) | (rm & 7))?;
     }
 
     // ---------------------------------------------------------------- moves
     /// load `size` bytes from [base+disp] into reg (zero or sign extended to 64 bits)
     !void ld(i64 reg, i64 base, i64 disp, i64 size, bool sign) {
         if (size == 8) {
-            this->rm_mem(-1, true, 0x8B, reg, base, disp, false)?;
+            this.rm_mem(-1, true, 0x8B, reg, base, disp, false)?;
         } else if (size == 4) {
-            if (sign) { this->rm_mem(-1, true, 0x63, reg, base, disp, false)?; } else { this->rm_mem(-1, false, 0x8B, reg, base, disp, false)?; }
+            if (sign) { this.rm_mem(-1, true, 0x63, reg, base, disp, false)?; } else { this.rm_mem(-1, false, 0x8B, reg, base, disp, false)?; }
         } else if (size == 2) {
-            if (sign) { this->rm_mem(-1, true, 0x0FBF, reg, base, disp, false)?; } else { this->rm_mem(-1, false, 0x0FB7, reg, base, disp, false)?; }
+            if (sign) { this.rm_mem(-1, true, 0x0FBF, reg, base, disp, false)?; } else { this.rm_mem(-1, false, 0x0FB7, reg, base, disp, false)?; }
         } else {
-            if (sign) { this->rm_mem(-1, true, 0x0FBE, reg, base, disp, false)?; } else { this->rm_mem(-1, false, 0x0FB6, reg, base, disp, false)?; }
+            if (sign) { this.rm_mem(-1, true, 0x0FBE, reg, base, disp, false)?; } else { this.rm_mem(-1, false, 0x0FB6, reg, base, disp, false)?; }
         }
     }
 
     !void st(i64 reg, i64 base, i64 disp, i64 size) {
         if (size == 8) {
-            this->rm_mem(-1, true, 0x89, reg, base, disp, false)?;
+            this.rm_mem(-1, true, 0x89, reg, base, disp, false)?;
         } else if (size == 4) {
-            this->rm_mem(-1, false, 0x89, reg, base, disp, false)?;
+            this.rm_mem(-1, false, 0x89, reg, base, disp, false)?;
         } else if (size == 2) {
-            this->rm_mem(0x66, false, 0x89, reg, base, disp, false)?;
+            this.rm_mem(0x66, false, 0x89, reg, base, disp, false)?;
         } else {
-            this->rm_mem(-1, false, 0x88, reg, base, disp, true)?;
+            this.rm_mem(-1, false, 0x88, reg, base, disp, true)?;
         }
     }
 
-    !void lea(i64 reg, i64 base, i64 disp) { this->rm_mem(-1, true, 0x8D, reg, base, disp, false)?; }
+    !void lea(i64 reg, i64 base, i64 disp) { this.rm_mem(-1, true, 0x8D, reg, base, disp, false)?; }
 
     /// lea reg, [rip + sym]
     !void lea_sym(i64 reg, str sym) {
-        this->rex(true, reg, 0, false)?;
-        this->b(0x8D)?;
-        this->b(((reg & 7) << 3) | 5)?;
-        this->relocs.push(Reloc{ .off = this->pos(), .sym = sym, .kind = R_X86_64_PC32, .addend = -4 })?;
-        this->d32(0)?;
+        this.rex(true, reg, 0, false)?;
+        this.b(0x8D)?;
+        this.b(((reg & 7) << 3) | 5)?;
+        relocs.push(Reloc{ .off = this.pos(), .sym = sym, .kind = R_X86_64_PC32, .addend = -4 })?;
+        this.d32(0)?;
     }
 
     !void mov_imm(i64 reg, i64 v) {
         if (v >= 0 && v <= 0xffffffff) {
             // mov r32, imm32 (zero-extends)
-            this->rex(false, 0, reg, false)?;
-            this->b(0xB8 + (reg & 7))?;
-            this->d32(v)?;
+            this.rex(false, 0, reg, false)?;
+            this.b(0xB8 + (reg & 7))?;
+            this.d32(v)?;
         } else if (v >= -2147483648 && v < 0) {
-            this->rex(true, 0, reg, false)?;
-            this->b(0xC7)?;
-            this->b(0xC0 | (reg & 7))?;
-            this->d32(v)?;
+            this.rex(true, 0, reg, false)?;
+            this.b(0xC7)?;
+            this.b(0xC0 | (reg & 7))?;
+            this.d32(v)?;
         } else {
-            this->rex(true, 0, reg, false)?;
-            this->b(0xB8 + (reg & 7))?;
-            put_u64(&this->code, v)?;
+            this.rex(true, 0, reg, false)?;
+            this.b(0xB8 + (reg & 7))?;
+            put_u64(&code, v)?;
         }
     }
 
-    !void mov_rr(i64 dst, i64 src) { this->rm_reg(-1, true, 0x89, src, dst)?; }
+    !void mov_rr(i64 dst, i64 src) { this.rm_reg(-1, true, 0x89, src, dst)?; }
 
     // ---------------------------------------------------------------- integer ALU (64-bit)
-    !void alu(i64 op, i64 dst, i64 src) { this->rm_reg(-1, true, op, src, dst)?; }
-    !void add(i64 dst, i64 src) { this->alu(0x01, dst, src)?; }
-    !void sub(i64 dst, i64 src) { this->alu(0x29, dst, src)?; }
-    !void and_(i64 dst, i64 src) { this->alu(0x21, dst, src)?; }
-    !void or_(i64 dst, i64 src) { this->alu(0x09, dst, src)?; }
-    !void xor_(i64 dst, i64 src) { this->alu(0x31, dst, src)?; }
-    !void cmp(i64 a, i64 b) { this->alu(0x39, a, b)?; }
-    !void test(i64 a, i64 b) { this->alu(0x85, a, b)?; }
-    !void imul(i64 dst, i64 src) { this->rm_reg(-1, true, 0x0FAF, dst, src)?; }
-    !void grp3(i64 n, i64 r) { this->rm_reg(-1, true, 0xF7, n, r)?; }   // 3 neg, 6 div, 7 idiv
-    !void shift_cl(i64 n, i64 r) { this->rm_reg(-1, true, 0xD3, n, r)?; } // 4 shl, 5 shr, 7 sar
+    !void alu(i64 op, i64 dst, i64 src) { this.rm_reg(-1, true, op, src, dst)?; }
+    !void add(i64 dst, i64 src) { this.alu(0x01, dst, src)?; }
+    !void sub(i64 dst, i64 src) { this.alu(0x29, dst, src)?; }
+    !void and_(i64 dst, i64 src) { this.alu(0x21, dst, src)?; }
+    !void or_(i64 dst, i64 src) { this.alu(0x09, dst, src)?; }
+    !void xor_(i64 dst, i64 src) { this.alu(0x31, dst, src)?; }
+    !void cmp(i64 a, i64 b) { this.alu(0x39, a, b)?; }
+    !void test(i64 a, i64 b) { this.alu(0x85, a, b)?; }
+    !void imul(i64 dst, i64 src) { this.rm_reg(-1, true, 0x0FAF, dst, src)?; }
+    !void grp3(i64 n, i64 r) { this.rm_reg(-1, true, 0xF7, n, r)?; }   // 3 neg, 6 div, 7 idiv
+    !void shift_cl(i64 n, i64 r) { this.rm_reg(-1, true, 0xD3, n, r)?; } // 4 shl, 5 shr, 7 sar
     !void cqo() {
-        this->b(0x48)?;
-        this->b(0x99)?;
+        this.b(0x48)?;
+        this.b(0x99)?;
     }
     !void add_imm(i64 r, i64 v) {
-        this->rex(true, 0, r, false)?;
-        this->b(0x81)?;
-        this->b(0xC0 | (r & 7))?;
-        this->d32(v)?;
+        this.rex(true, 0, r, false)?;
+        this.b(0x81)?;
+        this.b(0xC0 | (r & 7))?;
+        this.d32(v)?;
     }
     !void alu_imm(i64 n, i64 r, i64 v) {
-        this->rex(true, 0, r, false)?;
+        this.rex(true, 0, r, false)?;
         if (v >= -128 && v <= 127) {
-            this->b(0x83)?;
-            this->b(0xC0 | (n << 3) | (r & 7))?;
-            this->b(v)?;
+            this.b(0x83)?;
+            this.b(0xC0 | (n << 3) | (r & 7))?;
+            this.b(v)?;
         } else {
-            this->b(0x81)?;
-            this->b(0xC0 | (n << 3) | (r & 7))?;
-            this->d32(v)?;
+            this.b(0x81)?;
+            this.b(0xC0 | (n << 3) | (r & 7))?;
+            this.d32(v)?;
         }
     }
     !void shift_imm(i64 n, i64 r, i64 v) {
-        this->rex(true, 0, r, false)?;
-        this->b(0xC1)?;
-        this->b(0xC0 | (n << 3) | (r & 7))?;
-        this->b(v)?;
+        this.rex(true, 0, r, false)?;
+        this.b(0xC1)?;
+        this.b(0xC0 | (n << 3) | (r & 7))?;
+        this.b(v)?;
     }
     !void imul_rri(i64 dst, i64 src, i64 v) {
-        this->rex(true, dst, src, false)?;
-        this->b(0x69)?;
-        this->b(0xC0 | ((dst & 7) << 3) | (src & 7))?;
-        this->d32(v)?;
+        this.rex(true, dst, src, false)?;
+        this.b(0x69)?;
+        this.b(0xC0 | ((dst & 7) << 3) | (src & 7))?;
+        this.d32(v)?;
     }
     !void imul_imm(i64 r, i64 v) {
         // imul r, r, imm32
-        this->rex(true, r, r, false)?;
-        this->b(0x69)?;
-        this->b(0xC0 | ((r & 7) << 3) | (r & 7))?;
-        this->d32(v)?;
+        this.rex(true, r, r, false)?;
+        this.b(0x69)?;
+        this.b(0xC0 | ((r & 7) << 3) | (r & 7))?;
+        this.d32(v)?;
     }
     !void setcc(i64 cc, i64 r) {
-        this->rex(false, 0, r, r >= 4)?;
-        this->b(0x0F)?;
-        this->b(0x90 + cc)?;
-        this->b(0xC0 | (r & 7))?;
+        this.rex(false, 0, r, r >= 4)?;
+        this.b(0x0F)?;
+        this.b(0x90 + cc)?;
+        this.b(0xC0 | (r & 7))?;
     }
     !void movzx_b(i64 dst, i64 src) {
-        this->rex(false, dst, src, src >= 4)?;
-        this->b(0x0F)?;
-        this->b(0xB6)?;
-        this->b(0xC0 | ((dst & 7) << 3) | (src & 7))?;
+        this.rex(false, dst, src, src >= 4)?;
+        this.b(0x0F)?;
+        this.b(0xB6)?;
+        this.b(0xC0 | ((dst & 7) << 3) | (src & 7))?;
     }
-    !void cmov(i64 cc, i64 dst, i64 src) { this->rm_reg(-1, true, 0x0F40 + cc, dst, src)?; }
+    !void cmov(i64 cc, i64 dst, i64 src) { this.rm_reg(-1, true, 0x0F40 + cc, dst, src)?; }
 
     // ---------------------------------------------------------------- SSE
-    !void movq_x_r(i64 x, i64 r, bool wide) { this->rm_reg(0x66, wide, 0x0F6E, x, r)?; }
-    !void movq_r_x(i64 r, i64 x, bool wide) { this->rm_reg(0x66, wide, 0x0F7E, x, r)?; }
-    !void sse(i64 pfx, i64 op, i64 x, i64 y) { this->rm_reg(pfx, false, op, x, y)?; }
+    !void movq_x_r(i64 x, i64 r, bool wide) { this.rm_reg(0x66, wide, 0x0F6E, x, r)?; }
+    !void movq_r_x(i64 r, i64 x, bool wide) { this.rm_reg(0x66, wide, 0x0F7E, x, r)?; }
+    !void sse(i64 pfx, i64 op, i64 x, i64 y) { this.rm_reg(pfx, false, op, x, y)?; }
     !void cvtsi2f(bool dbl, i64 x, i64 r) {
         auto p = 0xF3;
         if (dbl) { p = 0xF2; }
-        this->rm_reg(p, true, 0x0F2A, x, r)?;
+        this.rm_reg(p, true, 0x0F2A, x, r)?;
     }
     !void cvttf2si(bool dbl, i64 r, i64 x) {
         auto p = 0xF3;
         if (dbl) { p = 0xF2; }
-        this->rm_reg(p, true, 0x0F2C, r, x)?;
+        this.rm_reg(p, true, 0x0F2C, r, x)?;
     }
 
     // ---------------------------------------------------------------- control flow
     !void jmp(str label) {
-        this->b(0xE9)?;
-        this->fixups.push(Fixup{ .off = this->pos(), .label = label })?;
-        this->d32(0)?;
+        this.b(0xE9)?;
+        fixups.push(Fixup{ .off = this.pos(), .label = label })?;
+        this.d32(0)?;
     }
     !void jcc(i64 cc, str label) {
-        this->b(0x0F)?;
-        this->b(0x80 + cc)?;
-        this->fixups.push(Fixup{ .off = this->pos(), .label = label })?;
-        this->d32(0)?;
+        this.b(0x0F)?;
+        this.b(0x80 + cc)?;
+        fixups.push(Fixup{ .off = this.pos(), .label = label })?;
+        this.d32(0)?;
     }
     !void call_sym(str sym) {
-        this->b(0xE8)?;
-        this->relocs.push(Reloc{ .off = this->pos(), .sym = sym, .kind = R_X86_64_PLT32, .addend = -4 })?;
-        this->d32(0)?;
+        this.b(0xE8)?;
+        relocs.push(Reloc{ .off = this.pos(), .sym = sym, .kind = R_X86_64_PLT32, .addend = -4 })?;
+        this.d32(0)?;
     }
-    !void call_reg(i64 r) { this->rm_reg(-1, false, 0xFF, 2, r)?; }
-    !void bind(str label) { this->labels.put(label, this->pos())?; }
+    !void call_reg(i64 r) { this.rm_reg(-1, false, 0xFF, 2, r)?; }
+    !void bind(str label) { labels.put(label, this.pos())?; }
 
     !void resolve_fixups() {
-        for (auto f : this->fixups) {
-            const auto target = this->labels.get(f.label) catch {
+        for (auto f : fixups) {
+            const auto target = labels.get(f.label) catch {
                 eprintln("native: unknown label '{f.label}'");
                 return error.CompileFailed;
             };
-            patch_u32(&this->code, f.off, target - (f.off + 4));
+            patch_u32(&code, f.off, target - (f.off + 4));
         }
-        this->fixups.clear();
-        this->labels.clear_all();
+        fixups.clear();
+        labels.clear_all();
     }
 }
 
@@ -324,8 +324,8 @@ void patch_u32(List<u8>*buf, i64 at, i64 v) {
 }
 
 template<V> void Map<V>::clear_all() {
-    if (this->entries.len > 0) { memset(this->entries.ptr, 0, (this->entries.len as u64) * sizeof(MapEntry<V>)); }
-    this->len = 0;
+    if (entries.len > 0) { memset(entries.ptr, 0, (entries.len as u64) * sizeof(MapEntry<V>)); }
+    len = 0;
 }
 
 // ==================================================================== ELF64 writer
@@ -353,9 +353,9 @@ struct ObjFile {
     Map<i64> sym_index;   // name -> index in syms
 
     !void define(str name, i64 sec, i64 value, i64 size, bool global, bool func) {
-        if (this->sym_index.has(name)) {
-            const auto i = this->sym_index.get(name)?;
-            const auto s = &this->syms.items[i];
+        if (sym_index.has(name)) {
+            const auto i = sym_index.get(name)?;
+            const auto s = &syms.items[i];
             s.sec = sec;
             s.value = value;
             s.size = size;
@@ -363,28 +363,28 @@ struct ObjFile {
             s.func = func;
             return;
         }
-        this->sym_index.put(name, this->syms.len)?;
-        this->syms.push(Sym{ .name = name, .sec = sec, .value = value, .size = size, .global = global, .func = func })?;
+        sym_index.put(name, syms.len)?;
+        syms.push(Sym{ .name = name, .sec = sec, .value = value, .size = size, .global = global, .func = func })?;
     }
 
     /// appends the code, line rows, debug functions and symbols of another object (one compiled function)
     !void absorb(ObjFile* o) {
-        const auto base = this->text.code.len;
-        this->text.code.append(o.text.code.slice())?;
+        const auto base = text.code.len;
+        text.code.append(o.text.code.slice())?;
         for (auto r : o.text.relocs) {
-            this->text.relocs.push(Reloc{ .off = r.off + base, .sym = r.sym, .kind = r.kind, .addend = r.addend })?;
+            text.relocs.push(Reloc{ .off = r.off + base, .sym = r.sym, .kind = r.kind, .addend = r.addend })?;
         }
         for (auto w : o.rows) {
             auto file = w.file;
-            if (file > 0) { file = this->file_index(o.files.get(file - 1))?; }
-            this->rows.push(LineRow{ .off = w.off + base, .line = w.line, .file = file })?;
+            if (file > 0) { file = this.file_index(o.files.get(file - 1))?; }
+            rows.push(LineRow{ .off = w.off + base, .line = w.line, .file = file })?;
         }
         for (auto fi : 0..o.funcs.len) {
             auto f = move_out(&o.funcs.items[fi]);
-            this->funcs.push(DbgFunc{ .name = f.name, .start = f.start + base, .end = f.end + base, .vars = f.vars })?;
+            funcs.push(DbgFunc{ .name = f.name, .start = f.start + base, .end = f.end + base, .vars = f.vars })?;
         }
         for (auto s : o.syms) {
-            this->define(s.name, s.sec, s.value + base, s.size, s.global, s.func)?;
+            this.define(s.name, s.sec, s.value + base, s.size, s.global, s.func)?;
         }
     }
 
@@ -394,7 +394,7 @@ struct ObjFile {
         if (d[0] == 'A') {
             const auto p = str_find_byte(d, '[');
             const auto n = (parse_int_radix(d[1..p], 10) catch 0) as i64;
-            const auto eo = this->emit_desc(info, memo, d[p + 1..d.len - 1])?;
+            const auto eo = this.emit_desc(info, memo, d[p + 1..d.len - 1])?;
             at = info.len;
             put_uleb(info, 7)?;
             put_u32(info, eo)?;
@@ -413,9 +413,9 @@ struct ObjFile {
             const auto hc = str_find_byte(head, ',');
             const auto sname = head[0..hc];
             const auto ssize = (parse_int_radix(head[hc + 1..], 10) catch 0) as i64;
-            auto fnames = List<str>::init(this->a);
-            auto foffs = List<i64>::init(this->a);
-            auto ftypes = List<i64>::init(this->a);
+            auto fnames = List<str>::init(a);
+            auto foffs = List<i64>::init(a);
+            auto ftypes = List<i64>::init(a);
             auto depth = 0;
             auto st = 0;
             for (auto k : 0..body.len + 1) {
@@ -429,7 +429,7 @@ struct ObjFile {
                     const auto e1 = str_find_byte(f, '=');
                     fnames.push(f[0..a1])?;
                     foffs.push((parse_int_radix(f[a1 + 1..e1], 10) catch 0) as i64)?;
-                    ftypes.push(this->emit_desc(info, memo, f[e1 + 1..])?)?;
+                    ftypes.push(this.emit_desc(info, memo, f[e1 + 1..])?)?;
                 }
             }
             at = info.len;
@@ -466,13 +466,13 @@ struct ObjFile {
     }
 
     !i64 file_index(str name) {
-        for (auto [i, f] : this->files) { if (f == name) { return i + 1; } }
-        this->files.push(name)?;
-        return this->files.len;
+        for (auto [i, f] : files) { if (f == name) { return i + 1; } }
+        files.push(name)?;
+        return files.len;
     }
 
     !void add_row(i64 off, i64 line, i64 file) {
-        this->rows.push(LineRow{ .off = off, .line = line, .file = file })?;
+        rows.push(LineRow{ .off = off, .line = line, .file = file })?;
     }
 
     !void debug_sections(List<u8>*abbrev, List<u8>*info, List<u8>*line, List<u8>*rinfo, List<u8>*rline) {
@@ -499,7 +499,7 @@ struct ObjFile {
         put_uleb(info, 1)?;
         info.append("zark\x00")?;
         put_u16(info, 0x0c)?;
-        if (this->files.len > 0) { info.append(this->files.get(0))?; }
+        if (files.len > 0) { info.append(files.get(0))?; }
         info.push(0)?;
         info.append(cwd)?;
         info.push(0)?;
@@ -507,14 +507,14 @@ struct ObjFile {
         put_u32(info, 0)?;
         put_rela(rinfo, info.len, 1, 1, 0)?;
         put_u64(info, 0)?;
-        put_u64(info, this->text.code.len)?;
-        auto type_at = Map<i64>::init(this->a);
-        for (auto fi : 0..this->funcs.len) {
-            const auto f = &this->funcs.items[fi];
-            for (auto v : f.vars) { _ = this->emit_desc(info, &type_at, v.ty)?; }
+        put_u64(info, text.code.len)?;
+        auto type_at = Map<i64>::init(a);
+        for (auto fi : 0..funcs.len) {
+            const auto f = &funcs.items[fi];
+            for (auto v : f.vars) { _ = this.emit_desc(info, &type_at, v.ty)?; }
         }
-        for (auto fi : 0..this->funcs.len) {
-            const auto f = &this->funcs.items[fi];
+        for (auto fi : 0..funcs.len) {
+            const auto f = &funcs.items[fi];
             put_uleb(info, 3)?;
             info.append(f.name)?;
             info.push(0)?;
@@ -528,7 +528,7 @@ struct ObjFile {
                 info.append(v.name)?;
                 info.push(0)?;
                 put_u32(info, type_at.get(v.ty)?)?;
-                auto loc = List<u8>::init(this->a);
+                auto loc = List<u8>::init(a);
                 loc.push(0x91)?;
                 put_sleb(&loc, v.off)?;
                 put_uleb(info, loc.len)?;
@@ -546,7 +546,7 @@ struct ObjFile {
         const auto params = [1, 1, 1, 0xFB, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1];
         for (auto x : params) { line.push(x as u8)?; }
         line.push(0)?;
-        for (auto f : this->files) {
+        for (auto f : files) {
             line.append(f)?;
             line.push(0)?;
             line.push(0)?;
@@ -559,7 +559,7 @@ struct ObjFile {
         auto cur_line = 1;
         auto addr = 0;
         auto live = false;
-        for (auto r : this->rows) {
+        for (auto r : rows) {
             if (r.line == 0) {
                 if (live) {
                     line.push(2)?;
@@ -603,22 +603,22 @@ struct ObjFile {
     }
 
     !void reference(str name) {
-        if (this->sym_index.has(name)) { return; }
-        this->sym_index.put(name, this->syms.len)?;
-        this->syms.push(Sym{ .name = name, .sec = 0, .value = 0, .size = 0, .global = true, .func = false })?;
+        if (sym_index.has(name)) { return; }
+        sym_index.put(name, syms.len)?;
+        syms.push(Sym{ .name = name, .sec = 0, .value = 0, .size = 0, .global = true, .func = false })?;
     }
 
     !void write(str path) {
-        const auto a = this->a;
-        for (auto r : this->text.relocs) { this->reference(r.sym)?; }
-        for (auto r : this->data_relocs) { this->reference(r.sym)?; }
+        const auto a = a;
+        for (auto r : text.relocs) { this.reference(r.sym)?; }
+        for (auto r : data_relocs) { this.reference(r.sym)?; }
         // symbol order: null, locals, globals
         auto order = List<i64>::init(a);
-        for (auto [i, s] : this->syms) { if (!s.global && s.sec != 0) { order.push(i)?; } }
+        for (auto [i, s] : syms) { if (!s.global && s.sec != 0) { order.push(i)?; } }
         const auto first_global = order.len + 3;
-        for (auto [i, s] : this->syms) { if (s.global || s.sec == 0) { order.push(i)?; } }
+        for (auto [i, s] : syms) { if (s.global || s.sec == 0) { order.push(i)?; } }
         auto final_index = List<i64>::init(a);
-        for (auto _i : 0..this->syms.len) { final_index.push(0)?; }
+        for (auto _i : 0..syms.len) { final_index.push(0)?; }
         for (auto [k, i] : order) { final_index.set(i, k + 3); }
 
         auto strtab = List<u8>::init(a);
@@ -634,7 +634,7 @@ struct ObjFile {
             put_u64(&symtab, 0)?;
         }
         for (auto i : order) {
-            const auto s = this->syms.get(i);
+            const auto s = syms.get(i);
             const auto name_off = strtab.len;
             strtab.append(s.name)?;
             strtab.push(0)?;
@@ -654,15 +654,15 @@ struct ObjFile {
         }
 
         auto rela_text = List<u8>::init(a);
-        for (auto r : this->text.relocs) {
+        for (auto r : text.relocs) {
             put_u64(&rela_text, r.off)?;
-            put_u64(&rela_text, (final_index.get(this->sym_index.get(r.sym)?) << 32) | r.kind)?;
+            put_u64(&rela_text, (final_index.get(sym_index.get(r.sym)?) << 32) | r.kind)?;
             put_u64(&rela_text, r.addend)?;
         }
         auto rela_data = List<u8>::init(a);
-        for (auto r : this->data_relocs) {
+        for (auto r : data_relocs) {
             put_u64(&rela_data, r.off)?;
-            put_u64(&rela_data, (final_index.get(this->sym_index.get(r.sym)?) << 32) | r.kind)?;
+            put_u64(&rela_data, (final_index.get(sym_index.get(r.sym)?) << 32) | r.kind)?;
             put_u64(&rela_data, r.addend)?;
         }
 
@@ -702,20 +702,20 @@ struct ObjFile {
         auto dline = List<u8>::init(a);
         auto rdinfo = List<u8>::init(a);
         auto rdline = List<u8>::init(a);
-        this->debug_sections(&dabbrev, &dinfo, &dline, &rdinfo, &rdline)?;
+        this.debug_sections(&dabbrev, &dinfo, &dline, &rdinfo, &rdline)?;
 
         // layout: header, then sections
         auto f = List<u8>::init(a);
         for (auto _k : 0..64) { f.push(0)?; }
         align_buf(&f, 16)?;
         const auto o_text = f.len;
-        f.append(this->text.code.slice())?;
+        f.append(text.code.slice())?;
         align_buf(&f, 16)?;
         const auto o_rodata = f.len;
-        f.append(this->rodata.slice())?;
-        align_buf(&f, max(16, this->data_align))?;
+        f.append(rodata.slice())?;
+        align_buf(&f, max(16, data_align))?;
         const auto o_data = f.len;
-        f.append(this->data.slice())?;
+        f.append(data.slice())?;
         align_buf(&f, 8)?;
         const auto o_rtext = f.len;
         f.append(rela_text.slice())?;
@@ -742,9 +742,9 @@ struct ObjFile {
 
         // section headers: 0 null, 1 text, 2 rodata, 3 data, 4 rela.text, 5 rela.data, 6 symtab, 7 strtab, 8 shstrtab, 9 note
         for (auto _k : 0..64) { f.push(0)?; }
-        sec_hdr(&f, n_text, 1, 6, o_text, this->text.code.len, 0, 0, 16, 0)?;
-        sec_hdr(&f, n_rodata, 1, 2, o_rodata, this->rodata.len, 0, 0, 16, 0)?;
-        sec_hdr(&f, n_data, 1, 3, o_data, this->data.len, 0, 0, max(16, this->data_align), 0)?;
+        sec_hdr(&f, n_text, 1, 6, o_text, text.code.len, 0, 0, 16, 0)?;
+        sec_hdr(&f, n_rodata, 1, 2, o_rodata, rodata.len, 0, 0, 16, 0)?;
+        sec_hdr(&f, n_data, 1, 3, o_data, data.len, 0, 0, max(16, data_align), 0)?;
         sec_hdr(&f, n_rtext, 4, 0x40, o_rtext, rela_text.len, 6, 1, 8, 24)?;
         sec_hdr(&f, n_rdata, 4, 0x40, o_rdata, rela_data.len, 6, 3, 8, 24)?;
         sec_hdr(&f, n_symtab, 2, 0, o_symtab, symtab.len, 7, first_global, 8, 24)?;

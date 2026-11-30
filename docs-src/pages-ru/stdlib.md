@@ -19,7 +19,7 @@ description: Все функции и типы прелюдии Zark: вывод
 
 | Функция | Что делает |
 |---|---|
-| `print(...)` | печатает аргументы через пробел |
+| `print("...")` | печатает строку, `{x}` в ней заменяется значением |
 | `println(...)` | то же и перевод строки |
 | `eprint(...)`, `eprintln(...)` | то же в stderr |
 | `!str bprint(u8[] buf, ...)` | форматирует в буфер; `error.NoSpace`, если не влезло |
@@ -146,9 +146,9 @@ union Option<T> {
 
 ```zark run
 void main() {
-    println(sqrt(16.0), sin(0.0), cos(0.0), floor(2.7), ceil(2.1), fabs(-3.0));
-    println(exp(0.0), log(1.0), pow(2.0, 10.0), PI);
-    println(min(3, 4), max(3.5, 1.0), abs(-5));
+    println("{sqrt(16.0)} {sin(0.0)} {cos(0.0)} {floor(2.7)} {ceil(2.1)} {fabs(-3.0)}");
+    println("{exp(0.0)} {log(1.0)} {pow(2.0, 10.0)} {PI}");
+    println("{min(3, 4)} {max(3.5, 1.0)} {abs(-5)}");
 }
 ```
 
@@ -177,12 +177,12 @@ void main() {
 
 ```zark run
 void main() {
-    println(parse_int(" -42 ") catch 0);
-    println(parse_int("4x") catch -1);
-    println(parse_int_radix("ff", 16) catch 0);
-    println(parse_int_radix("0b101", 0) catch 0);
-    println(parse_float("2.5e1") catch 0.0);
-    println(bits_f64(1.0), f64_from_bits(4611686018427387904));
+    println("{parse_int(" -42 ") catch 0}");
+    println("{parse_int("4x") catch -1}");
+    println("{parse_int_radix("ff", 16) catch 0}");
+    println("{parse_int_radix("0b101", 0) catch 0}");
+    println("{parse_float("2.5e1") catch 0.0}");
+    println("{bits_f64(1.0)} {f64_from_bits(4611686018427387904)}");
 }
 ```
 
@@ -202,17 +202,17 @@ void main() {
 !void main() {
     const auto a = c_allocator();
     write_file("demo.txt", "строка 1\nстрока 2\n")?;
-    println(file_exists("demo.txt"));
+    println("{file_exists("demo.txt")}");
 
     const auto text = read_file(a, "demo.txt")?;
     defer a.free(text);
-    println(text.len);
+    println("{text.len}");
 
     const auto missing = read_file(a, "net-takogo.txt") catch |e| {
         println("нет файла: {e}");
         return;
     };
-    println(missing.len);
+    println("{missing.len}");
 }
 ```
 
@@ -236,11 +236,11 @@ void main() {
 !void main() {
     const auto a = c_allocator();
     const auto code = run(a, ["/bin/echo", "hi", "there"])?;
-    println("код", code);
+    println("код {code}");
     const auto bad = run(a, ["/bin/sh", "-c", "exit 3"])?;
-    println("код", bad);
-    println(env("NO_SUCH_VAR_HERE") catch "не задана");
-    println(arg_count());
+    println("код {bad}");
+    println("{env("NO_SUCH_VAR_HERE") catch "не задана"}");
+    println("{arg_count()}");
 }
 ```
 
@@ -263,7 +263,7 @@ void main() {
     auto s = 0;
     for (auto i : 0..1000000) { s += i; }
     const auto ms = (now_ns() - t0) as f64 / 1000000.0;
-    println(s, ms >= 0.0);
+    println("{s} {ms >= 0.0}");
 }
 ```
 
@@ -281,11 +281,11 @@ enum Color { Red, Green }
     ages.put("ann", 31)?;
     ages.put("bob", 25)?;
     *ages.get_ptr("bob") += 1;
-    println(ages.get("bob")?, ages.get_or("zoe", -1), ages.has("ann"), ages.remove("ann"), ages.len);
+    println("{ages.get("bob")?} {ages.get_or("zoe", -1)} {ages.has("ann")} {ages.remove("ann")} {ages.len}");
 
     auto seen = HashSet<Color>::init(a);
     defer seen.deinit();
-    println(seen.add(Color::Red)?, seen.add(Color::Red)?, seen.len());
+    println("{seen.add(Color::Red)?} {seen.add(Color::Red)?} {seen.len()}");
 }
 ```
 
@@ -327,9 +327,9 @@ UTF-8: `utf8_len(s)` считает кодовые точки, `utf8_valid(s)`, 
     auto it = str_split("name=Zark;year=2026", ";");
     while (it.next()) {
         const auto eq = str_find_byte(it.part, '=');
-        println(it.part[0..eq], "->", it.part[eq + 1..]);
+        println("{it.part[0..eq]} -> {it.part[eq + 1..]}");
     }
-    println(str_replace(a, "a-b-c", "-", " + ")?, utf8_len("привет"));
+    println("{str_replace(a, "a-b-c", "-", " + ")?} {utf8_len("привет")}");
 }
 ```
 

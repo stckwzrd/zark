@@ -124,7 +124,6 @@ Zark has two backends:
 | `zark run x.zk --llvm` | LLVM | `-O0` | yes |
 | `zark run x.zk -O` | LLVM | `-O2` | yes |
 | `zark run x.zk --release` | LLVM | `-O2` | **no** |
-| `zark run x.zk --no-safety` | own | none | **no** |
 
 The bounds check is what turns going out of an array into a clear panic. Without it this is **undefined behavior**: the example below fails with a `panic` in a normal build and silently reads garbage with `--release`:
 
@@ -196,7 +195,7 @@ How everything else works is on the page [how the compiler works](how-it-works.m
 |---|---|
 | Diagnostics | errors with an exact range as you type, "did you mean" hints, quick fixes |
 | Hover | the signature of a symbol and the `///` comments above the declaration |
-| Completion | struct members and methods (by the inferred type) after `.`, `->` and `::`, module names after `alias::`, enum variants after `.`, literal fields after `.` inside `Name{ ... }`, local variables, global names, keywords |
+| Completion | struct members and methods (by the inferred type) after `.` and `::`, module names after `alias::`, enum variants after `Type::`, literal fields after `.` inside `Name{ ... }`, local variables, global names, keywords |
 | Parameter hints | when typing `(` and `,`: the signature of the function or method being called |
 | Go to definition | including into imported files and by the path inside `import "..."` |
 | References and rename | across the whole working directory, including the files that import your file |

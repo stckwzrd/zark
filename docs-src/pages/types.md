@@ -32,10 +32,10 @@ The size of any type is available through `sizeof`, and the alignment through `a
 struct Pair { u8 a; i64 b; }
 
 void main() {
-    println(sizeof(i8), sizeof(i16), sizeof(i32), sizeof(i64));
-    println(sizeof(f32), sizeof(f64), sizeof(bool));
-    println(sizeof(u8*), sizeof(str), sizeof(i32[4]));
-    println(sizeof(Pair), alignof(Pair), alignof(u8));
+    println("{sizeof(i8)} {sizeof(i16)} {sizeof(i32)} {sizeof(i64)}");
+    println("{sizeof(f32)} {sizeof(f64)} {sizeof(bool)}");
+    println("{sizeof(u8*)} {sizeof(str)} {sizeof(i32[4])}");
+    println("{sizeof(Pair)} {alignof(Pair)} {alignof(u8)}");
 }
 ```
 
@@ -49,7 +49,7 @@ void main() {
     const u8 b = 255;
     const i64 c = 9223372036854775807;
     const usize d = 1024;
-    println(a, b, c, d);
+    println("{a} {b} {c} {d}");
 }
 ```
 
@@ -59,9 +59,9 @@ A literal without a context is `i64`. A literal with a suitable context takes it
 u8 takes_u8(u8 x) { return x; }
 
 void main() {
-    println(takes_u8(200));
+    println("{takes_u8(200)}");
     const auto n = 5;
-    println(n * 1000000000000);
+    println("{n * 1000000000000}");
 }
 ```
 
@@ -72,7 +72,7 @@ In a normal (safe) build, `+`, `-` and `*` on integers stop the program with `pa
 ```zark run exit
 void main() {
     const u8 u = 255;
-    println(u + 1);
+    println("{u + 1}");
 }
 ```
 
@@ -81,25 +81,25 @@ When wrapping is what you want (hashes, counters, checksums), say so with `+%`, 
 ```zark run
 void main() {
     const u8 u = 255;
-    println(u +% 1);
+    println("{u +% 1}");
     const i8 i = 127;
-    println(i +% 1);
+    println("{i +% 1}");
     const u32 z = 0;
-    println(z -% 1);
+    println("{z -% 1}");
 }
 ```
 
-With `--release` (and `--fast`, `--freestanding`) the checks are removed and plain `+` wraps around within the type, as in C for unsigned numbers. The standard library is compiled without the checks.
+With `--release` (and `--freestanding`) the checks are removed and plain `+` wraps around within the type, as in C for unsigned numbers. The standard library is compiled without the checks.
 
-A typical use is a hash. These operators also never get the "signed overflow is undefined" assumption of `--fast`:
+A typical use is a hash:
 
 ```zark run
 void main() {
     u64 h = 14695981039346656037;
     for (auto c : "zark") { h = (h ^ c as u64) *% 1099511628211; }
-    println(h);
+    println("{h}");
     const u8 big = 250;
-    println(big +% 10);
+    println("{big +% 10}");
 }
 ```
 
@@ -115,7 +115,7 @@ i64 wide(i64 x) { return x * 2; }
 void main() {
     const i8 a = 5;
     const u16 b = 1000;
-    println(wide(a), wide(b));
+    println("{wide(a)} {wide(b)}");
 }
 ```
 
@@ -139,8 +139,8 @@ const u32 u = n;
 void main() {
     const f64 a = 0.1 + 0.2;
     const f32 b = 1.0 / 3.0;
-    println(a, b);
-    println(a == 0.3);
+    println("{a} {b}");
+    println("{a == 0.3}");
 }
 ```
 
@@ -149,7 +149,7 @@ Printing goes through `%g`: up to six significant digits. Floating-point divisio
 ```zark run
 void main() {
     f64 z = 0.0;
-    println(1.0 / z, -1.0 / z);
+    println("{1.0 / z} {-1.0 / z}");
 }
 ```
 
@@ -179,7 +179,7 @@ void main() {
     auto x = 10;
     const auto p = &x;
     *p = 42;
-    println(x, *p);
+    println("{x} {*p}");
 }
 ```
 
@@ -189,9 +189,9 @@ Pointers have arithmetic: `p + n` moves by `n` **elements**, not bytes. Indexing
 void main() {
     auto arr = [10, 20, 30, 40];
     const auto p = &arr[0];
-    println(p[0], p[2], *(p + 3));
+    println("{p[0]} {p[2]} {*(p + 3)}");
     p[1] = 99;
-    println(arr);
+    println("{arr}");
 }
 ```
 
@@ -204,7 +204,7 @@ void main() {
     auto pt = Point{ .x = 1, .y = 2 };
     const auto p = &pt;
     p.x = 100;
-    println(pt.x, p.y);
+    println("{pt.x} {p.y}");
 }
 ```
 
@@ -217,10 +217,10 @@ void main() {
 ```zark run
 void main() {
     i64* p = null;
-    println(p == null);
+    println("{p == null}");
     auto x = 5;
     p = &x;
-    println(p == null, *p);
+    println("{p == null} {*p}");
 }
 ```
 
@@ -233,14 +233,14 @@ const auto N = 3;
 
 void main() {
     i64[N] a;
-    println(a);
+    println("{a}");
     a[0] = 7;
     a[2] = 9;
     const auto b = a;
     a[1] = 5;
-    println(a, b, a.len);
+    println("{a} {b} {a.len}");
     const auto lit = [1, 2, 3, 4];
-    println(lit, lit.len);
+    println("{lit} {lit.len}");
 }
 ```
 
@@ -252,7 +252,7 @@ Going out of bounds is an emergency stop with the exact location. The check is o
 void main() {
     const auto a = [1, 2, 3];
     auto i = 3;
-    println(a[i]);
+    println("{a[i]}");
 }
 ```
 
@@ -267,10 +267,10 @@ void main() {
     const auto mid = data[1..4];
     const auto head = data[..2];
     const auto tail = data[4..];
-    println(all, mid, head, tail);
-    println(mid.len);
+    println("{all} {mid} {head} {tail}");
+    println("{mid.len}");
     mid[0] = 99;
-    println(data);
+    println("{data}");
 }
 ```
 
@@ -283,7 +283,7 @@ void main() {
     auto arr = [1, 2, 3, 4];
     const auto p = &arr[0];
     const auto s = p[0..3];
-    println(s);
+    println("{s}");
 }
 ```
 
@@ -297,8 +297,8 @@ i64 total(i64[] xs) {
 }
 
 void main() {
-    println(total([1, 2, 3]));
-    println(total([]));
+    println("{total([1, 2, 3])}");
+    println("{total([])}");
 }
 ```
 
@@ -311,8 +311,8 @@ void main() {
 ```zark run
 void main() {
     const auto s = "hello";
-    println(s.len, s[1], s[1..3]);
-    println(s == "hello", s == "world");
+    println("{s.len} {s[1]} {s[1..3]}");
+    println("{s == "hello"} {s == "world"}");
 }
 ```
 
@@ -321,7 +321,7 @@ These are bytes, not Unicode characters: a Cyrillic letter takes two bytes.
 ```zark run
 void main() {
     const auto s = "привет";
-    println(s.len);
+    println("{s.len}");
 }
 ```
 
@@ -338,7 +338,7 @@ void main() {
 }
 
 void main() {
-    println(half(10) catch -1, half(7) catch -1);
+    println("{half(10) catch -1} {half(7) catch -1}");
 }
 ```
 
@@ -357,8 +357,8 @@ void main() {
 }
 
 void main() {
-    println(first_even([3, 5, 6, 8]) orelse -1);
-    println(first_even([3, 5]) orelse -1);
+    println("{first_even([3, 5, 6, 8]) orelse -1}");
+    println("{first_even([3, 5]) orelse -1}");
 }
 ```
 
@@ -373,11 +373,11 @@ i64 negate(i64 x) { return -x; }
 i64 apply(fn(i64) -> i64 f, i64 x) { return f(x); }
 
 void main() {
-    println(apply(double, 21), apply(negate, 5));
+    println("{apply(double, 21)} {apply(negate, 5)}");
     fn(i64) -> i64 op = double;
-    println(op(4));
+    println("{op(4)}");
     op = negate;
-    println(op(4));
+    println("{op(4)}");
 }
 ```
 
@@ -397,10 +397,10 @@ i64 inc(i64 n) { return n + 1; }
 
 void main() {
     const Bytes b = "abc";
-    println(b.len, call(inc, 9));
+    println("{b.len} {call(inc, 9)}");
     Grid g;
     g[1][2] = 7;
-    println(g);
+    println("{g}");
 }
 ```
 
@@ -424,9 +424,9 @@ f32 dot(f32[] a, f32[] b) {
 void main() {
     f32x4 a = f32x4(1.0, 2.0, 3.0, 4.0);
     f32x4 b = f32x4(10.0);
-    println(a * b + a, -a, a[2]);
+    println("{a * b + a} {-a} {a[2]}");
     f32[8] u = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
-    println(dot(u[..], u[..]));
+    println("{dot(u[..], u[..])}");
 }
 ```
 
@@ -464,11 +464,11 @@ enum Color { Red, Green, Blue }
 
 void main() {
     const auto big = 300;
-    println(big as u8, -1 as u32, -5 as i8);
-    println(3.99 as i64, -3.99 as i64, 7 as f64 / 2 as f64);
-    println(Color::Blue as i64, 1 as Color);
+    println("{big as u8} {-1 as u32} {-5 as i8}");
+    println("{3.99 as i64} {-3.99 as i64} {7 as f64 / 2 as f64}");
+    println("{Color::Blue as i64} {1 as Color}");
     const f32 f = 0.1;
-    println(f as f64);
+    println("{f as f64}");
 }
 ```
 

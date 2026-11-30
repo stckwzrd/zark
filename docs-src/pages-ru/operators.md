@@ -18,9 +18,9 @@ description: Арифметика, сравнения, логика, побит�
 
 ```zark run
 void main() {
-    println(7 + 3, 7 - 3, 7 * 3);
-    println(7 / 2, -7 / 2, 7.0 / 2.0);
-    println(7 % 3, -7 % 3, 7 % -3);
+    println("{7 + 3} {7 - 3} {7 * 3}");
+    println("{7 / 2} {-7 / 2} {7.0 / 2.0}");
+    println("{7 % 3} {-7 % 3} {7 % -3}");
 }
 ```
 
@@ -29,7 +29,7 @@ void main() {
 ```zark error fragment
 const i64 a = 5;
 const f64 b = 2.0;
-println(a + b);
+println("{a + b}");
 ```
 
 Нужно привести явно: `a as f64 + b`.
@@ -37,7 +37,7 @@ println(a + b);
 Строки операторами не склеиваются:
 
 ```zark error fragment
-println("a" + "b");
+println("{"a" + "b"}");
 ```
 
 Склейка делается интерполяцией и [буфером](strings.md#сборка-строк): `"{a}{b}"`.
@@ -50,22 +50,22 @@ println("a" + "b");
 
 ```zark run
 void main() {
-    println(1 == 1, 1 != 2, 3 < 2, 3 >= 3);
-    println(1.5 < 2.5, 'a' < 'b');
-    println("abc" == "abc", "abc" != "abd");
+    println("{1 == 1} {1 != 2} {3 < 2} {3 >= 3}");
+    println("{1.5 < 2.5} {'a' < 'b'}");
+    println("{"abc" == "abc"} {"abc" != "abd"}");
 }
 ```
 
 Для строк определены только `==` и `!=`. Упорядочивать строки через `<` нельзя:
 
 ```zark error fragment
-println("abc" < "abd");
+println("{"abc" < "abd"}");
 ```
 
 Цепочки сравнений вроде `1 < 2 < 3` не работают: результат `1 < 2` — это `bool`, а не число.
 
 ```zark error fragment
-println(1 < 2 < 3);
+println("{1 < 2 < 3}");
 ```
 
 Сравниваются также enum-значения и указатели:
@@ -74,10 +74,10 @@ println(1 < 2 < 3);
 enum Color { Red, Green }
 
 void main() {
-    const Color c = .Green;
-    println(c == .Green, c != .Red);
+    const Color c = Color::Green;
+    println("{c == Color::Green} {c != Color::Red}");
     i64* p = null;
-    println(p == null);
+    println("{p == null}");
 }
 ```
 
@@ -99,7 +99,7 @@ void main() {
     const auto a = false && noisy("первый", true);
     const auto b = true || noisy("второй", true);
     const auto c = true && noisy("третий", false);
-    println(a, b, c);
+    println("{a} {b} {c}");
 }
 ```
 
@@ -118,7 +118,7 @@ void main() {
 ```
 
 ```zark error fragment
-println(!5);
+println("{!5}");
 ```
 
 ## Побитовые операторы
@@ -133,9 +133,9 @@ println(!5);
 
 ```zark run
 void main() {
-    println(5 & 3, 5 | 3, 5 ^ 3, ~5);
-    println(1 << 4, 0xff >> 4);
-    println(-5 >> 1, 7 as u64 >> 1);
+    println("{5 & 3} {5 | 3} {5 ^ 3} {~5}");
+    println("{1 << 4} {0xff >> 4}");
+    println("{-5 >> 1} {7 as u64 >> 1}");
 }
 ```
 
@@ -148,7 +148,7 @@ void main() {
     const auto n = 6;
     if (n & 1 == 0) { println("чётное"); }
     const auto flags = 0b1010;
-    println(flags & 0b0010 != 0, flags & 0b0100 != 0);
+    println("{flags & 0b0010 != 0} {flags & 0b0100 != 0}");
 }
 ```
 
@@ -169,7 +169,7 @@ void main() {
     x |= 8;
     x <<= 1;
     x++;
-    println(x);
+    println("{x}");
 }
 ```
 
@@ -180,7 +180,7 @@ void main() {
     auto a = 1;
     auto b = 2;
     swap(&a, &b);
-    println(a, b);
+    println("{a} {b}");
 }
 ```
 
@@ -218,7 +218,8 @@ void main() {
 | `f(a, b)` | вызов |
 | `x[i]` | индекс |
 | `x[a..b]` | срез |
-| `x.name` | поле или метод (`->` и `::` значат то же самое) |
+| `x.name` | поле или метод значения, в том числе через указатель |
+| `T::name` | статический метод, вариант enum или union, член модуля |
 | `x?` | пробросить ошибку |
 
 ```zark run
@@ -226,9 +227,9 @@ struct Box { i64[3] items; }
 
 void main() {
     auto b = Box{ .items = [10, 20, 30] };
-    println(b.items[1], b.items[0..2], b.items.len);
+    println("{b.items[1]} {b.items[0..2]} {b.items.len}");
     const auto p = &b;
-    println(p.items[2]);
+    println("{p.items[2]}");
 }
 ```
 
@@ -241,9 +242,9 @@ void main() {
 ```zark run
 void main() {
     const auto a = 5;
-    println(-a as f64 / 2 as f64);
-    println(a as f64 / 2 as f64);
-    println(1 + 2 as f64);
+    println("{-a as f64 / 2 as f64}");
+    println("{a as f64 / 2 as f64}");
+    println("{1 + 2 as f64}");
 }
 ```
 
@@ -271,17 +272,17 @@ void main() {
 | 10 | `*` `/` `%` |
 | 11 | `as` |
 | 12 | унарные `-` `!` `~` `&` `*` |
-| 13 (сильнейший) | постфиксные: `()` `[]` `[a..b]` `.f` `->f` `::f` `?` |
+| 13 (сильнейший) | постфиксные: `()` `[]` `[a..b]` `.f` `::f` `?` |
 
 Все бинарные операторы левоассоциативны: `10 - 3 - 2` — это `(10 - 3) - 2`.
 
 ```zark run
 void main() {
-    println(1 + 2 * 3, (1 + 2) * 3);
-    println(10 - 3 - 2);
-    println(1 << 2 + 1);
-    println(2 * 3 % 4);
-    println(true || false && false);
+    println("{1 + 2 * 3} {(1 + 2) * 3}");
+    println("{10 - 3 - 2}");
+    println("{1 << 2 + 1}");
+    println("{2 * 3 % 4}");
+    println("{true || false && false}");
 }
 ```
 
@@ -303,9 +304,9 @@ void main() {
 }
 
 void main() {
-    println(f(5) catch 0 + 100);
-    println(g(5) orelse 0 + 100);
-    println((f(5) catch 0) + 100);
+    println("{f(5) catch 0 + 100}");
+    println("{g(5) orelse 0 + 100}");
+    println("{(f(5) catch 0) + 100}");
 }
 ```
 
@@ -313,7 +314,7 @@ void main() {
 
 ## `is` — проверка варианта
 
-`x is .Вариант` дает `bool`: проверяет enum или тег union.
+`x is Тип::Вариант` дает `bool`: проверяет enum или тег union.
 
 ```zark run
 enum State { Idle, Busy }
@@ -324,10 +325,10 @@ union Msg {
 }
 
 void main() {
-    const State s = .Busy;
-    const Msg m = .Quit;
-    println(s is .Busy, s is .Idle);
-    println(m is .Quit, m is .Text);
+    const State s = State::Busy;
+    const Msg m = Msg::Quit;
+    println("{s is State::Busy} {s is State::Idle}");
+    println("{m is Msg::Quit} {m is Msg::Text}");
 }
 ```
 

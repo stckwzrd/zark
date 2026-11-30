@@ -38,7 +38,7 @@ const i64 big = small;
 const auto back = big as i32;
 const auto f = 7 as f64 / 2.0;
 const auto t = 3.99 as i64;
-println(big, back, f, t);
+println("{big} {back} {f} {t}");
 ```
 
 Сужение без `as` не компилируется:
@@ -96,7 +96,7 @@ void greet(str name) {
 
 void main() {
     greet("Zark");
-    println(square(12));
+    println("{square(12)}");
 }
 ```
 
@@ -113,14 +113,14 @@ struct Point {
     }
 
     i64 len2() {
-        return this->x * this->x + this->y * this->y;
+        return x * x + y * y;
     }
 }
 
 void main() {
     const auto p = Point::new(3, 4);
     println("{p.x},{p.y} -> {p.len2()}");
-    println(p);
+    println("{p}");
 }
 ```
 
@@ -138,24 +138,24 @@ union Shape {
 }
 
 str name(Color c) {
-    return match c {
-        .Red => "красный",
-        .Green => "зелёный",
-        .Blue => "синий",
+    return match (c) {
+        Color::Red => "красный",
+        Color::Green => "зелёный",
+        Color::Blue => "синий",
     }
 }
 
 f64 area(Shape s) {
-    return match s {
-        .Circle(r) => 3.14 * r * r,
-        .Rect(w) => w as f64,
-        .Empty => 0.0,
+    return match (s) {
+        Shape::Circle(r) => 3.14 * r * r,
+        Shape::Rect(w) => w as f64,
+        Shape::Empty => 0.0,
     }
 }
 
 void main() {
-    println(name(.Green));
-    println(area(.Circle(2.0)), area(.Rect(5)), area(.Empty));
+    println("{name(Color::Green)}");
+    println("{area(Shape::Circle(2.0))} {area(Shape::Rect(5))} {area(Shape::Empty)}");
 }
 ```
 
@@ -170,11 +170,11 @@ void main() {
 }
 
 !void main() {
-    println(parse("42")?);
-    println(parse("") catch -1);
-    println(parse("abc") catch |e| { println("ошибка: {e}"); 0; });
+    println("{parse("42")?}");
+    println("{parse("") catch -1}");
+    println("{parse("abc") catch |e| { println("ошибка: {e}"); 0; }}");
     const auto n = parse("x")?;
-    println(n);
+    println("{n}");
 }
 ```
 
@@ -196,8 +196,8 @@ void main() {
 
 void main() {
     const auto xs = [5, 8, 13];
-    println(find(xs[..], 13) orelse -1);
-    println(find(xs[..], 99) orelse -1);
+    println("{find(xs[..], 13) orelse -1}");
+    println("{find(xs[..], 99) orelse -1}");
 }
 ```
 
@@ -213,7 +213,7 @@ void main() {
 
     auto list = List<i64>::init(a);
     for (auto i : 1..6) { list.push(i * i)?; }
-    println(list.slice());
+    println("{list.slice()}");
 }
 ```
 
@@ -230,9 +230,9 @@ template<T: Ord> T largest(T a, T b) {
 struct Pair<A, B> { A first; B second; }
 
 void main() {
-    println(largest(3, 9), largest(2.5, 1.5));
+    println("{largest(3, 9)} {largest(2.5, 1.5)}");
     const auto p = Pair<i64, str>{ .first = 1, .second = "один" };
-    println(p.first, p.second);
+    println("{p.first} {p.second}");
 }
 ```
 
@@ -252,7 +252,7 @@ void main() {
         calls += 1;
         return x + k;
     };
-    println(apply(add, 1), apply(add, 2), calls);
+    println("{apply(add, 1)} {apply(add, 2)} {calls}");
 }
 ```
 
@@ -287,7 +287,7 @@ import "geometry.zk" as geo;
 
 void main() {
     const auto r = geo::Rect{ .w = 3, .h = 4 };
-    println(geo::area(r));
+    println("{geo::area(r)}");
 }
 ```
 
@@ -299,7 +299,7 @@ void main() {
 extern i32 atoi(u8* s);
 
 void main() {
-    println(atoi("1234") + 1);
+    println("{atoi("1234") + 1}");
 }
 ```
 

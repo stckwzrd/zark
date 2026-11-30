@@ -442,8 +442,8 @@ def z_structs():
         out.append(f"{prefix}struct {name} {{ {fields} }}")
     for name in ORDER:
         if name in UNIONS:
-            arms = " ".join(f".{f}(x) => {{ return {i + 1} * k + {zsum(ft, 'x', plus('k', 1))}; }}" if ft else f".{f} => {{ return {i + 1} * k; }}" for i, (f, ft) in enumerate(UNIONS[name]))
-            out.append(f"i64 usum_{name}({name} v, i64 k) {{ match v {{ {arms} }} return -1000000; }}")
+            arms = " ".join(f"{name}::{f}(x) => {{ return {i + 1} * k + {zsum(ft, 'x', plus('k', 1))}; }}" if ft else f"{name}::{f} => {{ return {i + 1} * k; }}" for i, (f, ft) in enumerate(UNIONS[name]))
+            out.append(f"i64 usum_{name}({name} v, i64 k) {{ match (v) {{ {arms} }} return -1000000; }}")
     return out
 
 

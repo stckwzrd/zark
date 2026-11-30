@@ -8,226 +8,248 @@ struct Resolver {
     str prefix;
     Map<bool> names;
     List<str> locals;
+    List<str> fields;
     str from;          // alias mode: names written "from.x" become "to.x"
     str to;
 
     !str qual(str name) {
-        auto b = List<u8>::init(this->a);
-        sprint(&b, "{this->prefix}.{name}")?;
+        auto b = List<u8>::init(a);
+        sprint(&b, "{prefix}.{name}")?;
         return b.slice();
     }
 
     bool is_local(str name) {
-        for (auto x : this->locals) { if (x == name) { return true; } }
+        for (auto x : locals) { if (x == name) { return true; } }
         return false;
     }
 
     !str rename(str name) {
-        if (this->from.len > 0) {
-            if (name.len > this->from.len && name[this->from.len] == '.' && str_starts_with(name, this->from)) {
-                const auto rest = name[this->from.len + 1..];
-                if (this->to.len == 0) { return rest; }
-                auto b = List<u8>::init(this->a);
-                sprint(&b, "{this->to}.{rest}")?;
+        if (from.len > 0) {
+            if (name.len > from.len && name[from.len] == '.' && str_starts_with(name, from)) {
+                const auto rest = name[from.len + 1..];
+                if (to.len == 0) { return rest; }
+                auto b = List<u8>::init(a);
+                sprint(&b, "{to}.{rest}")?;
                 return b.slice();
             }
             return name;
         }
-        if (this->names.has(name) && !this->is_local(name)) { return this->qual(name); }
+        if (names.has(name) && !this.is_local(name)) { return this.qual(name); }
         return name;
     }
 
     !void rtype(TypeExpr* t) {
         if (t == null) { return; }
-        if (t.k == .Name) { t.name = this->rename(t.name)? };
-        for (auto x : t.args) { this->rtype(x)?; }
-        this->rtype(t.elem)?;
-        this->rexpr(t.len)?;
-        this->rtype(t.ret)?;
+        if (t.k == TEK::Name) { t.name = this.rename(t.name)? };
+        for (auto x : t.args) { this.rtype(x)?; }
+        this.rtype(t.elem)?;
+        this.rexpr(t.len)?;
+        this.rtype(t.ret)?;
     }
 
     !void rexpr(Expr* e) {
         if (e == null) { return; }
-        match e.k {
-            .Ident => {
-                e.name = this->rename(e.name)?;
+        match (e.k) {
+            EK::Ident => {
+                for (auto x : fields) { if (x == e.name) { return; } }
+                e.name = this.rename(e.name)?;
                 return;
             }
-            .Interp => {
-                for (auto p : e.parts) { if (p.kind != 0) { this->rexpr(p.e)?; } }
+            EK::Call => {
+                if (e.l.k == EK::Ident) { e.l.name = this.rename(e.l.name)?; } else { this.rexpr(e.l)?; }
+                for (auto x : e.args) { this.rexpr(x)?; }
                 return;
             }
-            .Catch, .Orelse => {
-                this->rexpr(e.l)?;
-                const auto mark = this->locals.len;
-                if (e.has_name && e.k == .Catch) { this->locals.push(e.name)? };
-                this->rstmt(e.handler)?;
-                this->locals.len = mark;
+            EK::Interp => {
+                for (auto p : e.parts) { if (p.kind != 0) { this.rexpr(p.e)?; } }
                 return;
             }
-            .Match => {
-                this->rexpr(e.l)?;
-                this->rarms(e.arms.slice())?;
+            EK::Catch, EK::Orelse => {
+                this.rexpr(e.l)?;
+                const auto mark = locals.len;
+                if (e.has_name && e.k == EK::Catch) { locals.push(e.name)? };
+                this.rstmt(e.handler)?;
+                locals.len = mark;
                 return;
             }
-            .Closure => {
+            EK::Match => {
+                this.rexpr(e.l)?;
+                this.rarms(e.arms.slice())?;
+                return;
+            }
+            EK::Closure => {
                 const auto f = e.func;
-                const auto mark = this->locals.len;
-                for (auto p : f.params) { this->rtype(p.ty)?; }
-                this->rtype(f.ret)?;
-                for (auto c : f.captures) { this->locals.push(c)?; }
-                for (auto p : f.params) { this->locals.push(p.name)?; }
-                this->rstmt(f.body)?;
-                this->locals.len = mark;
+                const auto mark = locals.len;
+                for (auto p : f.params) { this.rtype(p.ty)?; }
+                this.rtype(f.ret)?;
+                for (auto c : f.captures) { locals.push(c)?; }
+                for (auto p : f.params) { locals.push(p.name)?; }
+                this.rstmt(f.body)?;
+                locals.len = mark;
                 return;
             }
             _ => {}
         }
-        this->rexpr(e.l)?;
-        this->rexpr(e.r)?;
-        this->rexpr(e.x)?;
-        for (auto x : e.args) { this->rexpr(x)?; }
-        this->rtype(e.ty)?;
-        for (auto f : e.fields) { this->rexpr(f.value)?; }
+        this.rexpr(e.l)?;
+        this.rexpr(e.r)?;
+        this.rexpr(e.x)?;
+        for (auto x : e.args) { this.rexpr(x)?; }
+        this.rtype(e.ty)?;
+        for (auto f : e.fields) { this.rexpr(f.value)?; }
     }
 
     !void rarms(MatchArm[] arms) {
         for (auto arm : arms) {
-            const auto mark = this->locals.len;
+            const auto mark = locals.len;
             for (auto pat : arm.pats) {
-                if (pat.k == .Call && pat.args.len == 1 && pat.args.get(0).k == .Ident) {
-                    this->locals.push(pat.args.get(0).name)?;
+                if (pat.k == EK::Call && pat.args.len == 1 && pat.args.get(0).k == EK::Ident) {
+                    locals.push(pat.args.get(0).name)?;
                 } else {
-                    this->rexpr(pat)?;
+                    this.rexpr(pat)?;
                 }
             }
-            this->rstmt(arm.body)?;
-            this->locals.len = mark;
+            this.rstmt(arm.body)?;
+            locals.len = mark;
         }
     }
 
     !void rstmt(Stmt* s) {
         if (s == null) { return; }
-        const auto mark = this->locals.len;
-        match s.k {
-            .Let => {
-                this->rtype(s.ty)?;
-                this->rexpr(s.e)?;
-                this->locals.push(s.name)?;
+        const auto mark = locals.len;
+        match (s.k) {
+            SK::Let => {
+                this.rtype(s.ty)?;
+                this.rexpr(s.e)?;
+                locals.push(s.name)?;
                 return;
             }
-            .Assign => {
-                this->rexpr(s.e2)?;
-                this->rexpr(s.e)?;
+            SK::Assign => {
+                this.rexpr(s.e2)?;
+                this.rexpr(s.e)?;
             }
-            .ExprS, .Ret => this->rexpr(s.e)?;
-            .If => {
-                this->rexpr(s.e)?;
-                this->rstmt(s.body)?;
-                this->rstmt(s.els)?;
+            SK::ExprS, SK::Ret => this.rexpr(s.e)?;
+            SK::If => {
+                this.rexpr(s.e)?;
+                this.rstmt(s.body)?;
+                this.rstmt(s.els)?;
             }
-            .While => {
-                this->rexpr(s.e)?;
-                this->rstmt(s.body)?;
+            SK::While => {
+                this.rexpr(s.e)?;
+                this.rstmt(s.body)?;
             }
-            .ForRange, .ForEach => {
-                this->rexpr(s.e)?;
-                this->rexpr(s.e2)?;
-                this->locals.push(s.name)?;
-                if (s.has_idx) { this->locals.push(s.idx)?; }
-                this->rstmt(s.body)?;
+            SK::ForRange, SK::ForEach => {
+                this.rexpr(s.e)?;
+                this.rexpr(s.e2)?;
+                locals.push(s.name)?;
+                if (s.has_idx) { locals.push(s.idx)?; }
+                this.rstmt(s.body)?;
             }
-            .ForZip => {
-                for (auto clause : s.stmts) { this->rexpr(clause.e)?; this->rexpr(clause.e2)?; }
+            SK::ForZip => {
+                for (auto clause : s.stmts) { this.rexpr(clause.e)?; this.rexpr(clause.e2)?; }
                 for (auto clause : s.stmts) {
-                    this->locals.push(clause.name)?;
-                    if (clause.has_idx) { this->locals.push(clause.idx)?; }
+                    locals.push(clause.name)?;
+                    if (clause.has_idx) { locals.push(clause.idx)?; }
                 }
-                this->rstmt(s.body)?;
+                this.rstmt(s.body)?;
             }
-            .Block => {
-                for (auto x : s.stmts) { this->rstmt(x)?; }
+            SK::Block => {
+                for (auto x : s.stmts) { this.rstmt(x)?; }
             }
-            .Defer => this->rstmt(s.body)?;
-            .Match => {
-                this->rexpr(s.e)?;
-                this->rarms(s.arms.slice())?;
+            SK::Defer => this.rstmt(s.body)?;
+            SK::Match => {
+                this.rexpr(s.e)?;
+                this.rarms(s.arms.slice())?;
             }
             _ => {}
         }
-        this->locals.len = mark;
+        locals.len = mark;
     }
 
     !void rfn(FnDecl* f) {
-        const auto mark = this->locals.len;
-        for (auto x : f.type_params) { this->locals.push(x)?; }
-        for (auto x : f.receiver_params) { this->locals.push(x)?; }
-        if (f.receiver.len > 0) { f.receiver = this->rename(f.receiver)?; }
-        for (auto p : f.params) { this->rtype(p.ty)?; }
-        this->rtype(f.ret)?;
-        for (auto p : f.params) { this->locals.push(p.name)?; }
-        this->rstmt(f.body)?;
-        this->locals.len = mark;
-        if (f.receiver.len == 0 && f.is_extern && this->from.len == 0) {
+        const auto mark = locals.len;
+        for (auto x : f.type_params) { locals.push(x)?; }
+        for (auto x : f.receiver_params) { locals.push(x)?; }
+        if (f.receiver.len > 0) { f.receiver = this.rename(f.receiver)?; }
+        for (auto p : f.params) { this.rtype(p.ty)?; }
+        this.rtype(f.ret)?;
+        for (auto p : f.params) { locals.push(p.name)?; }
+        this.rstmt(f.body)?;
+        locals.len = mark;
+        if (f.receiver.len == 0 && f.is_extern && from.len == 0) {
             // an extern of a module gets a prefixed name in Zark, so it cannot collide with the
             // program's own functions, and keeps its C symbol for linking
             if (f.link_name.len == 0) { f.link_name = f.name; }
-            f.name = this->rename(f.name)?;
+            f.name = this.rename(f.name)?;
         }
-        if (f.receiver.len == 0 && !f.is_extern && !f.is_export && !f.is_test) { f.name = this->rename(f.name)?; }
+        if (f.receiver.len == 0 && !f.is_extern && !f.is_export && !f.is_test) { f.name = this.rename(f.name)?; }
+    }
+
+    !void walk(Decl[] decls) {
+        const auto r = this;
+        auto sds = List<StructDecl*>::init(a);
+        auto snames = List<str>::init(a);
+        for (auto d : decls) {
+            if (d.k == DK::Struct) {
+                sds.push(d.s)?;
+                snames.push(d.s.name)?;
+            }
+        }
+        for (auto i : 0..decls.len) {
+            const auto d = &decls[i];
+            match (d.k) {
+                DK::Func => {
+                    r.fields.len = 0;
+                    for (auto [j, n] : snames) {
+                        if (n == d.f.receiver) { for (auto fld : sds.get(j).fields) { r.fields.push(fld.name)?; } }
+                    }
+                    r.rfn(d.f)?;
+                    r.fields.len = 0;
+                }
+                DK::Struct => {
+                    const auto mark = r.locals.len;
+                    for (auto x : d.s.type_params) { r.locals.push(x)?; }
+                    for (auto fld : d.s.fields) { r.rtype(fld.ty)?; }
+                    r.locals.len = mark;
+                    d.s.name = r.rename(d.s.name)?;
+                }
+                DK::Enum => d.en.name = r.rename(d.en.name)?;
+                DK::Const => {
+                    r.rtype(d.c.ty)?;
+                    r.rexpr(d.c.value)?;
+                    d.c.name = r.rename(d.c.name)?;
+                }
+                DK::Alias => {
+                    r.rtype(d.ty)?;
+                    d.path = r.rename(d.path)?;
+                }
+                DK::Check => r.rexpr(d.ct)?;
+                _ => {}
+            }
+        }
     }
 }
 
 /// in `decls`, references written through the import name `from` (from::x) are rewritten to
 /// the name `to` the module was first imported under ("" = the global namespace)
 !void alias_module(Allocator a, Decl[] decls, str from, str to) {
-    auto r = Resolver{ .a = a, .prefix = "", .names = Map<bool>::init(a), .locals = List<str>::init(a), .from = from, .to = to };
+    auto r = Resolver{ .a = a, .prefix = "", .names = Map<bool>::init(a), .locals = List<str>::init(a), .fields = List<str>::init(a), .from = from, .to = to };
     r.walk(decls)?;
 }
 
 !void resolve_module(Allocator a, Decl[] decls, str prefix) {
-    auto r = Resolver{ .a = a, .prefix = prefix, .names = Map<bool>::init(a), .locals = List<str>::init(a) };
+    auto r = Resolver{ .a = a, .prefix = prefix, .names = Map<bool>::init(a), .locals = List<str>::init(a), .fields = List<str>::init(a) };
     for (auto d : decls) {
-        match d.k {
-            .Func => {
+        match (d.k) {
+            DK::Func => {
                 const auto f = d.f;
                 if (f.receiver.len == 0 && !f.is_export && !f.is_test) { r.names.put(f.name, true)?; }
             }
-            .Struct => r.names.put(d.s.name, true)?;
-            .Enum => r.names.put(d.en.name, true)?;
-            .Const => r.names.put(d.c.name, true)?;
-            .Alias => r.names.put(d.path, true)?;
+            DK::Struct => r.names.put(d.s.name, true)?;
+            DK::Enum => r.names.put(d.en.name, true)?;
+            DK::Const => r.names.put(d.c.name, true)?;
+            DK::Alias => r.names.put(d.path, true)?;
             _ => {}
         }
     }
     r.walk(decls)?;
-}
-
-!void Resolver::walk(Decl[] decls) {
-    const auto r = this;
-    for (auto i : 0..decls.len) {
-        const auto d = &decls[i];
-        match d.k {
-            .Func => r.rfn(d.f)?;
-            .Struct => {
-                const auto mark = r.locals.len;
-                for (auto x : d.s.type_params) { r.locals.push(x)?; }
-                for (auto fld : d.s.fields) { r.rtype(fld.ty)?; }
-                r.locals.len = mark;
-                d.s.name = r.rename(d.s.name)?;
-            }
-            .Enum => d.en.name = r.rename(d.en.name)?;
-            .Const => {
-                r.rtype(d.c.ty)?;
-                r.rexpr(d.c.value)?;
-                d.c.name = r.rename(d.c.name)?;
-            }
-            .Alias => {
-                r.rtype(d.ty)?;
-                d.path = r.rename(d.path)?;
-            }
-            .Check => r.rexpr(d.ct)?;
-            _ => {}
-        }
-    }
 }

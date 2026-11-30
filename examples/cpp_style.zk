@@ -8,7 +8,7 @@ struct Point {
     i64 y;
 
     i64 len2() const { return x * x + y * y; }
-    void move(i64 dx, i64 dy) { x += dx; this->y += dy; }
+    void move(i64 dx, i64 dy) { x += dx; y += dy; }
     static Point origin() { return Point{}; }
 }
 
@@ -43,10 +43,10 @@ i64 sum(i64[] xs) {
 }
 
 ?i64 find(i64[] xs, i64 want) {
-    for (i64 i = 0; i < xs.len; i++) {
+    for (i64 i : 0..xs.len) {
         if (xs[i] == want) { return i; }
     }
-    return nullptr;
+    return null;
 }
 
 i32 main() {
@@ -55,25 +55,25 @@ i32 main() {
     println("len2 = {p.len2()} {p}");
     const i64 n = 10;
     i64 acc = 0;
-    for (i64 i = 0; i < n; i++) {
+    for (i64 i : 0..n) {
         if (i % 2 == 0) { continue; }
         acc += i;
     }
     acc <<= 1;
     acc |= 1;
-    println(acc, LIMIT, largest(3, 9), largest<f64>(2.5, 1.5));
+    println("{acc} {LIMIT} {largest(3, 9)} {largest<f64>(2.5, 1.5)}");
     i64[4] arr = [1, 2, 3, 4];
-    println(sum(arr[..]), find(arr[..], 3) orelse -1);
+    println("{sum(arr[..])} {find(arr[..], 3) orelse -1}");
     auto add = [&n](i64 x) -> i64 { return x + n; };
-    println(add(5));
+    println("{add(5)}");
     auto q = Pair<i64, str>{ .first = 7, .second = "seven" };
-    println(q.get_first(), q);
+    println("{q.get_first()} {q}");
     Shape s = Shape::Circle(2.0);
     Color c = Color::Green;
-    println(s, c, Point::origin());
+    println("{s} {c} {Point::origin()}");
     i64* ptr = &counter;
     *ptr = 5;
     counter++;
-    println(counter, parse("12") catch -1, lib::twice(21));
+    println("{counter} {parse("12") catch -1} {lib::twice(21)}");
     return 0;
 }

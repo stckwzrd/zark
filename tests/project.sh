@@ -46,7 +46,7 @@ import "utils/extra" as ex;
 import "sub/helper.zk" as h;
 $imp
 extern i64 fast_add(i64 a, i64 b);
-void main() { println(u::answer(), ex::twice(21), $mul, fast_add(40, 2), h::name(), sqrt(16.0)); }
+void main() { println("{u::answer()} {ex::twice(21)} {$mul} {fast_add(40, 2)} {h::name()} {sqrt(16.0)}"); }
 ZARK
 printf 'import "utils" as u;\ntest "answer" { assert(u::answer() == 42); }\n' > app/tests/basic.zk
 want="42 42 42 42 helper 4"

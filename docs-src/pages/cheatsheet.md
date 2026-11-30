@@ -67,7 +67,7 @@ void main() {
     b += a;
     i32 zero;
     counter += 1;
-    println(a, b, zero, N, counter);
+    println("{a} {b} {zero} {N} {counter}");
 }
 ```
 
@@ -86,7 +86,7 @@ A variable is mutable, `const` makes it immutable, `auto` infers the type, and w
 | conversion | `x as T` |
 | pointers | `&x`, `*p`, `p[i]`, `p + n`, `p.field` |
 | slices | `x[a..b]`, `x[a..]`, `x[..b]`, `x[..]` |
-| variant test | `x is .Variant` |
+| variant test | `x is Type::Variant` |
 | error / optional | `f()?`, `f() catch v`, `f() catch \|e\| { ... }`, `x orelse v` |
 
 Precedence, from weak to strong: `catch`/`orelse`, `||`, `&&`, comparisons, `|`, `^`, `&`, shifts, `+ -`, `* / %`, `as`, unary, postfix. See [operators](operators.md).
@@ -101,16 +101,16 @@ void main() {
     auto i = 0;
     while (i < 2) { i += 1; }
 
-    for (auto k : 0..3) { print(k, ""); }
-    println();
-    for (auto [idx, v] : [10, 20]) { print("{idx}={v}", ""); }
-    println();
+    for (auto k : 0..3) { print("{k} "); }
+    println("");
+    for (auto [idx, v] : [10, 20]) { print("{idx}={v} "); }
+    println("");
 
-    const auto word = match n {
+    const auto word = match (n) {
         1, 2 => "few",
         _ => "many",
     };
-    println(word, i);
+    println("{word} {i}");
 }
 ```
 
@@ -121,7 +121,7 @@ void main() {
 | `for (auto i : a..b) { }` | `a` inclusive, `b` not |
 | `for (auto x : seq) { }`, `for (auto [i, x] : seq) { }` | an array, slice, `List` |
 | `break`, `continue`, `return [e]` | exits; `outer: for ...` with `break outer;` leaves an outer loop |
-| `match v { pat => e, ... }` | values, enums, strings, unions; `_` is the rest |
+| `match (v) { pat => e, ... }` | values, enums, strings, unions; `_` is the rest |
 | `defer stmt`, `errdefer stmt` | run when leaving the block (`errdefer` only on an error) |
 
 See [control flow](control-flow.md).
@@ -135,7 +135,7 @@ template<T: Ord> T largest(T a, T b) { if (a > b) { return a; } return b; }
 void main() {
     const auto k = 10;
     const auto plus = [&k](i64 x) -> i64 { return x + k; };
-    println(add(1, 2), largest(3, 9), plus(5));
+    println("{add(1, 2)} {largest(3, 9)} {plus(5)}");
 }
 ```
 
@@ -156,19 +156,19 @@ struct Point {
     i64 x;
     i64 y;
     static Self new(i64 x, i64 y) { return Self{ .x = x, .y = y }; }
-    i64 sum() { return this->x + this->y; }
+    i64 sum() { return x + y; }
 }
 enum Color { Red, Green }
 union Shape { f64 Circle; Empty; }
 
 void main() {
     const auto p = Point::new(1, 2);
-    const Color c = .Green;
-    const Shape s = .Circle(2.0);
-    println(p.sum(), c, s);
-    match s {
-        .Circle(r) => println("r = {r}");
-        .Empty => {}
+    const Color c = Color::Green;
+    const Shape s = Shape::Circle(2.0);
+    println("{p.sum()} {c} {s}");
+    match (s) {
+        Shape::Circle(r) => println("r = {r}");
+        Shape::Empty => {}
     }
 }
 ```
@@ -178,8 +178,8 @@ void main() {
 | literal | `P{ .x = 1, .y = 2 }`, `P{ .x = 1 }` (the rest zeroed), `P{}` |
 | method | inside `struct`: `void m() { ... }`, `this` is a pointer |
 | static | `static Self new() { ... }`, called as `P::new()` |
-| enum | `.Name` (by context) or `Color::Red`; `as i64` |
-| union | `.Name(payload)`, `.Name`; `match` with binding |
+| enum | `Color::Red`; `as i64` |
+| union | `Shape::Circle(payload)`, `Shape::Empty`; `match` with binding |
 | generic | `struct Pair<A, B> { ... }`, `Pair<i64, str>{ ... }` |
 
 See [structs, unions and enums](structs-unions-enums.md).
@@ -198,8 +198,8 @@ See [structs, unions and enums](structs-unions-enums.md).
 }
 
 void main() {
-    println(half(8) catch 0, half(7) catch 0);
-    println(find([4, 5], 5) orelse -1);
+    println("{half(8) catch 0} {half(7) catch 0}");
+    println("{find([4, 5], 5) orelse -1}");
 }
 ```
 
@@ -229,12 +229,12 @@ See [memory](memory.md).
     xs.push(3)?;
     xs.push(1)?;
     xs.sort();
-    println(xs.slice());
+    println("{xs.slice()}");
 
     auto m = Map<i64>::init(c_allocator());
     defer m.deinit();
     m.put("a", 1)?;
-    println(m.get("a")?, m.has("b"));
+    println("{m.get("a")?} {m.has("b")}");
 }
 ```
 

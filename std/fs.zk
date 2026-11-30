@@ -33,10 +33,10 @@ struct DirList {
     Allocator a;
 
     void deinit() move {
-        for (auto e : this->entries) { this->a.free(e.name); }
-        this->entries.deinit();
+        for (auto e : entries) { a.free(e.name); }
+        entries.deinit();
     }
-    Entry[] slice() { return this->entries.slice(); }
+    Entry[] slice() { return entries.slice(); }
 }
 
 /// a list of strings that owns them
@@ -45,10 +45,10 @@ struct Paths {
     Allocator a;
 
     void deinit() move {
-        for (auto s : this->items) { this->a.free(s); }
-        this->items.deinit();
+        for (auto s : items) { a.free(s); }
+        items.deinit();
     }
-    str[] slice() { return this->items.slice(); }
+    str[] slice() { return items.slice(); }
 }
 
 Kind kind_of_mode(u32 m) {
@@ -82,12 +82,12 @@ bool exists(str path) {
 
 bool is_dir(str path) {
     const auto i = info(path) catch { return false; };
-    return i.kind is .Dir;
+    return i.kind is Kind::Dir;
 }
 
 bool is_file(str path) {
     const auto i = info(path) catch { return false; };
-    return i.kind is .File;
+    return i.kind is Kind::File;
 }
 
 bool entry_less(Entry x, Entry y) { return str_less(x.name, y.name); }
@@ -105,7 +105,7 @@ bool entry_less(Entry x, Entry y) { return str_less(x.name, y.name); }
         const auto name = cstr(vrt_dirent_name(ent));
         if (name == "." || name == "..") { continue; }
         auto k = Kind::Other;
-        match vrt_dirent_type(ent) {
+        match (vrt_dirent_type(ent)) {
             8 => k = Kind::File;
             4 => k = Kind::Dir;
             10 => k = Kind::Link;
@@ -126,7 +126,7 @@ bool entry_less(Entry x, Entry y) { return str_less(x.name, y.name); }
         auto r = List<u8>::init(a);
         defer r.deinit();
         if (rel.len == 0) { r.append(e.name)?; } else { sprint(&r, "{rel}/{e.name}")?; }
-        if (e.kind is .Dir) {
+        if (e.kind is Kind::Dir) {
             if (dirs) { out.items.push(a.dup(r.slice())?)?; }
             walk_into(a, root, r.slice(), out, dirs)?;
         } else {
@@ -181,7 +181,7 @@ bool entry_less(Entry x, Entry y) { return str_less(x.name, y.name); }
 /// removes a file, or a directory with everything in it
 !void remove_all(Allocator a, str path) {
     const auto i = link_info(path)?;
-    if (!(i.kind is .Dir)) {
+    if (!(i.kind is Kind::Dir)) {
         remove_file(path)?;
         return;
     }

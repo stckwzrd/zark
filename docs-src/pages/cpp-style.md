@@ -23,7 +23,7 @@ i32 main() {
     i64 acc;
     acc = n * k;
     counter++;
-    println(n, k, acc, LIMIT, counter);
+    println("{n} {k} {acc} {LIMIT} {counter}");
     return 0;
 }
 ```
@@ -34,7 +34,6 @@ The rules:
 - Variables and parameters are **mutable** by default. `const` makes a value immutable.
 - The result of a function stands before its name. A function without a result is `void`.
 - The semicolon is mandatory, as in C++. It is not needed after the `}` of a block, function or `struct`.
-- `nullptr` is the same as `null`.
 
 Types: `T*` is a pointer, `T[]` a slice, `T[N]` an array, `!T` an error, `?T` an optional value. A number or constant in brackets is always an array size: `i64[4]`, `Point[4]`.
 
@@ -46,19 +45,19 @@ struct Point {
     i64 y;
 
     i64 len2() const { return x * x + y * y; }
-    void move(i64 dx, i64 dy) { x += dx; this->y += dy; }
+    void move(i64 dx, i64 dy) { x += dx; y += dy; }
     static Point origin() { return Point{}; }
 }
 
 i32 main() {
     auto p = Point{ .x = 3, .y = 4 };
     p.move(1, 1);
-    println(p.len2(), p, Point::origin());
+    println("{p.len2()} {p} {Point::origin()}");
     return 0;
 }
 ```
 
-- Methods live inside `struct`. The fields are available by the bare name (`x`) and through `this->x` (or `this.x`). A local variable with the same name shadows the field.
+- Methods live inside `struct`. The fields are available by the bare name (`x`) and through `this.x`. A local variable with the same name shadows the field.
 - `static` declares a function without `this`: `Point::origin()`.
 - `const` after the parameter list forbids the method to change fields through `this` (assignment and `+=` give an error). It also cannot call a non-const method through `this`.
 - A literal with dots, `Point{ .x = 3 }`, zeroes the other fields, as in C++. `Point{}` has all fields zero.
@@ -75,22 +74,22 @@ union Shape {
 enum Color { Red, Green }
 
 f64 area(Shape s) {
-    return match s {
-        .Circle(r) => r * r * 3.0,
-        .Rect(w) => w as f64,
-        .Empty => 0.0,
+    return match (s) {
+        Shape::Circle(r) => r * r * 3.0,
+        Shape::Rect(w) => w as f64,
+        Shape::Empty => 0.0,
     };
 }
 
 i32 main() {
     Shape s = Shape::Circle(2.0);
     Color c = Color::Green;
-    println(area(s), c);
+    println("{area(s)} {c}");
     return 0;
 }
 ```
 
-The variants of a union are written like fields: `type Name;`. A variant without data is simply `Name;`. `::` is equivalent to `.`: `Color::Green`, `net::connect(...)`, `Point::origin()`.
+The variants of a union are written like fields: `type Name;`. A variant without data is simply `Name;`. `::` names what belongs to a type, module or enum: `Color::Green`, `net::connect(...)`, `Point::origin()`. `.` reaches into a value, also through a pointer: `p.x`, `list.push(1)`.
 
 ## Templates
 
@@ -108,8 +107,8 @@ template<T: Ord> T largest(T a, T b) {
 
 i32 main() {
     auto q = Pair<i64, str>{ .first = 7, .second = "seven" };
-    println(q.get_first(), q);
-    println(largest(3, 9), largest<f64>(2.5, 1.5));
+    println("{q.get_first()} {q}");
+    println("{largest(3, 9)} {largest<f64>(2.5, 1.5)}");
     return 0;
 }
 ```
@@ -130,14 +129,14 @@ i64 sum(i64[] xs) {
 i32 main() {
     i64[4] arr = [1, 2, 3, 4];
     i64 acc = 0;
-    for (i64 i = 0; i < 10; i++) {
+    for (i64 i : 0..10) {
         if (i % 2 == 0) { continue; }
         acc += i;
     }
     for (i64 i : 0..3) { acc += i; }
     acc <<= 1;
     acc |= 1;
-    println(sum(arr[..]), acc);
+    println("{sum(arr[..])} {acc}");
     return 0;
 }
 ```
@@ -145,8 +144,7 @@ i32 main() {
 The forms of `for`:
 
 - `for (T x : seq)` iterates over an array, slice or list;
-- `for (T i : a..b)` is a range from `a` to `b`, with `b` excluded;
-- `for (T i = a; i < b; i++)` and `i <= b`, with a step of only `i++`, `++i` or `i += 1`. It is the same range. Write any other C loops with `while`.
+- `for (T i : a..b)` is a range from `a` to `b`, with `b` excluded. The C form `for (T i = a; i < b; i++)` is not accepted: write the range, or `while` for any other loop.
 
 `++`, `--` and all the compound assignments are there: `+= -= *= /= %= |= &= ^= <<= >>=`. `i++` is a statement, not an expression.
 
@@ -163,16 +161,16 @@ A loop can carry a label (`outer: for (...)`) for `break outer;` and `continue o
 }
 
 ?i64 find(i64[] xs, i64 want) {
-    for (i64 i = 0; i < xs.len; i++) {
+    for (i64 i : 0..xs.len) {
         if (xs[i] == want) { return i; }
     }
-    return nullptr;
+    return null;
 }
 
 i32 main() {
     i64[3] xs = [4, 5, 6];
-    println(parse("12") catch -1, parse("") catch -1);
-    println(find(xs[..], 6) orelse -1, find(xs[..], 9) orelse -1);
+    println("{parse("12") catch -1} {parse("") catch -1}");
+    println("{find(xs[..], 6) orelse -1} {find(xs[..], 9) orelse -1}");
     return 0;
 }
 ```
@@ -189,7 +187,7 @@ i32 main() {
         calls++;
         return x + n;
     };
-    println(add(5), add(6), calls);
+    println("{add(5)} {add(6)} {calls}");
     return 0;
 }
 ```
@@ -206,7 +204,7 @@ i64 twice(i64 x) { return x * 2; }
 import "cpp_lib.zk" as lib;
 
 i32 main() {
-    println(lib::twice(21));
+    println("{lib::twice(21)}");
     return 0;
 }
 ```

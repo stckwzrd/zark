@@ -3,89 +3,89 @@
 import "parser.zk";
 
 str operator_method(Tag t) {
-    match t {
-        .plus => return "op_add";
-        .minus => return "op_sub";
-        .star => return "op_mul";
-        .slash => return "op_div";
-        .percent => return "op_rem";
-        .eqeq => return "op_eq";
-        .neq => return "op_ne";
-        .lt => return "op_lt";
-        .le => return "op_le";
-        .gt => return "op_gt";
-        .ge => return "op_ge";
+    match (t) {
+        Tag::plus => return "op_add";
+        Tag::minus => return "op_sub";
+        Tag::star => return "op_mul";
+        Tag::slash => return "op_div";
+        Tag::percent => return "op_rem";
+        Tag::eqeq => return "op_eq";
+        Tag::neq => return "op_ne";
+        Tag::lt => return "op_lt";
+        Tag::le => return "op_le";
+        Tag::gt => return "op_gt";
+        Tag::ge => return "op_ge";
         _ => {}
     }
     return "";
 }
 
 bool is_builtin_type_name(str s) {
-    match s {
+    match (s) {
         "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "str", "void" => return true;
     }
     return false;
 }
 
 !void Parser::expect_gt() {
-    if (this->at(.gt)) {
-        _ = this->advance();
+    if (this.at(Tag::gt)) {
+        _ = this.advance();
         return;
     }
-    if (this->at(.shr)) {
-        this->toks[this->pos].tag = .gt;
-        this->toks[this->pos].text = ">";
-        this->splits.push(this->pos)?;
+    if (this.at(Tag::shr)) {
+        toks[pos].tag = Tag::gt;
+        toks[pos].text = ">";
+        splits.push(pos)?;
         return;
     }
-    this->fail("expected '>'")?;
+    this.fail("expected '>'")?;
 }
 
 void Parser::undo_splits(i64 mark) {
-    while (this->splits.len > mark) {
-        const auto i = this->splits.pop() catch return;
-        this->toks[i].tag = .shr;
-        this->toks[i].text = ">>";
+    while (splits.len > mark) {
+        const auto i = splits.pop() catch return;
+        toks[i].tag = Tag::shr;
+        toks[i].text = ">>";
     }
 }
 
 /// postfix `*`, `[]`, `[N]` of C++-style types
 !TypeExpr* Parser::type_suffix(TypeExpr* base) {
     auto t = base;
-    if (this->no_post) { return t; }
-    while (this->at(.star)) {
-        if (this->cast_ty && starts_expr(this->peek_at(1).tag)) { break; }
-        _ = this->advance();
-        const auto p = this->te(.Ptr)?;
+    if (no_post) { return t; }
+    while (this.at(Tag::star)) {
+        if (cast_ty && starts_expr(this.peek_at(1).tag)) { break; }
+        _ = this.advance();
+        const auto p = this.te(TEK::Ptr)?;
         p.elem = t;
         t = p;
     }
-    auto dims = List<Expr*>::init(this->a);
-    while (this->at(.lbracket)) {
-        if (this->peek_at(1).tag == .rbracket) {
-            _ = this->advance();
-            _ = this->advance();
-            const auto s = this->te(.Slice)?;
+    auto dims = List<Expr*>::init(a);
+    while (this.at(Tag::lbracket)) {
+        if (this.peek_at(1).tag == Tag::rbracket) {
+            _ = this.advance();
+            _ = this.advance();
+            const auto s = this.te(TEK::Slice)?;
             s.elem = t;
             t = s;
             continue;
         }
-        _ = this->advance();
-        dims.push(this->parse_expr()?)?;
-        _ = this->expect(.rbracket)?;
+        _ = this.advance();
+        dims.push(this.parse_expr()?)?;
+        _ = this.expect(Tag::rbracket)?;
     }
     auto i = dims.len;
     while (i > 0) {
         i -= 1;
-        const auto a = this->te(.Array)?;
+        const auto a = this.te(TEK::Array)?;
         a.len = dims.get(i);
         a.elem = t;
         t = a;
     }
-    while (this->at(.star)) {
-        if (this->cast_ty && starts_expr(this->peek_at(1).tag)) { break; }
-        _ = this->advance();
-        const auto p = this->te(.Ptr)?;
+    while (this.at(Tag::star)) {
+        if (cast_ty && starts_expr(this.peek_at(1).tag)) { break; }
+        _ = this.advance();
+        const auto p = this.te(TEK::Ptr)?;
         p.elem = t;
         t = p;
     }
@@ -93,156 +93,156 @@ void Parser::undo_splits(i64 mark) {
 }
 
 TypeExpr* Parser::try_type() {
-    const auto save = this->pos;
-    const auto mark = this->splits.len;
-    const auto q = this->quiet;
-    const auto ao = this->arrow_only;
-    this->quiet = true;
-    this->arrow_only = true;
-    const auto t = this->parse_type() catch {
-        this->quiet = q;
-        this->arrow_only = ao;
-        this->pos = save;
-        this->undo_splits(mark);
+    const auto save = pos;
+    const auto mark = splits.len;
+    const auto q = quiet;
+    const auto ao = arrow_only;
+    quiet = true;
+    arrow_only = true;
+    const auto t = this.parse_type() catch {
+        quiet = q;
+        arrow_only = ao;
+        pos = save;
+        this.undo_splits(mark);
         return null;
     };
-    this->quiet = q;
-    this->arrow_only = ao;
+    quiet = q;
+    arrow_only = ao;
     return t;
 }
 
 !Expr* Parser::type_to_expr(TypeExpr* t, i64 line, i64 off) {
-    if (t.k == .Name) {
-        const auto e = this->ex(.Ident, Token{ .tag = .ident, .text = t.name, .line = line, .off = off })?;
+    if (t.k == TEK::Name) {
+        const auto e = this.ex(EK::Ident, Token{ .tag = Tag::ident, .text = t.name, .line = line, .off = off })?;
         e.name = t.name;
         if (t.args.len == 0) { return e; }
-        const auto ix = this->ex(.Index, Token{ .tag = .lbracket, .text = "[", .line = line, .off = off })?;
-        ix.op = .lt;
+        const auto ix = this.ex(EK::Index, Token{ .tag = Tag::lbracket, .text = "[", .line = line, .off = off })?;
+        ix.op = Tag::lt;
         ix.l = e;
-        for (auto a : t.args) { ix.args.push(this->type_to_expr(a, line, off)?)?; }
+        for (auto a : t.args) { ix.args.push(this.type_to_expr(a, line, off)?)?; }
         return ix;
     }
-    if (t.k == .Ptr || t.k == .Errun) {
-        Tag tag = .star;
-        if (t.k == .Errun) { tag = .bang };
-        const auto u = this->ex(.Unary, Token{ .tag = tag, .text = "*", .line = line, .off = off })?;
+    if (t.k == TEK::Ptr || t.k == TEK::Errun) {
+        Tag tag = Tag::star;
+        if (t.k == TEK::Errun) { tag = Tag::bang };
+        const auto u = this.ex(EK::Unary, Token{ .tag = tag, .text = "*", .line = line, .off = off })?;
         u.op = tag;
-        u.l = this->type_to_expr(t.elem, line, off)?;
+        u.l = this.type_to_expr(t.elem, line, off)?;
         return u;
     }
-    this->fail("this type cannot be a template argument here")?;
+    this.fail("this type cannot be a template argument here")?;
     return error.ParseFailed;
 }
 
 /// `name<T, U>` followed by `(`, `::` or `{`: returns an Index expression, or null (position restored)
 !Expr* Parser::try_generic_args(Expr* base) {
-    const auto save = this->pos;
-    const auto mark = this->splits.len;
-    const auto q = this->quiet;
-    this->quiet = true;
-    _ = this->advance();
-    auto targs = List<TypeExpr*>::init(this->a);
+    const auto save = pos;
+    const auto mark = splits.len;
+    const auto q = quiet;
+    quiet = true;
+    _ = this.advance();
+    auto targs = List<TypeExpr*>::init(a);
     auto ok = true;
-    while (!this->at(.gt) && !this->at(.shr)) {
-        const auto ty = this->try_type();
+    while (!this.at(Tag::gt) && !this.at(Tag::shr)) {
+        const auto ty = this.try_type();
         if (ty == null) {
             ok = false;
             break;
         }
         targs.push(ty)?;
-        if (!this->eat(.comma)) { break; }
+        if (!this.eat(Tag::comma)) { break; }
     }
     if (ok) {
-        this->expect_gt() catch {
+        this.expect_gt() catch {
             ok = false;
         }
     }
-    this->quiet = q;
+    quiet = q;
     if (ok) {
-        const auto n = this->peek().tag;
-        ok = n == .lparen || n == .coloncolon || (n == .lbrace && !this->no_struct && is_type_like(base));
+        const auto n = this.peek().tag;
+        ok = n == Tag::lparen || n == Tag::coloncolon || (n == Tag::lbrace && !no_struct && is_type_like(base));
     }
     if (!ok) {
-        this->pos = save;
-        this->undo_splits(mark);
+        pos = save;
+        this.undo_splits(mark);
         return null;
     }
-    const auto ix = this->ex(.Index, Token{ .tag = .lbracket, .text = "[", .line = base.line, .off = base.off })?;
-    ix.op = .lt;
+    const auto ix = this.ex(EK::Index, Token{ .tag = Tag::lbracket, .text = "[", .line = base.line, .off = base.off })?;
+    ix.op = Tag::lt;
     ix.l = base;
-    for (auto ta : targs) { ix.args.push(this->type_to_expr(ta, base.line, base.off)?)?; }
+    for (auto ta : targs) { ix.args.push(this.type_to_expr(ta, base.line, base.off)?)?; }
     return ix;
 }
 
 // ------------------------------------------------------------ parameters
 !List<Param> Parser::parse_params_new(i64 line, bool* variadic, str this_ty) {
-    _ = this->expect(.lparen)?;
-    auto params = List<Param>::init(this->a);
+    _ = this.expect(Tag::lparen)?;
+    auto params = List<Param>::init(a);
     if (this_ty.len > 0) {
-        const auto pty = this->te(.Ptr)?;
-        pty.elem = this->te_name("Self")?;
+        const auto pty = this.te(TEK::Ptr)?;
+        pty.elem = this.te_name("Self")?;
         params.push(Param{ .name = "this", .ty = pty, .off = -1, .mutable = false })?;
     }
-    while (!this->at(.rparen)) {
-        if (this->eat(.ellipsis)) {
+    while (!this.at(Tag::rparen)) {
+        if (this.eat(Tag::ellipsis)) {
             *variadic = true;
             break;
         }
-        const auto is_const = this->eat(.kw_const);
+        const auto is_const = this.eat(Tag::kw_const);
         auto is_move = false;
-        if (this->at(.ident) && this->peek().text == "move" && this->peek_at(1).tag == .ident) {
-            _ = this->advance();
+        if (this.at(Tag::ident) && this.peek().text == "move" && this.peek_at(1).tag == Tag::ident) {
+            _ = this.advance();
             is_move = true;
         }
-        const auto saved = this->arrow_only;
-        this->arrow_only = true;
-        const auto ty = this->parse_type()?;
-        this->arrow_only = saved;
-        const auto pt = this->expect(.ident)?;
+        const auto saved = arrow_only;
+        arrow_only = true;
+        const auto ty = this.parse_type()?;
+        arrow_only = saved;
+        const auto pt = this.expect(Tag::ident)?;
         params.push(Param{ .name = pt.text, .ty = ty, .off = pt.off, .mutable = !is_const, .move = is_move })?;
-        if (!this->eat(.comma)) { break; }
+        if (!this.eat(Tag::comma)) { break; }
     }
-    _ = this->expect(.rparen)?;
+    _ = this.expect(Tag::rparen)?;
     return params;
 }
 
 bool Parser::lambda_ahead() {
-    auto i = this->pos;
-    while (i < this->toks.len) {
-        const auto tg = this->toks[i].tag;
-        if (tg == .rbracket) { break; }
-        if (tg != .amp && tg != .ident && tg != .comma) { return false; }
+    auto i = pos;
+    while (i < toks.len) {
+        const auto tg = toks[i].tag;
+        if (tg == Tag::rbracket) { break; }
+        if (tg != Tag::amp && tg != Tag::ident && tg != Tag::comma) { return false; }
         i += 1;
     }
-    if (i + 1 >= this->toks.len) { return false; }
-    return this->toks[i + 1].tag == .lparen;
+    if (i + 1 >= toks.len) { return false; }
+    return toks[i + 1].tag == Tag::lparen;
 }
 
 !Expr* Parser::parse_lambda(Token t) {
-    const auto e = this->ex(.Closure, t)?;
-    auto caps = this->strs();
-    auto cap_offs = List<i64>::init(this->a);
-    while (!this->at(.rbracket)) {
-        _ = this->eat(.amp);
-        const auto ct = this->expect(.ident)?;
+    const auto e = this.ex(EK::Closure, t)?;
+    auto caps = this.strs();
+    auto cap_offs = List<i64>::init(a);
+    while (!this.at(Tag::rbracket)) {
+        _ = this.eat(Tag::amp);
+        const auto ct = this.expect(Tag::ident)?;
         caps.push(ct.text)?;
         cap_offs.push(ct.off)?;
-        if (!this->eat(.comma)) { break; }
+        if (!this.eat(Tag::comma)) { break; }
     }
-    _ = this->expect(.rbracket)?;
+    _ = this.expect(Tag::rbracket)?;
     auto variadic = false;
-    const auto params = this->parse_params_new(t.line, &variadic, "")?;
+    const auto params = this.parse_params_new(t.line, &variadic, "")?;
     TypeExpr* ret = null;
-    if (this->eat(.arrow)) {
-        const auto saved = this->arrow_only;
-        this->arrow_only = true;
-        ret = this->parse_type()?;
-        this->arrow_only = saved;
+    if (this.eat(Tag::arrow)) {
+        const auto saved = arrow_only;
+        arrow_only = true;
+        ret = this.parse_type()?;
+        arrow_only = saved;
     }
-    const auto f = this->a.create<FnDecl>()?;
+    const auto f = a.create<FnDecl>()?;
     *f = FnDecl{
-        .name = "closure", .type_params = this->strs(), .constraints = this->strs(), .params = params, .ret = ret,
-        .body = this->parse_block()?, .line = t.line, .file = this->file, .receiver_params = this->strs(), .captures = caps, .capture_offs = cap_offs
+        .name = "closure", .type_params = this.strs(), .constraints = this.strs(), .params = params, .ret = ret,
+        .body = this.parse_block()?, .line = t.line, .file = file, .receiver_params = this.strs(), .captures = caps, .capture_offs = cap_offs
     };
     f.end_off = f.body.end_off;
     e.func = f;
@@ -254,32 +254,32 @@ bool Parser::lambda_ahead() {
     auto variadic = false;
     auto this_ty = "";
     if (receiver.len > 0 && !is_static) { this_ty = receiver; }
-    auto params = this->parse_params_new(nt.line, &variadic, this_ty)?;
-    const auto is_const = this->eat(.kw_const);
+    auto params = this.parse_params_new(nt.line, &variadic, this_ty)?;
+    const auto is_const = this.eat(Tag::kw_const);
     auto invalidates = false;
     auto borrows = false;
-    while (this->at(.ident) && (this->peek_at(1).tag == .lbrace || this->peek_at(1).tag == .ident)) {
-        const auto w = this->peek().text;
+    while (this.at(Tag::ident) && (this.peek_at(1).tag == Tag::lbrace || this.peek_at(1).tag == Tag::ident)) {
+        const auto w = this.peek().text;
         if (w != "move" && w != "invalidates" && w != "borrows") { break; }
-        _ = this->advance();
-        if (this_ty.len == 0) { this->fail("only a method can use move, invalidates or borrows")?; }
+        _ = this.advance();
+        if (this_ty.len == 0) { this.fail("only a method can use move, invalidates or borrows")?; }
         if (w == "move") { params.items[0].move = true; }
         if (w == "invalidates") { invalidates = true; }
         if (w == "borrows") { borrows = true; }
     }
     auto ret = ret_te;
-    if (ret != null && ret.k == .Name && ret.name == "void" && ret.args.len == 0) { ret = null; }
-    auto rps = List<str>::init(this->a);
+    if (ret != null && ret.k == TEK::Name && ret.name == "void" && ret.args.len == 0) { ret = null; }
+    auto rps = List<str>::init(a);
     rps.append(recv_params)?;
     const auto is_extern = flags == 1;
     const auto is_export = flags == 2;
     Stmt* body = null;
-    if (!is_extern) { body = this->parse_block()?; }
-    const auto f = this->a.create<FnDecl>()?;
+    if (!is_extern) { body = this.parse_block()?; }
+    const auto f = a.create<FnDecl>()?;
     *f = FnDecl{
         .name = nt.text, .type_params = tps, .constraints = cons, .params = params, .ret = ret, .body = body,
         .is_extern = is_extern, .is_export = is_export, .variadic = variadic, .line = nt.line,
-        .file = this->file, .receiver = receiver, .receiver_params = rps, .name_off = nt.off, .receiver_off = recv_off, .is_const = is_const
+        .file = file, .receiver = receiver, .receiver_params = rps, .name_off = nt.off, .receiver_off = recv_off, .is_const = is_const
     };
     f.invalidates = invalidates;
     f.borrows = borrows;
@@ -288,165 +288,167 @@ bool Parser::lambda_ahead() {
 }
 
 bool Parser::async_ahead() {
-    if (!this->at(.ident) || this->peek().text != "async") { return false; }
-    const auto n = this->peek_at(1).tag;
-    if (n == .bang || n == .question || n == .star) { return true; }
-    if (n != .ident) { return false; }
-    const auto m = this->peek_at(2).tag;
-    return m != .lparen && m != .eq && m != .semi && m != .rbrace && m != .comma && m != .coloncolon;
+    if (!this.at(Tag::ident) || this.peek().text != "async") { return false; }
+    const auto n = this.peek_at(1).tag;
+    if (n == Tag::bang || n == Tag::question || n == Tag::star) { return true; }
+    if (n != Tag::ident) { return false; }
+    const auto m = this.peek_at(2).tag;
+    return m != Tag::lparen && m != Tag::eq && m != Tag::semi && m != Tag::rbrace && m != Tag::comma && m != Tag::coloncolon;
 }
 
 bool Parser::await_ahead() {
-    if (!this->at(.ident) || this->peek().text != "await") { return false; }
-    const auto n = this->peek_at(1).tag;
-    if (n == .ident && this->peek_at(1).text == "orelse") { return false; }
-    return n == .ident || n == .int_lit || n == .float_lit || n == .str_lit || n == .char_lit || n == .lparen || n == .kw_true || n == .kw_false || n == .kw_null || n == .kw_sizeof || n == .kw_alignof || n == .kw_match || n == .star;
+    if (!this.at(Tag::ident) || this.peek().text != "await") { return false; }
+    const auto n = this.peek_at(1).tag;
+    if (n == Tag::ident && this.peek_at(1).text == "orelse") { return false; }
+    return n == Tag::ident || n == Tag::int_lit || n == Tag::float_lit || n == Tag::str_lit || n == Tag::char_lit || n == Tag::lparen || n == Tag::kw_true || n == Tag::kw_false || n == Tag::kw_null || n == Tag::kw_sizeof || n == Tag::kw_alignof || n == Tag::kw_match || n == Tag::star;
 }
 
 !void Parser::parse_decl_new(List<Decl>*out) {
-    const auto t = this->peek();
-    auto tps = this->strs();
-    auto cons = this->strs();
+    const auto t = this.peek();
+    auto tps = this.strs();
+    auto cons = this.strs();
     i64 want_align = 0;
-    if (this->at(.ident) && t.text == "align" && this->peek_at(1).tag == .lparen) {
-        _ = this->advance();
-        _ = this->advance();
-        want_align = (parse_int_radix(this->expect(.int_lit)?.text, 0) catch 0) as i64;
-        _ = this->expect(.rparen)?;
+    if (this.at(Tag::ident) && t.text == "align" && this.peek_at(1).tag == Tag::lparen) {
+        _ = this.advance();
+        _ = this.advance();
+        want_align = (parse_int_radix(this.expect(Tag::int_lit)?.text, 0) catch 0) as i64;
+        _ = this.expect(Tag::rparen)?;
     }
-    if (this->at(.kw_template)) {
-        _ = this->advance();
-        tps = this->parse_type_params(&cons)?;
-        if (this->at(.kw_struct) || this->at(.kw_union)) {
-            this->fail("write generic types as 'struct Name<T>'")?;
+    if (this.at(Tag::kw_template)) {
+        _ = this.advance();
+        tps = this.parse_type_params(&cons)?;
+        if (this.at(Tag::kw_struct) || this.at(Tag::kw_union)) {
+            this.fail("write generic types as 'struct Name<T>'")?;
         }
     }
     auto flags = 0;
     auto out_static = false;
     auto is_async = false;
-    while (this->at(.kw_extern) || this->at(.kw_export) || this->at(.kw_static) || this->async_ahead()) {
-        const auto k = this->advance().tag;
-        if (k == .kw_extern) { flags = 1; }
-        if (k == .kw_export) { flags = 2; }
-        if (k == .kw_static) { out_static = true; }
-        if (k == .ident) { is_async = true; }
+    while (this.at(Tag::kw_extern) || this.at(Tag::kw_export) || this.at(Tag::kw_static) || this.async_ahead()) {
+        const auto k = this.advance().tag;
+        if (k == Tag::kw_extern) { flags = 1; }
+        if (k == Tag::kw_export) { flags = 2; }
+        if (k == Tag::kw_static) { out_static = true; }
+        if (k == Tag::ident) { is_async = true; }
     }
-    const auto is_const = this->eat(.kw_const);
-    const auto ty = this->try_type();
-    if (ty == null) { this->fail("expected declaration")?; }
-    if (!this->at(.ident)) { this->fail("expected a name after the type")?; }
-    auto nt = this->advance();
-    if (this->at(.lt)) {
-        auto rps = this->strs();
+    const auto is_const = this.eat(Tag::kw_const);
+    const auto ty = this.try_type();
+    if (ty == null) { this.fail("expected declaration")?; }
+    if (!this.at(Tag::ident)) { this.fail("expected a name after the type")?; }
+    auto nt = this.advance();
+    if (this.at(Tag::lt)) {
+        auto rps = this.strs();
         auto k = 1;
-        while (this->peek_at(k).tag == .ident && (this->peek_at(k + 1).tag == .comma || this->peek_at(k + 1).tag == .gt)) {
-            rps.push(this->peek_at(k).text)?;
-            if (this->peek_at(k + 1).tag == .gt) { break; }
+        while (this.peek_at(k).tag == Tag::ident && (this.peek_at(k + 1).tag == Tag::comma || this.peek_at(k + 1).tag == Tag::gt)) {
+            rps.push(this.peek_at(k).text)?;
+            if (this.peek_at(k + 1).tag == Tag::gt) { break; }
             k += 2;
         }
-        if (this->peek_at(k + 1).tag == .gt && this->peek_at(k + 2).tag == .coloncolon && this->peek_at(k + 3).tag == .ident && this->peek_at(k + 4).tag == .lparen) {
-            this->pos += k + 3;
-            const auto mt = this->advance();
-            const auto f = this->fn_rest(this->strs(), this->strs(), flags, ty, mt, nt.text, rps.slice(), nt.off, out_static)?;
+        if (this.peek_at(k + 1).tag == Tag::gt && this.peek_at(k + 2).tag == Tag::coloncolon && this.peek_at(k + 3).tag == Tag::ident && this.peek_at(k + 4).tag == Tag::lparen) {
+            pos += k + 3;
+            const auto mt = this.advance();
+            const auto f = this.fn_rest(this.strs(), this.strs(), flags, ty, mt, nt.text, rps.slice(), nt.off, out_static)?;
             f.is_async = is_async;
-            out.push(Decl{ .k = .Func, .f = f, .line = t.line })?;
+            f.outside = true;
+            out.push(Decl{ .k = DK::Func, .f = f, .line = t.line })?;
             return;
         }
     }
-    if (this->at(.coloncolon) && this->peek_at(1).tag == .ident && this->peek_at(2).tag == .lparen) {
-        _ = this->advance();
-        const auto mt = this->advance();
-        const auto f = this->fn_rest(tps, cons, flags, ty, mt, nt.text, this->strs().slice(), nt.off, out_static)?;
+    if (this.at(Tag::coloncolon) && this.peek_at(1).tag == Tag::ident && this.peek_at(2).tag == Tag::lparen) {
+        _ = this.advance();
+        const auto mt = this.advance();
+        const auto f = this.fn_rest(tps, cons, flags, ty, mt, nt.text, this.strs().slice(), nt.off, out_static)?;
         f.is_async = is_async;
-        out.push(Decl{ .k = .Func, .f = f, .line = t.line })?;
+        f.outside = true;
+        out.push(Decl{ .k = DK::Func, .f = f, .line = t.line })?;
         return;
     }
-    if (this->at(.lparen) && !is_const) {
-        const auto f = this->fn_rest(tps, cons, flags, ty, nt, "", this->strs().slice(), 0, true)?;
+    if (this.at(Tag::lparen) && !is_const) {
+        const auto f = this.fn_rest(tps, cons, flags, ty, nt, "", this.strs().slice(), 0, true)?;
         f.is_async = is_async;
-        out.push(Decl{ .k = .Func, .f = f, .line = t.line })?;
+        out.push(Decl{ .k = DK::Func, .f = f, .line = t.line })?;
         return;
     }
-    if (is_async) { this->fail("only a function can be async")?; }
-    _ = this->expect(.eq)?;
-    const auto v = this->parse_expr()?;
+    if (is_async) { this.fail("only a function can be async")?; }
+    _ = this.expect(Tag::eq)?;
+    const auto v = this.parse_expr()?;
     auto vty = ty;
-    if (ty.k == .Name && ty.name == "auto" && ty.args.len == 0) { vty = null; }
-    const auto cd = this->a.create<ConstDecl>()?;
+    if (ty.k == TEK::Name && ty.name == "auto" && ty.args.len == 0) { vty = null; }
+    const auto cd = a.create<ConstDecl>()?;
     *cd = ConstDecl{ .name = nt.text, .ty = vty, .value = v, .mutable = !is_const, .line = t.line, .name_off = nt.off, .align = want_align };
-    out.push(Decl{ .k = .Const, .c = cd, .line = t.line })?;
+    out.push(Decl{ .k = DK::Const, .c = cd, .line = t.line })?;
 }
 
 /// true when the next struct member is written C++-style (type first)
 bool Parser::new_member(bool is_union) {
-    if (this->at(.kw_static) || this->at(.kw_const) || this->at(.kw_template)) { return true; }
-    if (is_union && this->at(.ident)) {
-        const auto n = this->peek_at(1).tag;
-        if (n == .comma || n == .semi || n == .rbrace) { return false; }
+    if (this.at(Tag::kw_static) || this.at(Tag::kw_const) || this.at(Tag::kw_template)) { return true; }
+    if (is_union && this.at(Tag::ident)) {
+        const auto n = this.peek_at(1).tag;
+        if (n == Tag::comma || n == Tag::semi || n == Tag::rbrace) { return false; }
     }
     return true;
 }
 
 !void Parser::parse_member_new(str sname, str[] tps, bool is_union, List<Field>*fields, List<Decl>*out) {
-    const auto t = this->peek();
+    const auto t = this.peek();
     auto is_static = false;
     auto is_async = false;
-    auto mtps = this->strs();
-    auto mcons = this->strs();
-    if (this->at(.kw_template)) {
-        _ = this->advance();
-        mtps = this->parse_type_params(&mcons)?;
+    auto mtps = this.strs();
+    auto mcons = this.strs();
+    if (this.at(Tag::kw_template)) {
+        _ = this.advance();
+        mtps = this.parse_type_params(&mcons)?;
     }
-    if (this->at(.ident) && this->peek().text == sname && this->peek_at(1).tag == .lparen) {
-        auto nt = this->advance();
+    if (this.at(Tag::ident) && this.peek().text == sname && this.peek_at(1).tag == Tag::lparen) {
+        auto nt = this.advance();
         nt.text = "init";
-        const auto f = this->fn_rest(mtps, mcons, 0, this->te_name("void")?, nt, sname, tps, t.off, false)?;
-        out.push(Decl{ .k = .Func, .f = f, .line = t.line })?;
+        const auto f = this.fn_rest(mtps, mcons, 0, this.te_name("void")?, nt, sname, tps, t.off, false)?;
+        out.push(Decl{ .k = DK::Func, .f = f, .line = t.line })?;
         return;
     }
-    while (this->at(.kw_static) || this->at(.kw_const) || this->async_ahead()) {
-        const auto k = this->advance().tag;
-        if (k == .kw_static) { is_static = true; }
-        if (k == .ident) { is_async = true; }
+    while (this.at(Tag::kw_static) || this.at(Tag::kw_const) || this.async_ahead()) {
+        const auto k = this.advance().tag;
+        if (k == Tag::kw_static) { is_static = true; }
+        if (k == Tag::ident) { is_async = true; }
     }
-    const auto ty = this->try_type();
-    if (ty == null) { this->fail("expected a member declaration")?; }
-    auto nt = this->expect(.ident)?;
+    const auto ty = this.try_type();
+    if (ty == null) { this.fail("expected a member declaration")?; }
+    auto nt = this.expect(Tag::ident)?;
     if (nt.text == "operator") {
-        const auto ot = this->advance();
+        const auto ot = this.advance();
         const auto on = operator_method(ot.tag);
-        if (on.len == 0) { this->fail("this operator cannot be overloaded")?; }
+        if (on.len == 0) { this.fail("this operator cannot be overloaded")?; }
         nt.text = on;
-        if (on == "op_sub" && this->peek_at(1).tag == .rparen) { nt.text = "op_neg"; }
+        if (on == "op_sub" && this.peek_at(1).tag == Tag::rparen) { nt.text = "op_neg"; }
     }
-    if (this->at(.lparen)) {
-        const auto f = this->fn_rest(mtps, mcons, 0, ty, nt, sname, tps, t.off, is_static)?;
+    if (this.at(Tag::lparen)) {
+        const auto f = this.fn_rest(mtps, mcons, 0, ty, nt, sname, tps, t.off, is_static)?;
         f.is_async = is_async;
-        out.push(Decl{ .k = .Func, .f = f, .line = t.line })?;
+        out.push(Decl{ .k = DK::Func, .f = f, .line = t.line })?;
         return;
     }
-    if (is_async) { this->fail("only a function can be async")?; }
+    if (is_async) { this.fail("only a function can be async")?; }
     Expr* init = null;
-    if (this->eat(.eq)) { init = this->parse_expr()?; }
+    if (this.eat(Tag::eq)) { init = this.parse_expr()?; }
     fields.push(Field{ .name = nt.text, .ty = ty, .off = nt.off, .init = init })?;
-    if (!this->at(.rbrace)) { _ = this->expect(.semi)?; }
+    if (!this.at(Tag::rbrace)) { _ = this.expect(Tag::semi)?; }
 }
 
 // ------------------------------------------------------------ statements
 !Stmt* Parser::parse_decl_stmt_new(Token t, bool require) {
-    const auto is_const = this->eat(.kw_const);
-    const auto ty = this->try_type();
-    if (ty == null) { this->fail("expected a type")?; }
-    const auto nt = this->expect(.ident)?;
-    const auto s = this->st(.Let, t)?;
+    const auto is_const = this.eat(Tag::kw_const);
+    const auto ty = this.try_type();
+    if (ty == null) { this.fail("expected a type")?; }
+    const auto nt = this.expect(Tag::ident)?;
+    const auto s = this.st(SK::Let, t)?;
     s.name = nt.text;
     s.name_off = nt.off;
     s.mutable = !is_const;
-    if (!(ty.k == .Name && ty.name == "auto" && ty.args.len == 0)) { s.ty = ty; }
-    if (this->eat(.eq)) { s.e = this->parse_expr()?; }
+    if (!(ty.k == TEK::Name && ty.name == "auto" && ty.args.len == 0)) { s.ty = ty; }
+    if (this.eat(Tag::eq)) { s.e = this.parse_expr()?; }
     if (s.ty == null && s.e == null) {
-        eprintln("{this->file}:{t.line}: error: '{s.name}' needs a type or initializer");
-        show_source(this->file, t.line, t.off);
+        eprintln("{file}:{t.line}: error: '{s.name}' needs a type or initializer");
+        show_source(file, t.line, t.off);
         return error.ParseFailed;
     }
     return s;
@@ -454,29 +456,29 @@ bool Parser::new_member(bool is_union) {
 
 /// `Type name = e;` / `Type name;` / `auto name = e;`, or null (position restored) when it is not a declaration
 !Stmt* Parser::try_decl_stmt(Token t) {
-    if (this->await_ahead()) { return null; }
-    const auto save = this->pos;
-    const auto ty = this->try_type();
+    if (this.await_ahead()) { return null; }
+    const auto save = pos;
+    const auto ty = this.try_type();
     if (ty == null) { return null; }
-    if (!this->at(.ident)) {
-        this->pos = save;
+    if (!this.at(Tag::ident)) {
+        pos = save;
         return null;
     }
-    const auto after = this->peek_at(1).tag;
-    if (after != .eq && after != .semi && after != .rbrace) {
-        this->pos = save;
+    const auto after = this.peek_at(1).tag;
+    if (after != Tag::eq && after != Tag::semi && after != Tag::rbrace) {
+        pos = save;
         return null;
     }
-    this->pos = save;
-    return this->parse_decl_stmt_new(t, false);
+    pos = save;
+    return this.parse_decl_stmt_new(t, false);
 }
 
 !Stmt* Parser::incr_stmt(Token t, Expr* target, bool up) {
-    const auto s = this->st(.Assign, t)?;
-    s.op = .plus_eq;
-    if (!up) { s.op = .minus_eq; }
+    const auto s = this.st(SK::Assign, t)?;
+    s.op = Tag::plus_eq;
+    if (!up) { s.op = Tag::minus_eq; }
     s.e2 = target;
-    const auto one = this->ex(.IntLit, t)?;
+    const auto one = this.ex(EK::IntLit, t)?;
     one.ival = 1;
     s.e = one;
     return s;
@@ -484,181 +486,142 @@ bool Parser::new_member(bool is_union) {
 
 /// for (auto x : seq) / for (T i : a..b) / for (T i = a; i < b; i++)
 !Stmt* Parser::parse_zip_clause(Token t) {
-    const auto s = this->st(.ForEach, t)?;
-    if (this->at(.ident) && this->peek().text == "auto" && this->peek_at(1).tag == .lbracket) {
-        _ = this->advance();
-        _ = this->advance();
-        const auto index = this->expect(.ident)?;
-        _ = this->expect(.comma)?;
-        const auto value = this->expect(.ident)?;
-        _ = this->expect(.rbracket)?;
+    const auto s = this.st(SK::ForEach, t)?;
+    if (this.at(Tag::ident) && this.peek().text == "auto" && this.peek_at(1).tag == Tag::lbracket) {
+        _ = this.advance();
+        _ = this.advance();
+        const auto index = this.expect(Tag::ident)?;
+        _ = this.expect(Tag::comma)?;
+        const auto value = this.expect(Tag::ident)?;
+        _ = this.expect(Tag::rbracket)?;
         s.has_idx = true;
         s.idx = index.text;
         s.idx_off = index.off;
         s.name = value.text;
         s.name_off = value.off;
     } else {
-        const auto ty = this->try_type();
-        if (ty == null) { this->fail("expected a declaration in a paired for loop")?; }
-        const auto value = this->expect(.ident)?;
+        const auto ty = this.try_type();
+        if (ty == null) { this.fail("expected a declaration in a paired for loop")?; }
+        const auto value = this.expect(Tag::ident)?;
         s.name = value.text;
         s.name_off = value.off;
     }
-    _ = this->expect(.colon)?;
-    s.e = this->parse_expr()?;
-    if (this->eat(.dotdot)) {
-        if (s.has_idx) { this->fail("a range cannot use an indexed binding")?; }
-        s.k = .ForRange;
-        s.e2 = this->parse_expr()?;
+    _ = this.expect(Tag::colon)?;
+    s.e = this.parse_expr()?;
+    if (this.eat(Tag::dotdot)) {
+        if (s.has_idx) { this.fail("a range cannot use an indexed binding")?; }
+        s.k = SK::ForRange;
+        s.e2 = this.parse_expr()?;
     }
     return s;
 }
 
 !Stmt* Parser::finish_for_clause(Token t, Stmt* first) {
-    if (!this->eat(.comma)) {
-        _ = this->expect(.rparen)?;
-        first.body = this->parse_block()?;
+    if (!this.eat(Tag::comma)) {
+        _ = this.expect(Tag::rparen)?;
+        first.body = this.parse_block()?;
         return first;
     }
-    const auto zip = this->st(.ForZip, t)?;
+    const auto zip = this.st(SK::ForZip, t)?;
     zip.stmts.push(first)?;
     while (true) {
-        zip.stmts.push(this->parse_zip_clause(t)?)?;
-        if (!this->eat(.comma)) { break; }
+        zip.stmts.push(this.parse_zip_clause(t)?)?;
+        if (!this.eat(Tag::comma)) { break; }
     }
-    _ = this->expect(.rparen)?;
-    zip.body = this->parse_block()?;
+    _ = this.expect(Tag::rparen)?;
+    zip.body = this.parse_block()?;
     return zip;
 }
 
 !Stmt* Parser::parse_for_new(Token t) {
-    _ = this->expect(.lparen)?;
-    const auto save = this->pos;
-    if (this->at(.ident) && this->peek().text == "auto" && this->peek_at(1).tag == .lbracket && this->peek_at(2).tag == .ident && this->peek_at(3).tag == .comma) {
-        _ = this->advance();
-        _ = this->advance();
-        const auto it = this->advance();
-        _ = this->advance();
-        const auto xt = this->expect(.ident)?;
-        _ = this->expect(.rbracket)?;
-        _ = this->expect(.colon)?;
-        const auto s = this->st(.ForEach, t)?;
-        s.e = this->parse_expr()?;
+    _ = this.expect(Tag::lparen)?;
+    const auto save = pos;
+    if (this.at(Tag::ident) && this.peek().text == "auto" && this.peek_at(1).tag == Tag::lbracket && this.peek_at(2).tag == Tag::ident && this.peek_at(3).tag == Tag::comma) {
+        _ = this.advance();
+        _ = this.advance();
+        const auto it = this.advance();
+        _ = this.advance();
+        const auto xt = this.expect(Tag::ident)?;
+        _ = this.expect(Tag::rbracket)?;
+        _ = this.expect(Tag::colon)?;
+        const auto s = this.st(SK::ForEach, t)?;
+        s.e = this.parse_expr()?;
         s.idx = it.text;
         s.idx_off = it.off;
         s.has_idx = true;
         s.name = xt.text;
         s.name_off = xt.off;
-        return this->finish_for_clause(t, s);
+        return this.finish_for_clause(t, s);
     }
-    const auto ty = this->try_type();
-    if (ty == null || !this->at(.ident)) {
-        this->pos = save;
-        this->fail("expected a declaration in 'for ('")?;
+    const auto ty = this.try_type();
+    if (ty == null || !this.at(Tag::ident)) {
+        pos = save;
+        this.fail("expected a declaration in 'for ('")?;
     }
-    const auto nt = this->advance();
-    if (this->eat(.colon)) {
-        const auto e = this->parse_expr()?;
-        if (this->eat(.dotdot)) {
-            const auto s = this->st(.ForRange, t)?;
+    const auto nt = this.advance();
+    if (this.eat(Tag::colon)) {
+        const auto e = this.parse_expr()?;
+        if (this.eat(Tag::dotdot)) {
+            const auto s = this.st(SK::ForRange, t)?;
             s.name = nt.text;
             s.name_off = nt.off;
             s.e = e;
-            s.e2 = this->parse_expr()?;
-            return this->finish_for_clause(t, s);
+            s.e2 = this.parse_expr()?;
+            return this.finish_for_clause(t, s);
         }
-        const auto s = this->st(.ForEach, t)?;
+        const auto s = this.st(SK::ForEach, t)?;
         s.e = e;
         s.name = nt.text;
         s.name_off = nt.off;
-        return this->finish_for_clause(t, s);
+        return this.finish_for_clause(t, s);
     }
-    _ = this->expect(.eq)?;
-    const auto lo = this->parse_expr()?;
-    _ = this->expect(.semi)?;
-    const auto c = this->parse_expr()?;
-    _ = this->expect(.semi)?;
-    auto ok = c.k == .Binary && (c.op == .lt || c.op == .le) && c.l.k == .Ident && c.l.name == nt.text;
-    auto step_ok = false;
-    if (this->at(.ident) && this->peek().text == nt.text && this->peek_at(1).tag == .plusplus) {
-        _ = this->advance();
-        _ = this->advance();
-        step_ok = true;
-    } else if (this->at(.plusplus) && this->peek_at(1).text == nt.text) {
-        _ = this->advance();
-        _ = this->advance();
-        step_ok = true;
-    } else if (this->at(.ident) && this->peek().text == nt.text && this->peek_at(1).tag == .plus_eq && this->peek_at(2).tag == .int_lit && this->peek_at(2).text == "1") {
-        _ = this->advance();
-        _ = this->advance();
-        _ = this->advance();
-        step_ok = true;
-    }
-    if (!ok || !step_ok) {
-        if (this->pos > 0) { this->pos -= 1; }
-        this->fail("this for loop is not of the form for (T i = a; i < b; i++); use while for other loops")?;
-    }
-    _ = this->expect(.rparen)?;
-    const auto s = this->st(.ForRange, t)?;
-    s.name = nt.text;
-    s.name_off = nt.off;
-    s.e = lo;
-    s.e2 = c.r;
-    if (c.op == .le) {
-        const auto plus = this->ex(.Binary, t)?;
-        plus.op = .plus;
-        plus.l = c.r;
-        const auto one = this->ex(.IntLit, t)?;
-        one.ival = 1;
-        plus.r = one;
-        s.e2 = plus;
-    }
-    s.body = this->parse_block()?;
-    return s;
+    u8[256] mb;
+    this.fail(bprint(mb[..], "write the loop as 'for (auto {nt.text} : a..b)', or use while") catch "write the loop as 'for (auto i : a..b)'")?;
+    return null;
 }
 
 struct IfaceMethod { str ret; str name; List<str> ptypes; List<str> pnames; }
 
 /// `interface Name { R m(A a); }` becomes a vtable struct plus a two-word struct `Name { void* data; NameVtable* vt; }` with dispatching methods
 !void Parser::parse_interface(Token t, List<Decl>*out) {
-    _ = this->advance();
-    const auto nt = this->expect(.ident)?;
+    _ = this.advance();
+    const auto nt = this.expect(Tag::ident)?;
     const auto name = nt.text;
-    _ = this->expect(.lbrace)?;
-    auto methods = List<IfaceMethod>::init(this->a);
-    while (!this->at(.rbrace) && !this->at(.eof)) {
-        auto ts = List<Token>::init(this->a);
-        while (!this->at(.semi) && !this->at(.rbrace) && !this->at(.eof)) { ts.push(this->advance())?; }
-        _ = this->eat(.semi);
+    _ = this.expect(Tag::lbrace)?;
+    auto methods = List<IfaceMethod>::init(a);
+    while (!this.at(Tag::rbrace) && !this.at(Tag::eof)) {
+        auto ts = List<Token>::init(a);
+        while (!this.at(Tag::semi) && !this.at(Tag::rbrace) && !this.at(Tag::eof)) { ts.push(this.advance())?; }
+        _ = this.eat(Tag::semi);
         if (ts.len == 0) { continue; }
         auto lp = 0;
-        while (lp < ts.len && ts.get(lp).tag != .lparen) { lp += 1; }
-        if (lp < 2 || lp >= ts.len) { this->fail("expected a method declaration like 'R name(T a);' in an interface")?; }
-        auto m = IfaceMethod{ .ret = "", .name = ts.get(lp - 1).text, .ptypes = this->strs(), .pnames = this->strs() };
-        auto rb = List<u8>::init(this->a);
+        while (lp < ts.len && ts.get(lp).tag != Tag::lparen) { lp += 1; }
+        if (lp < 2 || lp >= ts.len) { this.fail("expected a method declaration like 'R name(T a);' in an interface")?; }
+        auto m = IfaceMethod{ .ret = "", .name = ts.get(lp - 1).text, .ptypes = this.strs(), .pnames = this.strs() };
+        auto rb = List<u8>::init(a);
         for (auto i : 0..lp - 1) {
             if (i > 0) { rb.push(' ')?; }
             rb.append(ts.get(i).text)?;
         }
         m.ret = rb.slice();
         auto depth = 0;
-        auto cur = List<Token>::init(this->a);
+        auto cur = List<Token>::init(a);
         auto k = lp + 1;
         while (k < ts.len) {
             const auto tk = ts.get(k);
             auto close = false;
-            match tk.tag {
-                .lparen, .lt => depth += 1;
-                .gt => depth -= 1;
-                .shr => depth -= 2;
-                .rparen => {
+            match (tk.tag) {
+                Tag::lparen, Tag::lt => depth += 1;
+                Tag::gt => depth -= 1;
+                Tag::shr => depth -= 2;
+                Tag::rparen => {
                     if (depth == 0) { close = true; } else { depth -= 1; }
                 }
                 _ => {}
             }
-            if (close || (tk.tag == .comma && depth == 0)) {
+            if (close || (tk.tag == Tag::comma && depth == 0)) {
                 if (cur.len > 0) {
-                    auto tb = List<u8>::init(this->a);
+                    auto tb = List<u8>::init(a);
                     for (auto i : 0..cur.len - 1) {
                         if (i > 0) { tb.push(' ')?; }
                         tb.append(cur.get(i).text)?;
@@ -666,7 +629,7 @@ struct IfaceMethod { str ret; str name; List<str> ptypes; List<str> pnames; }
                     m.ptypes.push(tb.slice())?;
                     m.pnames.push(cur.get(cur.len - 1).text)?;
                 }
-                cur = List<Token>::init(this->a);
+                cur = List<Token>::init(a);
                 if (close) { break; }
             } else {
                 cur.push(tk)?;
@@ -675,9 +638,9 @@ struct IfaceMethod { str ret; str name; List<str> ptypes; List<str> pnames; }
         }
         methods.push(m)?;
     }
-    if (this->at(.eof)) { this->fail("unexpected end of file in an interface")?; }
-    _ = this->expect(.rbrace)?;
-    auto b = List<u8>::init(this->a);
+    if (this.at(Tag::eof)) { this.fail("unexpected end of file in an interface")?; }
+    _ = this.expect(Tag::rbrace)?;
+    auto b = List<u8>::init(a);
     sprint(&b, "struct {name}Vtable {{ ")?;
     for (auto mi : 0..methods.len) {
         const auto m = &methods.items[mi];
@@ -695,21 +658,21 @@ struct IfaceMethod { str ret; str name; List<str> ptypes; List<str> pnames; }
         }
         b.append(") \{ ")?;
         if (m.ret != "void") { b.append("return ")?; }
-        sprint(&b, "this->vt->{m.name}(this->data")?;
+        sprint(&b, "this.vt.{m.name}(this.data")?;
         for (auto pn : m.pnames) { sprint(&b, ", {pn}")?; }
         b.append("); } ")?;
     }
     b.append("}\n")?;
-    auto toks = tokenize(this->a, b.slice(), this->file)?;
+    auto toks = tokenize(a, b.slice(), file)?;
     for (auto k : 0..toks.len) {
         toks.items[k].line = t.line;
         toks.items[k].off = t.off;
     }
-    auto sub = new_parser(this->a, toks.slice(), this->file);
-    sub.aliases = share_list(&this->aliases);
+    auto sub = new_parser(a, toks.slice(), file);
+    sub.aliases = share_list(&aliases);
     const auto decls = sub.parse_file()?;
     for (auto d : decls) {
-        if (d.k == .Struct && d.s.name == name) { d.s.is_iface = true; }
+        if (d.k == DK::Struct && d.s.name == name) { d.s.is_iface = true; }
         out.push(d)?;
     }
 }

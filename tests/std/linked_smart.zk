@@ -147,12 +147,12 @@ test "weak rc expires after the last strong owner" {
         assert(cleaned == 0);
         upgraded.deinit();
         assert(cleaned == 1 && dbg.live == 1);
-        assert(weak.upgrade() is .None);
+        assert(weak.upgrade() is Option::None);
         weak.deinit();
-        assert(dbg.live == 1 && another.upgrade() is .None);
+        assert(dbg.live == 1 && another.upgrade() is Option::None);
         auto expired_clone = another.clone();
         another.deinit();
-        assert(dbg.live == 1 && expired_clone.upgrade() is .None);
+        assert(dbg.live == 1 && expired_clone.upgrade() is Option::None);
         expired_clone.deinit();
         assert(dbg.live == 0);
     }
@@ -167,7 +167,7 @@ test "rc and arc weak types coexist" {
     auto atomic = arc.downgrade();
     rc.deinit();
     arc.deinit();
-    assert(single.upgrade() is .None && atomic.upgrade() is .None);
+    assert(single.upgrade() is Option::None && atomic.upgrade() is Option::None);
     single.deinit();
     atomic.deinit();
 }

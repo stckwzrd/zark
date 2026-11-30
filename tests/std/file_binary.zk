@@ -6,13 +6,13 @@ import "std/path" as path;
 test "binary formats and boundaries" {
     u8[8] data;
     auto w = binary::Writer::init(data[..]);
-    w.write_uint(0x1234, 2, .Big)?;
-    w.write_uint(0x12345678, 4, .Little)?;
+    w.write_uint(0x1234, 2, binary::Endian::Big)?;
+    w.write_uint(0x12345678, 4, binary::Endian::Little)?;
     assert(data[0] == 0x12 && data[1] == 0x34 && data[2] == 0x78 && data[5] == 0x12);
     auto r = binary::Reader::init(data[0..6]);
-    assert(r.read_uint(2, .Big)? == 0x1234 && r.read_uint(4, .Little)? == 0x12345678);
-    _ = r.read_uint(1, .Big) catch |e| { assert(e == error.EndOfStream && r.pos == 6); 0 };
-    w.write_uint(256, 1, .Big) catch |e| { assert(e == error.Overflow && w.pos == 6); };
+    assert(r.read_uint(2, binary::Endian::Big)? == 0x1234 && r.read_uint(4, binary::Endian::Little)? == 0x12345678);
+    _ = r.read_uint(1, binary::Endian::Big) catch |e| { assert(e == error.EndOfStream && r.pos == 6); 0 };
+    w.write_uint(256, 1, binary::Endian::Big) catch |e| { assert(e == error.Overflow && w.pos == 6); };
 }
 
 test "stream text and binary data" {
@@ -44,12 +44,12 @@ test "stream text and binary data" {
 test "binary widths, exact capacity and failed operations" {
     u8[8] data;
     auto w = binary::Writer::init(data[..]);
-    w.write_uint(0xffffffffffffffff, 8, .Big)?;
+    w.write_uint(0xffffffffffffffff, 8, binary::Endian::Big)?;
     assert(w.remaining() == 0);
-    w.write_uint(0, 1, .Little) catch |e| { assert(e == error.NoSpace && w.pos == 8); };
+    w.write_uint(0, 1, binary::Endian::Little) catch |e| { assert(e == error.NoSpace && w.pos == 8); };
     auto r = binary::Reader::init(data[..]);
-    assert(r.read_uint(8, .Big)? == 0xffffffffffffffff);
-    _ = r.read_uint(0, .Little) catch |e| { assert(e == error.InvalidWidth && r.pos == 8); 0 };
+    assert(r.read_uint(8, binary::Endian::Big)? == 0xffffffffffffffff);
+    _ = r.read_uint(0, binary::Endian::Little) catch |e| { assert(e == error.InvalidWidth && r.pos == 8); 0 };
 }
 
 test "file reads raw bytes in small chunks" {

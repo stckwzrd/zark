@@ -17,7 +17,7 @@ void greet(str name) {
 }
 
 void main() {
-    println(add(2, 3));
+    println("{add(2, 3)}");
     greet("world");
 }
 ```
@@ -38,7 +38,7 @@ bool odd(i64 n) {
 }
 
 void main() {
-    println(even(10), odd(7), even(7));
+    println("{even(10)} {odd(7)} {even(7)}");
 }
 ```
 
@@ -52,7 +52,7 @@ There must be exactly as many arguments as parameters. There are no default valu
 i64 f(i64 a, i64 b) { return a; }
 
 void main() {
-    println(f(1));
+    println("{f(1)}");
 }
 ```
 
@@ -63,7 +63,7 @@ i64 double(i64 x) { return x * 2; }
 
 void main() {
     const u8 small = 21;
-    println(double(small));
+    println("{double(small)}");
 }
 ```
 
@@ -72,7 +72,7 @@ i32 double(i32 x) { return x * 2; }
 
 void main() {
     const i64 big = 21;
-    println(double(big));
+    println("{double(big)}");
 }
 ```
 
@@ -97,7 +97,7 @@ void main() {
     bump(&n);
     auto arr = [0, 0, 0];
     fill(arr[..], 7);
-    println(n, arr);
+    println("{n} {arr}");
 }
 ```
 
@@ -150,7 +150,7 @@ i64 sign(i64 x) {
     if (x > 0) { return 1; }
 }
 
-void main() { println(sign(5)); }
+void main() { println("{sign(5)}"); }
 ```
 
 ### Several results
@@ -166,7 +166,7 @@ DivMod divmod(i64 a, i64 b) {
 
 void main() {
     const auto d = divmod(17, 5);
-    println(d.q, d.r);
+    println("{d.q} {d.r}");
 }
 ```
 
@@ -186,7 +186,7 @@ i64 fib(i64 n) {
 }
 
 void main() {
-    println(fact(10), fib(20));
+    println("{fact(10)} {fib(20)}");
 }
 ```
 
@@ -210,8 +210,8 @@ A result of the form `!T` means "a value or an error", and `?T` means "a value o
 }
 
 void main() {
-    println(safe_div(10, 2) catch -1, safe_div(1, 0) catch -1);
-    println(find([4, 5, 6], 6) orelse -1, find([4], 9) orelse -1);
+    println("{safe_div(10, 2) catch -1} {safe_div(1, 0) catch -1}");
+    println("{find([4, 5, 6], 6) orelse -1} {find([4], 9) orelse -1}");
 }
 ```
 
@@ -238,10 +238,10 @@ template<T> T zero() {
 void main() {
     const auto nums = [10, 20];
     const auto words = ["a", "b"];
-    println(first(nums[..]), first(words[..]));
-    println(first<i64>([7, 8]));
-    println(pair_size(1, 2.0), pair_size<u8, i64>(1, 2));
-    println(zero<i64>(), zero<f64>());
+    println("{first(nums[..])} {first(words[..])}");
+    println("{first<i64>([7, 8])}");
+    println("{pair_size(1, 2.0)} {pair_size<u8, i64>(1, 2)}");
+    println("{zero<i64>()} {zero<f64>()}");
 }
 ```
 
@@ -255,7 +255,7 @@ template<T> T add(T a, T b) {
 }
 
 void main() {
-    println(add("a", "b"));
+    println("{add("a", "b")}");
 }
 ```
 
@@ -284,10 +284,10 @@ template<T: Num> T sum(T[] xs) {
 }
 
 void main() {
-    println(largest(3, 9), largest(2.5, 1.5));
+    println("{largest(3, 9)} {largest(2.5, 1.5)}");
     const auto ints = [1, 2, 3];
     const auto fs = [0.5, 0.25];
-    println(sum(ints[..]), sum(fs[..]));
+    println("{sum(ints[..])} {sum(fs[..])}");
 }
 ```
 
@@ -300,7 +300,7 @@ template<T: Ord> T largest(T a, T b) {
 }
 
 void main() {
-    println(largest("a", "b"));
+    println("{largest("a", "b")}");
 }
 ```
 
@@ -321,11 +321,11 @@ i64 apply_twice(fn(i64) -> i64 f, i64 x) {
 }
 
 void main() {
-    println(apply_twice(inc, 5), apply_twice(dbl, 5));
+    println("{apply_twice(inc, 5)} {apply_twice(dbl, 5)}");
     fn(i64) -> i64 op = inc;
-    println(op(1));
+    println("{op(1)}");
     op = dbl;
-    println(op(1));
+    println("{op(1)}");
 }
 ```
 
@@ -334,7 +334,7 @@ Such a value is just an address. It can be `null`:
 ```zark run
 void main() {
     fn(i64) -> i64 f = null;
-    println(f == null);
+    println("{f == null}");
 }
 ```
 
@@ -356,7 +356,7 @@ bool desc(i64 a, i64 b) { return a > b; }
 void main() {
     auto v = [3, 1, 2];
     bubble_sort(v[..], desc);
-    println(v);
+    println("{v}");
 }
 ```
 
@@ -374,7 +374,7 @@ void main() {
     const auto add = [&k](i64 x) -> i64 {
         return x + k;
     };
-    println(apply(add, 1), apply(add, 2));
+    println("{apply(add, 1)} {apply(add, 2)}");
 }
 ```
 
@@ -392,7 +392,7 @@ void main() {
     };
     acc(5);
     acc(7);
-    println(total);
+    println("{total}");
 
     auto n = 1;
     const auto show = [&n]() {
@@ -435,7 +435,7 @@ i64 apply(fn[](i64) -> i64 f, i64 x) { return f(x); }
 i64 dbl(i64 x) { return x * 2; }
 
 void main() {
-    println(apply(dbl, 5));
+    println("{apply(dbl, 5)}");
 }
 ```
 
@@ -457,7 +457,7 @@ The functions of the standard library live in the same namespace as yours. You c
 i64 max(i64 a, i64 b) { return a; }
 
 void main() {
-    println(max(1, 2));
+    println("{max(1, 2)}");
 }
 ```
 

@@ -45,7 +45,7 @@ import "shapes.h" as sh;
 void main() {
     auto s = sh::Shape{ .kind = sh::SHAPE_BOX, .size = 3.0 };
     s.pos = sh::vec2_add(sh::Vec2{ .x = 1.0, .y = 2.0 }, sh::Vec2{ .x = 0.5, .y = 0.5 });
-    println(sh::shape_area(&s), s.pos.x, s.pos.y, sh::SHAPES_MAX, sh::sq(4.0));
+    println("{sh::shape_area(&s)} {s.pos.x} {s.pos.y} {sh::SHAPES_MAX} {sh::sq(4.0)}");
 }
 ```
 
@@ -140,12 +140,12 @@ import "shapes.hpp" as sh;
 !void main() {
     const auto a = sh::shapes_Vec(1.0, 2.0);
     const auto b = a + sh::shapes_Vec(3.0, 4.0);
-    println(b.x, b.y, sh::shapes::dot(a, b), sh::shapes_Kind_Box);
-    println(sh::shapes::scale_f32_f32(1.5, 4.0), sh::shapes::scale_f32_f32_1(1.5));
+    println("{b.x} {b.y} {sh::shapes::dot(a, b)} {sh::shapes_Kind_Box}");
+    println("{sh::shapes::scale_f32_f32(1.5, 4.0)} {sh::shapes::scale_f32_f32_1(1.5)}");
 
     auto c = sh::shapes_Counter::create(c_allocator(), 10)?;
     defer c.deinit();
-    println(c.get().next(), c.get().next(), sh::shapes_Counter::alive());
+    println("{c.get().next()} {c.get().next()} {sh::shapes_Counter::alive()}");
 }
 ```
 
@@ -225,7 +225,7 @@ void main() {
     auto s = st::Stack_i32{};
     s.push(4);
     s.push(5);
-    println(s.pop(), s.pop(), st::twice(1.5));
+    println("{s.pop()} {s.pop()} {st::twice(1.5)}");
 }
 ```
 
@@ -258,9 +258,9 @@ struct App {
 
     const auto timing = bprint(line[..], "{1.0 / dt as f64:.1} FPS") catch "";
     ig::ImGui::Text(timing.ptr);
-    if (ig::ImGui::Button_1("Click me")) { app->clicks += 1; }
-    ig::ImGui::InputText("name", &app->name[0], 64, 0, null, null);
-    ig::ImGui::SliderFloat("frequency", &app->freq, 0.1, 5.0, "%.2f", 0);
+    if (ig::ImGui::Button_1("Click me")) { app.clicks += 1; }
+    ig::ImGui::InputText("name", &app.name[0], 64, 0, null, null);
+    ig::ImGui::SliderFloat("frequency", &app.freq, 0.1, 5.0, "%.2f", 0);
 
     const auto dl = ig::ImGui::GetWindowDrawList();
     const auto p = ig::ImGui::GetCursorScreenPos();
@@ -279,11 +279,11 @@ struct App {
 !void main() {
     ig::ImGui::CreateContext(null);
     const auto io = ig::ImGui::GetIO();
-    io->IniFilename = null;
+    io.IniFilename = null;
     ig::ImGui::StyleColorsDark(null);
     auto app = App{ .freq = 1.0 };
     ig::ImGui::NewFrame();
-    panel(&app, io->DeltaTime)?;
+    panel(&app, io.DeltaTime)?;
     ig::ImGui::Render();
 }
 ```
@@ -331,7 +331,7 @@ extern u64 strlen(u8* s);
 
 void main() {
     puts("hello from C");
-    println(atoi("41") + 1, strlen("abcd"));
+    println("{atoi("41") + 1} {strlen("abcd")}");
 }
 ```
 
@@ -395,10 +395,10 @@ void main() {
     const auto p = getenv("PATH");
     if (p != null) {
         const auto s = cstr(p);
-        println(s.len > 0);
+        println("{s.len > 0}");
     }
     const auto q = getenv("THIS_IS_NOT_SET");
-    println(q == null);
+    println("{q == null}");
 }
 ```
 
@@ -410,7 +410,7 @@ Any Zark pointer converts to `void*` and back **implicitly**; to other pointer t
 void main() {
     i64 x = 258;
     const auto p = &x as *u8;
-    println(p[0], p[1]);
+    println("{p[0]} {p[1]}");
 }
 ```
 
@@ -422,7 +422,7 @@ extern void* memset(void* dst, i32 c, u64 n);
 void main() {
     u8[8] buf;
     memset(buf[..].ptr as *void, 65, 4);
-    println(buf);
+    println("{buf}");
 }
 ```
 
@@ -469,9 +469,9 @@ extern void vec3_scale(Vec3* v, f64 k);
 void main() {
     auto a = Vec3{ .x = 1.0, .y = 2.0, .z = 3.0 };
     auto b = Vec3{ .x = 4.0, .y = 5.0, .z = 6.0 };
-    println(vec3_dot(&a, &b));
+    println("{vec3_dot(&a, &b)}");
     vec3_scale(&a, 10.0);
-    println(a);
+    println("{a}");
 }
 ```
 
@@ -493,8 +493,8 @@ extern Vector2 v2_add(Vector2 a, Vector2 b);
 extern Color fade(Color c, f32 k);
 
 void main() {
-    println(v2_add(Vector2{ .x = 1.0, .y = 2.0 }, Vector2{ .x = 3.0, .y = 4.0 }));
-    println(fade(Color{ .r = 255, .g = 128, .b = 0, .a = 200 }, 0.5));
+    println("{v2_add(Vector2{ .x = 1.0, .y = 2.0 }, Vector2{ .x = 3.0, .y = 4.0 })}");
+    println("{fade(Color{ .r = 255, .g = 128, .b = 0, .a = 200 }, 0.5)}");
 }
 ```
 
@@ -521,8 +521,8 @@ extern f64 area(Shape s);
 extern Shape unit_box();
 
 void main() {
-    println(area(Shape::Circle(2.0)), area(Shape::Rect(Box{ .w = 2.0, .h = 5.0 })));
-    println(unit_box() is .Rect);
+    println("{area(Shape::Circle(2.0))} {area(Shape::Rect(Box{ .w = 2.0, .h = 5.0 }))}");
+    println("{unit_box() is Shape::Rect}");
 }
 ```
 
@@ -563,16 +563,16 @@ import "dev.h" as dev;
 
 void main() {
     *dev::dev_count_ptr() += 1;
-    println(*dev::dev_count_ptr(), dev::dev_tick(8), cstr(*dev::dev_name_ptr()));
+    println("{*dev::dev_count_ptr()} {dev::dev_tick(8)} {cstr(*dev::dev_name_ptr())}");
 
     dev::flags f;
     f.set_ready(1);
     f.set_mode(5);
     f.set_level(-3);
-    println(f.get_ready(), f.get_mode(), f.get_level(), sizeof(dev::flags));
+    println("{f.get_ready()} {f.get_mode()} {f.get_level()} {sizeof(dev::flags)}");
 
     const auto v = dev::Vec4{ .x = 1.0, .y = 2.0, .z = 3.0, .w = 4.0 };
-    println(alignof(dev::Vec4), dev::vec4_sum(v));
+    println("{alignof(dev::Vec4)} {dev::vec4_sum(v)}");
 }
 ```
 
@@ -658,7 +658,7 @@ export i64 zark_square(i64 x) {
 }
 
 void main() {
-    println(c_sum_squares(10));
+    println("{c_sum_squares(10)}");
 }
 ```
 
@@ -682,7 +682,7 @@ i32 cmp(void* a, void* b) {
 void main() {
     auto xs = [5, 3, 9, 1, 7];
     qsort(xs[..] as *void, 5, 8, cmp);
-    println(xs);
+    println("{xs}");
 }
 ```
 
@@ -723,7 +723,7 @@ void main() {
     for (auto x : [5.0, 1.0, 9.0, 3.0, 7.0]) {
         engine_push(e, x);
     }
-    println(engine_median(e));
+    println("{engine_median(e)}");
 }
 ```
 

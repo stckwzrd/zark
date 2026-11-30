@@ -12,10 +12,10 @@ struct Yield1 {
     bool done;
 
     Poll<bool> poll(Context* cx) {
-        if (this->done) { return .Ready(true); }
-        this->done = true;
+        if (done) { return Poll::Ready(true); }
+        done = true;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -29,12 +29,12 @@ async i64 with_yield() {
     defer ex.deinit();
     auto a = add(1, 2);
     i64 r1 = ex.block_on(&a)?;
-    println(r1);
+    println("{r1}");
     auto c = chain();
     i64 r2 = ex.block_on(&c)?;
-    println(r2);
+    println("{r2}");
     auto w = with_yield();
     i64 r3 = ex.block_on(&w)?;
-    println(r3);
-    println(sizeof(chain()) > 0);
+    println("{r3}");
+    println("{sizeof(chain()) > 0}");
 }

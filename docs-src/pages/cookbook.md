@@ -19,7 +19,7 @@ void main() {
         } else if (i % 5 == 0) {
             println("Buzz");
         } else {
-            println(i);
+            println("{i}");
         }
     }
 }
@@ -49,12 +49,12 @@ void main() {
     auto count = 0;
     for (auto k : 2..n + 1) {
         if (sieve[k]) {
-            print(k, "");
+            print("{k} ");
             count += 1;
         }
     }
-    println();
-    println("total", count);
+    println("");
+    println("total {count}");
 }
 ```
 
@@ -100,7 +100,7 @@ i64 lcm(i64 a, i64 b) {
 }
 
 void main() {
-    println(gcd(84, 36), lcm(4, 6));
+    println("{gcd(84, 36)} {lcm(4, 6)}");
 }
 ```
 
@@ -128,8 +128,8 @@ bool is_palindrome(str s) {
     auto arena = Arena::init(c_allocator());
     defer arena.deinit();
     const auto a = arena.allocator();
-    println(reverse(a, "hello")?);
-    println(is_palindrome("level"), is_palindrome("zark"));
+    println("{reverse(a, "hello")?}");
+    println("{is_palindrome("level")} {is_palindrome("zark")}");
 }
 ```
 
@@ -226,16 +226,16 @@ struct Stack {
     Allocator a;
 
     !void push(i64 v) {
-        const auto n = this->a.create<Node>()?;
+        const auto n = a.create<Node>()?;
         n.val = v;
-        n.next = this->head;
-        this->head = n;
+        n.next = head;
+        head = n;
     }
 
     ?i64 pop() {
-        if (this->head == null) { return null; }
-        const auto n = this->head;
-        this->head = n.next;
+        if (head == null) { return null; }
+        const auto n = head;
+        head = n.next;
         return n.val;
     }
 }
@@ -247,7 +247,7 @@ struct Stack {
     for (auto i : 1..5) { s.push(i * 11)?; }
     while (true) {
         const auto v = s.pop() orelse break;
-        println(v);
+        println("{v}");
     }
 }
 ```
@@ -278,7 +278,7 @@ struct Tree {
 void walk(Tree* t) {
     if (t == null) { return; }
     walk(t.left);
-    print(t.key, "");
+    print("{t.key} ");
     walk(t.right);
 }
 
@@ -296,8 +296,8 @@ i64 height(Tree* t) {
         root = insert(a, root, k)?;
     }
     walk(root);
-    println();
-    println("height", height(root));
+    println("");
+    println("height {height(root)}");
 }
 ```
 
@@ -309,23 +309,23 @@ The state is an `enum`, and a transition is a `match`:
 enum Light { Red, Green, Yellow }
 
 Light next(Light l) {
-    return match l {
-        .Red => .Green,
-        .Green => .Yellow,
-        .Yellow => .Red,
+    return match (l) {
+        Light::Red => Light::Green,
+        Light::Green => Light::Yellow,
+        Light::Yellow => Light::Red,
     }
 }
 
 i64 seconds(Light l) {
-    return match l {
-        .Red => 30,
-        .Green => 25,
-        .Yellow => 5,
+    return match (l) {
+        Light::Red => 30,
+        Light::Green => 25,
+        Light::Yellow => 5,
     }
 }
 
 void main() {
-    Light l = .Red;
+    Light l = Light::Red;
     auto t = 0;
     for (auto i : 0..5) {
         println("{l} for {seconds(l)} s, t = {t}");
@@ -360,14 +360,14 @@ union Token {
                 n = n * 10 + (src[i] - '0') as i64;
                 i += 1;
             }
-            out.push(.Num(n))?;
+            out.push(Token::Num(n))?;
         } else {
-            match c {
-                '+' => out.push(.Plus)?;
-                '-' => out.push(.Minus)?;
-                '*' => out.push(.Star)?;
-                '(' => out.push(.LParen)?;
-                ')' => out.push(.RParen)?;
+            match (c) {
+                '+' => out.push(Token::Plus)?;
+                '-' => out.push(Token::Minus)?;
+                '*' => out.push(Token::Star)?;
+                '(' => out.push(Token::LParen)?;
+                ')' => out.push(Token::RParen)?;
                 _ => return error.BadChar;
             }
             i += 1;
@@ -381,22 +381,22 @@ union Token {
     defer arena.deinit();
     const auto toks = tokenize(arena.allocator(), "12 + (3*45) - 6")?;
     for (auto t : toks) {
-        match t {
-            .Num(n) => print("Num({n})", "");
-            .Plus => print("+", "");
-            .Minus => print("-", "");
-            .Star => print("*", "");
-            .LParen => print("(", "");
-            .RParen => print(")", "");
+        match (t) {
+            Token::Num(n) => print("Num({n}) ");
+            Token::Plus => print("+ ");
+            Token::Minus => print("- ");
+            Token::Star => print("* ");
+            Token::LParen => print("( ");
+            Token::RParen => print(") ");
         }
     }
-    println();
-    println(toks.len);
+    println("");
+    println("{toks.len}");
     const auto bad = tokenize(arena.allocator(), "1 $ 2") catch |e| {
         println("error: {e}");
         return;
     };
-    println(bad.len);
+    println("{bad.len}");
 }
 ```
 
@@ -421,8 +421,8 @@ void main() {
     const auto a = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
     const auto id = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const auto sq = mul(a, a);
-    println(sq);
-    println(mul(a, id));
+    println("{sq}");
+    println("{mul(a, id)}");
 }
 ```
 
@@ -495,7 +495,7 @@ The time is printed less often than it is checked: it changes from run to run.
 ```zark run
 !void main() {
     const auto code = run(c_allocator(), ["/bin/sh", "-c", "echo from the shell; exit 2"])?;
-    println("exit code", code);
+    println("exit code {code}");
 }
 ```
 

@@ -14,7 +14,7 @@ void main() {
     const auto x = 10;
     const auto name = "Zark";
     const f64 pi = 3.14159;
-    println(x, name, pi);
+    println("{x} {name} {pi}");
 }
 ```
 
@@ -25,7 +25,7 @@ void main() {
     const auto a = 5;
     const u8 b = 5;
     const f32 c = 5.0;
-    println(sizeof(i64), a, b, c);
+    println("{sizeof(i64)} {a} {b} {c}");
 }
 ```
 
@@ -49,7 +49,7 @@ void main() {
     count = 5;
     count += 1;
     count *= 2;
-    println(count);
+    println("{count}");
 }
 ```
 
@@ -69,8 +69,8 @@ void main() {
     str s;
     i32[4] arr;
     P p;
-    println(n, f, b, s.len, arr);
-    println(p.x, p.name.len);
+    println("{n} {f} {b} {s.len} {arr}");
+    println("{p.x} {p.name.len}");
 }
 ```
 
@@ -106,7 +106,7 @@ void main() {
     p.x = 2;
     auto a = [1, 2, 3];
     a[0] = 5;
-    println(p.x, a);
+    println("{p.x} {a}");
 }
 ```
 
@@ -122,7 +122,7 @@ void main() {
     const auto view = data[..];
     bump(view);
     view[0] = 100;
-    println(data);
+    println("{data}");
 }
 ```
 
@@ -151,7 +151,7 @@ void main() {
     println("снаружи {x}");
     for (auto i : 0..2) {
         const auto x = i * 10;
-        println(x);
+        println("{x}");
     }
 }
 ```
@@ -165,7 +165,7 @@ void main() {
 ```zark error
 void main() {
     const auto max = 5;
-    println(max(1, 2));
+    println("{max(1, 2)}");
 }
 ```
 
@@ -184,8 +184,8 @@ const auto MASK = 0xff & 0x0f;
 
 void main() {
     i64[B] arr;
-    println(A, B, NAME, RATE, MASK);
-    println(arr.len);
+    println("{A} {B} {NAME} {RATE} {MASK}");
+    println("{arr.len}");
 }
 ```
 
@@ -202,7 +202,7 @@ i64 next() {
 const auto K = next();
 
 void main() {
-    println(K, K, K);
+    println("{K} {K} {K}");
 }
 ```
 
@@ -240,7 +240,7 @@ void main() {
     hit();
     hit();
     hit();
-    println(calls, limit, total, ready);
+    println("{calls} {limit} {total} {ready}");
 }
 ```
 
@@ -256,7 +256,7 @@ void main() {
 
 ```zark run
 void main() {
-    println(later(5));
+    println("{later(5)}");
 }
 
 i64 later(i64 x) { return x + LIMIT; }

@@ -14,7 +14,7 @@ This page collects what is not obvious: places where you can make a mistake and 
 ```zark error
 void main() {
     const u8 b = 300;
-    println(b);
+    println("{b}");
 }
 ```
 
@@ -26,7 +26,7 @@ void main() {
 void main() {
     const u8 a = 250;
     const auto b = a + 10;
-    println(b);
+    println("{b}");
 }
 ```
 
@@ -38,7 +38,7 @@ In a safe build the program stops with `panic: integer overflow` and the file an
 void main() {
     const auto a = 10;
     const auto z = a - 10;
-    println(a / z);
+    println("{a / z}");
 }
 ```
 
@@ -125,7 +125,7 @@ void f(i64 x) {
 void main() {
     auto n = 1;
     f(n);
-    println(n);
+    println("{n}");
 }
 ```
 
@@ -167,13 +167,13 @@ Every statement ends with `;`. Without it the compiler stops at the next token:
 ```zark error
 void main() {
     const auto total = 1
-    println(total);
+    println("{total}");
 }
 ```
 
 ### `if` is not an expression
 
-`auto x = if (a) { 1 } else { 2 };` is an error. Use `match` (`match a { true => 1, false => 2 }`) or a variable declared in advance.
+`auto x = if (a) { 1 } else { 2 };` is an error. Use `match` (`match (a) { true => 1, false => 2 }`) or a variable declared in advance.
 
 ### In a `catch` block an expression must come last
 
@@ -203,7 +203,7 @@ i64 f(i64 n) {
 }
 
 void main() {
-    println(f(1));
+    println("{f(1)}");
 }
 ```
 
@@ -254,21 +254,17 @@ Assignment and passing to a function copy everything. For shared work take a poi
 ```zark run
 struct C {
     i64 n;
-    void inc() { this->n += 1; }
+    void inc() { n += 1; }
 }
 
 void main() {
     const auto c = C{ .n = 0 };
     c.inc();
-    println(c.n);
+    println("{c.n}");
 }
 ```
 
 The compiler does not check mutability at a method call: it passes a pointer. Declare the method `const` to forbid changing fields inside it.
-
-### `.Name` needs a context
-
-`const auto x = .Red;` does not compile: it is unclear whose variant this is. Write `Color::Red` or `const Color x = .Red;`.
 
 ### `number as Enum` is not checked
 

@@ -12,8 +12,8 @@ void put_type(List<u8>*b, TypeExpr* te) {
         put(b, "?");
         return;
     }
-    match te.k {
-        .Name => {
+    match (te.k) {
+        TEK::Name => {
             if (te.name == "Option" && te.args.len == 1) {
                 put(b, "?");
                 put_type(b, te.args.get(0));
@@ -29,31 +29,31 @@ void put_type(List<u8>*b, TypeExpr* te) {
                 put(b, ">");
             }
         }
-        .Ptr => {
+        TEK::Ptr => {
             put_type(b, te.elem);
             put(b, "*");
         }
-        .Slice => {
+        TEK::Slice => {
             put_type(b, te.elem);
             put(b, "[]");
         }
-        .Array => {
+        TEK::Array => {
             put_type(b, te.elem);
             put(b, "[");
-            if (te.len != null && te.len.k == .IntLit) {
+            if (te.len != null && te.len.k == EK::IntLit) {
                 sprint(b, "{te.len.ival}") catch return;
-            } else if (te.len != null && te.len.k == .Ident) {
+            } else if (te.len != null && te.len.k == EK::Ident) {
                 put(b, te.len.name);
             } else {
                 put(b, "N");
             }
             put(b, "]");
         }
-        .Errun => {
+        TEK::Errun => {
             put(b, "!");
             put_type(b, te.elem);
         }
-        .Func => {
+        TEK::Func => {
             put(b, "fn");
             if (te.closure) { put(b, "[]"); }
             put(b, "(");
@@ -82,7 +82,7 @@ void put_params(List<u8>*b, FnDecl* f, bool skip_self) {
         if (skip_self && p.name == "this") { continue; }
         if (!first) { put(b, ", "); }
         first = false;
-        if (p.name == "this" && p.ty != null && p.ty.k == .Ptr && p.ty.elem.k == .Name && p.ty.elem.name == "Self") {
+        if (p.name == "this" && p.ty != null && p.ty.k == TEK::Ptr && p.ty.elem.k == TEK::Name && p.ty.elem.name == "Self") {
             put(b, "this");
             continue;
         }
@@ -129,9 +129,9 @@ str fn_signature(Allocator a, FnDecl* f, bool skip_self) {
 
 str sym_detail(Allocator a, Symbol* s) {
     auto b = List<u8>::init(a);
-    match s.k {
-        .Fn, .Method => return fn_signature(a, s.fd, false);
-        .Struct, .Union => {
+    match (s.k) {
+        SymK::Fn, SymK::Method => return fn_signature(a, s.fd, false);
+        SymK::Struct, SymK::Union => {
             const auto sd = s.sd;
             if (sd.is_union) { put(&b, "union "); } else { put(&b, "struct "); }
             put(&b, s.name);
@@ -145,7 +145,7 @@ str sym_detail(Allocator a, Symbol* s) {
                     break;
                 }
                 if (i > 0) { put(&b, " "); }
-                if (!(sd.is_union && f.ty != null && f.ty.k == .Name && f.ty.name == "void")) {
+                if (!(sd.is_union && f.ty != null && f.ty.k == TEK::Name && f.ty.name == "void")) {
                     put_type(&b, f.ty);
                     put(&b, " ");
                 }
@@ -155,7 +155,7 @@ str sym_detail(Allocator a, Symbol* s) {
             put(&b, " ");
             b.push('}') catch return "";
         }
-        .Enum => {
+        SymK::Enum => {
             put(&b, "enum ");
             put(&b, s.name);
             put(&b, " ");
@@ -172,19 +172,19 @@ str sym_detail(Allocator a, Symbol* s) {
             put(&b, " ");
             b.push('}') catch return "";
         }
-        .Const, .Var => {
-            if (s.k == .Const) { put(&b, "const "); }
+        SymK::Const, SymK::Var => {
+            if (s.k == SymK::Const) { put(&b, "const "); }
             if (s.ty != null) { put_type(&b, s.ty); } else { put(&b, "auto"); }
             put(&b, " ");
             put(&b, s.name);
         }
-        .Alias => {
+        SymK::Alias => {
             put(&b, "type ");
             put(&b, s.name);
             put(&b, " = ");
             put_type(&b, s.ty);
         }
-        .Field => {
+        SymK::Field => {
             put(&b, "(field) ");
             put(&b, s.owner);
             put(&b, "::");
@@ -192,13 +192,13 @@ str sym_detail(Allocator a, Symbol* s) {
             put(&b, ": ");
             put_type(&b, s.ty);
         }
-        .Variant => {
+        SymK::Variant => {
             put(&b, "(variant) ");
             put(&b, s.owner);
             put(&b, "::");
             put(&b, s.name);
         }
-        .Param => {
+        SymK::Param => {
             put(&b, "(parameter) ");
             if (s.ty != null) {
                 put_type(&b, s.ty);
@@ -206,17 +206,17 @@ str sym_detail(Allocator a, Symbol* s) {
             }
             put(&b, s.name);
         }
-        .Local => {
+        SymK::Local => {
             if (!s.mutable) { put(&b, "const "); }
             if (s.ty != null) { put_type(&b, s.ty); } else { put(&b, "auto"); }
             put(&b, " ");
             put(&b, s.name);
         }
-        .TypeParam => {
+        SymK::TypeParam => {
             put(&b, "(type parameter) ");
             put(&b, s.name);
         }
-        .Module => {
+        SymK::Module => {
             put(&b, "module ");
             put(&b, s.name);
         }
@@ -360,7 +360,7 @@ Symbol* sym_for(Project* p, str path, str src, i64 off) {
     const auto fi = p.by_path.get(path) catch null;
     if (fi != null) {
         for (auto d : fi.decls) {
-            if (d.k == .Import && off >= d.path_off && off <= d.path_off + d.path.len) {
+            if (d.k == DK::Import && off >= d.path_off && off <= d.path_off + d.path.len) {
                 const auto full = import_target(a, dir_of(path), d.path)?;
                 if (p.by_path.has(full)) { location(a, &w, p, full, 0, 0)?; }
                 w.end()?;
@@ -417,12 +417,12 @@ Symbol* sym_for(Project* p, str path, str src, i64 off) {
 bool valid_ident(str n) {
     if (n.len == 0 || is_digit(n[0])) { return false; }
     for (auto c : n) { if (!(is_alnum(c) || c == '_')) { return false; } }
-    return keyword(n) == .ident;
+    return keyword(n) == Tag::ident;
 }
 
 !str prepare_rename(Allocator a, Project* p, str path, str src, i64 off) {
     const auto o = occ_at(p, path, off);
-    if (o == null || o.sym.file == "<std>" || o.sym.k == .TypeParam && o.sym.off < 0) { return "null"; }
+    if (o == null || o.sym.file == "<std>" || o.sym.k == SymK::TypeParam && o.sym.off < 0) { return "null"; }
     auto w = new_jw(a);
     w.obj()?;
     w.key("range")?;
@@ -507,7 +507,7 @@ Expr* parse_expr_text(Allocator a, Project* p, str text) {
     const auto toks = tokenize(a, text, "<expr>") catch return null;
     auto ps = new_parser(a, toks.slice(), "<expr>");
     for (auto e : p.flat.entries) {
-        if (e.used && e.value.k == .Module) { ps.aliases.push(e.key) catch return null };
+        if (e.used && e.value.k == SymK::Module) { ps.aliases.push(e.key) catch return null };
     }
     return ps.parse_expr() catch null;
 }
@@ -521,32 +521,32 @@ struct Cand {
 
 struct Items { List<Cand> list; Map<bool> seen; Allocator a;
     void add(str label, i64 kind, str detail, str insert) {
-        if (label.len == 0 || this->seen.has(label)) { return; }
-        this->seen.put(label, true) catch return;
-        this->list.push(Cand{ .label = label, .kind = kind, .detail = detail, .insert = insert }) catch return;
+        if (label.len == 0 || seen.has(label)) { return; }
+        seen.put(label, true) catch return;
+        list.push(Cand{ .label = label, .kind = kind, .detail = detail, .insert = insert }) catch return;
     }
 }
 
 i64 sym_kind(SymK k) {
-    match k {
-        .Fn => return 3;
-        .Method => return 2;
-        .Struct, .Union => return 22;
-        .Enum => return 13;
-        .Const, .Var => return 21;
-        .Alias => return 7;
-        .Field => return 5;
-        .Variant => return 20;
-        .Param, .Local => return 6;
-        .TypeParam => return 25;
-        .Module => return 9;
+    match (k) {
+        SymK::Fn => return 3;
+        SymK::Method => return 2;
+        SymK::Struct, SymK::Union => return 22;
+        SymK::Enum => return 13;
+        SymK::Const, SymK::Var => return 21;
+        SymK::Alias => return 7;
+        SymK::Field => return 5;
+        SymK::Variant => return 20;
+        SymK::Param, SymK::Local => return 6;
+        SymK::TypeParam => return 25;
+        SymK::Module => return 9;
     }
     return 1;
 }
 
 void add_symbol(Items* it, Symbol* s, str label, bool skip_self) {
     auto detail = "";
-    if (s.k == .Fn || s.k == .Method) { detail = fn_signature(it.a, s.fd, skip_self) } else { detail = sym_detail(it.a, s); }
+    if (s.k == SymK::Fn || s.k == SymK::Method) { detail = fn_signature(it.a, s.fd, skip_self) } else { detail = sym_detail(it.a, s); }
     it.add(label, sym_kind(s.k), detail, "");
 }
 
@@ -555,7 +555,7 @@ void add_members_of(Items* it, Project* p, str owner, bool with_self_only) {
     for (auto e : p.members.entries) {
         if (!e.used || !str_starts_with(e.key, prefix)) { continue; }
         const auto s = e.value;
-        if (s.k == .Method && with_self_only && (s.fd.params.len == 0 || s.fd.params.get(0).name != "this")) { continue; }
+        if (s.k == SymK::Method && with_self_only && (s.fd.params.len == 0 || s.fd.params.get(0).name != "this")) { continue; }
         add_symbol(it, s, s.name, true);
     }
 }
@@ -575,7 +575,7 @@ void add_static_members(Items* it, Project* p, str owner) {
     for (auto e : p.members.entries) {
         if (!e.used || !str_starts_with(e.key, prefix)) { continue; }
         const auto s = e.value;
-        if (s.k == .Field) { continue };
+        if (s.k == SymK::Field) { continue };
         add_symbol(it, s, s.name, false);
     }
 }
@@ -587,16 +587,7 @@ void add_user_members(Items* it, Project* p) {
     }
 }
 
-void add_all_variants(Items* it, Project* p) {
-    for (auto e : p.members.entries) {
-        if (!e.used) { continue; }
-        const auto s = e.value;
-        if (s.k != .Variant && !(s.k == .Field && s.sd != null && s.sd.is_union)) { continue; }
-        it.add(s.name, 20, s.owner, "");
-    }
-}
-
-const auto KEYWORDS = ["auto", "const", "static", "template", "if", "else", "while", "for", "return", "break", "continue", "struct", "enum", "union", "extern", "export", "defer", "errdefer", "catch", "orelse", "match", "is", "as", "import", "type", "sizeof", "alignof", "true", "false", "null", "nullptr", "this", "volatile", "packed", "test"];
+const auto KEYWORDS = ["auto", "const", "static", "template", "if", "else", "while", "for", "return", "break", "continue", "struct", "enum", "union", "extern", "export", "defer", "errdefer", "catch", "orelse", "match", "is", "as", "import", "type", "sizeof", "alignof", "true", "false", "null", "this", "volatile", "packed", "test"];
 const auto PRIMS = ["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "void", "str"];
 const auto BUILTINS = ["panic", "assert", "embed", "asm"];
 
@@ -607,7 +598,7 @@ void add_globals(Items* it, Project* p, Symbol*[] near, bool types_only) {
     for (auto e : p.flat.entries) {
         if (!e.used || str_find_byte(e.key, '.') >= 0 || str_starts_with(e.key, "__")) { continue; }
         const auto s = e.value;
-        const auto is_type = s.k == .Struct || s.k == .Union || s.k == .Enum || s.k == .Alias || s.k == .Module;
+        const auto is_type = s.k == SymK::Struct || s.k == SymK::Union || s.k == SymK::Enum || s.k == SymK::Alias || s.k == SymK::Module;
         if (types_only && !is_type) { continue; }
         add_symbol(it, s, e.key, false);
     }
@@ -694,11 +685,10 @@ Symbol* this_literal_fields(Project* p, str text, i64 off) {
     auto w = Walker{ .p = p, .fi = fi, .locals = share_list(&p.near), .tps = List<Symbol*>::init(a), .self_ty = null };
     auto trig = 0;
     if (ps > 0 && text[ps - 1] == '.') { trig = 1; }
-    if (ps > 1 && ((text[ps - 1] == ':' && text[ps - 2] == ':') || (text[ps - 1] == '>' && text[ps - 2] == '-'))) { trig = 2; }
+    if (ps > 1 && text[ps - 1] == ':' && text[ps - 2] == ':') { trig = 2; }
     if (trig > 0) {
         const auto dot = ps - trig;
         const auto before = prev_sig(text, dot);
-        const auto tight = dot > 0 && (is_idc(text[dot - 1]) || text[dot - 1] == ')' || text[dot - 1] == ']');
         if (trig == 1 && (before == '{' || before == ',')) {
             const auto fields = this_literal_fields(p, text, dot);
             if (fields != null) {
@@ -706,29 +696,25 @@ Symbol* this_literal_fields(Project* p, str text, i64 off) {
                 return it;
             }
         }
-        if (trig == 1 && (!tight || before == 0 || before == '(' || before == ',' || before == '=' || before == '{')) {
-            add_all_variants(&it, p);
-            return it;
-        }
         const auto start = back_chain(text, dot);
         const auto e = parse_expr_text(a, p, text[start..dot]);
-        if (e != null && e.k == .Ident) {
+        if (e != null && e.k == EK::Ident) {
             const auto s = w.find(e.name);
-            if (s != null && s.k == .Module) {
+            if (s != null && s.k == SymK::Module) {
                 add_module_members(&it, p, e.name);
                 return it;
             }
-            if (s != null && (s.k == .Struct || s.k == .Union || s.k == .Enum)) {
+            if (s != null && (s.k == SymK::Struct || s.k == SymK::Union || s.k == SymK::Enum)) {
                 add_static_members(&it, p, e.name);
                 return it;
             }
         }
         const auto ty = w.peel(w.infer(e));
-        if (ty != null && ty.k == .Name) {
+        if (ty != null && ty.k == TEK::Name) {
             add_members_of(&it, p, ty.name, true);
             return it;
         }
-        if (ty != null && (ty.k == .Slice || ty.k == .Array)) {
+        if (ty != null && (ty.k == TEK::Slice || ty.k == TEK::Array)) {
             it.add("len", 5, "i64", "");
             it.add("ptr", 5, "pointer to the first element", "");
             return it;
@@ -793,20 +779,20 @@ Symbol* this_literal_fields(Project* p, str text, i64 off) {
     if (e == null) { return "null"; }
     FnDecl* fd = null;
     auto skip_self = false;
-    if (e.k == .Ident) {
+    if (e.k == EK::Ident) {
         const auto s = w.find(e.name);
-        if (s != null && s.k == .Fn) { fd = s.fd };
-    } else if (e.k == .Field) {
+        if (s != null && s.k == SymK::Fn) { fd = s.fd };
+    } else if (e.k == EK::Field) {
         Symbol* ms = null;
-        if (e.l.k == .Ident) {
+        if (e.l.k == EK::Ident) {
             const auto ts = w.find(e.l.name);
-            if (ts != null && (ts.k == .Struct || ts.k == .Union || ts.k == .Enum)) { ms = w.member(p.mk_name(e.l.name) catch null, e.name); }
+            if (ts != null && (ts.k == SymK::Struct || ts.k == SymK::Union || ts.k == SymK::Enum)) { ms = w.member(p.mk_name(e.l.name) catch null, e.name); }
         }
         if (ms == null) {
             ms = w.member(w.infer(e.l), e.name);
             skip_self = true;
         }
-        if (ms != null && ms.k == .Method) { fd = ms.fd };
+        if (ms != null && ms.k == SymK::Method) { fd = ms.fd };
     }
     if (fd == null) { return "null"; }
     if (skip_self && (fd.params.len == 0 || fd.params.get(0).name != "this")) { skip_self = false; }
@@ -823,7 +809,7 @@ Symbol* this_literal_fields(Project* p, str text, i64 off) {
         if (!first) { put(&label, ", "); }
         first = false;
         ranges.push(label.len)?;
-        if (pr.name == "this" && pr.ty != null && pr.ty.k == .Ptr && pr.ty.elem.k == .Name && pr.ty.elem.name == "Self") {
+        if (pr.name == "this" && pr.ty != null && pr.ty.k == TEK::Ptr && pr.ty.elem.k == TEK::Name && pr.ty.elem.name == "Self") {
             put(&label, "this");
         } else {
             put_type(&label, pr.ty);

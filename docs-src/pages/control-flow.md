@@ -43,13 +43,13 @@ void main() {
     const auto n = 7;
     auto kind = "few";
     if (n > 5) { kind = "many"; }
-    println(kind);
+    println("{kind}");
 
-    const auto size = match n > 5 {
+    const auto size = match (n > 5) {
         true => "big",
         false => "small",
     };
-    println(size);
+    println("{size}");
 }
 ```
 
@@ -67,7 +67,7 @@ void main() {
     while (n > 1) {
         n /= 3;
     }
-    println(n);
+    println("{n}");
 }
 ```
 
@@ -80,14 +80,14 @@ An infinite loop is written as `while (true) { ... }` and left with `break` or `
 ```zark run
 void main() {
     for (auto i : 0..4) {
-        println(i);
+        println("{i}");
     }
     for (auto i : 5..5) { println("not printed"); }
     for (auto i : 3..0) { println("not printed either"); }
     const auto n = 3;
     auto sum = 0;
     for (auto i : 1..n + 1) { sum += i; }
-    println(sum);
+    println("{sum}");
 }
 ```
 
@@ -98,7 +98,7 @@ void main() {
     auto i = 3;
     while (i > 0) {
         i -= 1;
-        println(i);
+        println("{i}");
     }
 }
 ```
@@ -120,15 +120,15 @@ for (auto i : 0..3) {
 ```zark run
 void main() {
     const auto arr = [10, 20, 30];
-    for (auto x : arr) { println(x); }
+    for (auto x : arr) { println("{x}"); }
     for (auto [i, x] : arr) { println("{i}: {x}"); }
-    for (auto c : "abc") { println(c); }
+    for (auto c : "abc") { println("{c}"); }
 
     auto list = List<i64>::init(c_allocator());
     defer list.deinit();
     list.push(7) catch return;
     list.push(8) catch return;
-    for (auto [i, v] : list) { println(i, v); }
+    for (auto [i, v] : list) { println("{i} {v}"); }
 }
 ```
 
@@ -140,14 +140,14 @@ void main() {
     for (auto i : 0..xs.len) {
         xs[i] *= 10;
     }
-    println(xs);
+    println("{xs}");
 }
 ```
 
 You cannot iterate over a number:
 
 ```zark error fragment
-for (auto x : 5) { println(x); }
+for (auto x : 5) { println("{x}"); }
 ```
 
 ## `break` and `continue`
@@ -185,7 +185,7 @@ void main() {
             found += 1;
         }
     }
-    println(found);
+    println("{found}");
 }
 ```
 
@@ -194,12 +194,12 @@ void main() {
 ```zark run
 void main() {
     for (auto x : [1, 2, 3, 4, 5]) {
-        match x {
+        match (x) {
             2 => continue;
             4 => break;
             _ => {}
         }
-        println(x);
+        println("{x}");
     }
 }
 ```
@@ -212,15 +212,15 @@ void main() {
 enum Dir { North, East, South, West }
 
 void main() {
-    const Dir d = .East;
-    match d {
-        .North => println("up");
-        .East, .West => println("sideways");
+    const Dir d = Dir::East;
+    match (d) {
+        Dir::North => println("up");
+        Dir::East, Dir::West => println("sideways");
         _ => println("down");
     }
 
     const auto n = 3;
-    match n {
+    match (n) {
         1, 2 => println("few");
         3 => {
             println("three");
@@ -229,7 +229,7 @@ void main() {
     }
 
     const auto cmd = "stop";
-    match cmd {
+    match (cmd) {
         "go" => println("going");
         "stop" => println("stopping");
         _ => println("unclear");
@@ -239,12 +239,14 @@ void main() {
 
 What can be matched: integers, characters (`'a'`), enums, strings (via `==`), pointers and unions. A pattern can be a literal or a constant, and several patterns in one branch are separated by commas. There are no ranges (`1..5`) in patterns.
 
+An arm of a `match` statement is a statement: it ends with `;`, and nothing is written after a block. The arms of a `match` expression are separated by commas (the last one may be left out before the closing `}`).
+
 The branch `_` means "everything else". In a `match` **statement** it is optional for integers, strings and pointers: if nothing fits, nothing happens. A `match` on an enum, a union or `bool` is exhaustive in a statement too (both `true` and `false` for `bool`), and a `match` expression needs `_` for the other types.
 
 ```zark run
 void main() {
     const auto n = 5;
-    match n {
+    match (n) {
         1 => println("a");
     }
     println("after match");
@@ -253,7 +255,7 @@ void main() {
 
 ### Unions and binding the payload
 
-For a union, the pattern `.Variant(name)` binds the contents of the variant to a name. The bound value is read-only and lives inside the branch.
+For a union, the pattern `Type::Variant(name)` binds the contents of the variant to a name. The bound value is read-only and lives inside the branch.
 
 ```zark run
 union Shape {
@@ -263,21 +265,21 @@ union Shape {
 }
 
 void describe(Shape s) {
-    match s {
-        .Circle(r) => println("circle r = {r}");
-        .Rect(w) => println("square {w}x{w}");
-        .Empty => println("empty");
+    match (s) {
+        Shape::Circle(r) => println("circle r = {r}");
+        Shape::Rect(w) => println("square {w}x{w}");
+        Shape::Empty => println("empty");
     }
 }
 
 void main() {
-    describe(.Circle(1.5));
-    describe(.Rect(4));
-    describe(.Empty);
+    describe(Shape::Circle(1.5));
+    describe(Shape::Rect(4));
+    describe(Shape::Empty);
 }
 ```
 
-If the payload is not needed, write the variant without parentheses: `.Empty` (for a variant without a payload) or `.Circle(_)`.
+If the payload is not needed, write the variant without parentheses: `Shape::Empty` (for a variant without a payload) or `Shape::Circle(_)`.
 
 ### `match` as an expression
 
@@ -287,30 +289,30 @@ If the payload is not needed, write the variant without parentheses: `.Empty` (f
 enum Level { Low, Mid, High }
 
 i64 score(Level l) {
-    return match l {
-        .Low => 1,
-        .Mid => 5,
-        .High => 10,
+    return match (l) {
+        Level::Low => 1,
+        Level::Mid => 5,
+        Level::High => 10,
     }
 }
 
 void main() {
     const auto x = 4;
-    const auto word = match x {
+    const auto word = match (x) {
         1 => "one",
         2 => "two",
         _ => "many",
     };
-    println(word, score(.High));
+    println("{word} {score(Level::High)}");
 
-    const auto doubled = match x {
+    const auto doubled = match (x) {
         4 => {
             const auto t = x * 2;
             t + 1;
         },
         _ => 0,
     };
-    println(doubled);
+    println("{doubled}");
 }
 ```
 
@@ -320,11 +322,11 @@ A `match` expression has a hard requirement: it must be **exhaustive**. Cover al
 enum D { N, E }
 
 void main() {
-    const D d = .E;
-    const auto v = match d {
-        .N => 1,
+    const D d = D::E;
+    const auto v = match (d) {
+        D::N => 1,
     };
-    println(v);
+    println("{v}");
 }
 ```
 
@@ -333,7 +335,7 @@ A branch may give no value at all and instead leave the function or loop with `r
 ```zark run
 i64 first_positive(i64[] xs) {
     for (auto x : xs) {
-        const auto ok = match x > 0 {
+        const auto ok = match (x > 0) {
             true => x,
             false => continue,
         };
@@ -343,8 +345,8 @@ i64 first_positive(i64[] xs) {
 }
 
 void main() {
-    println(first_positive([-3, 0, 4, 9]));
-    println(first_positive([-1, -2]));
+    println("{first_positive([-3, 0, 4, 9])}");
+    println("{first_positive([-1, -2])}");
 }
 ```
 
@@ -385,7 +387,7 @@ i64 work() {
 }
 
 void main() {
-    println(work());
+    println("{work()}");
 }
 ```
 
@@ -399,7 +401,7 @@ The typical use is to release a resource right after acquiring it:
     defer list.deinit();
     list.push(1)?;
     list.push(2)?;
-    println(list.slice());
+    println("{list.slice()}");
 }
 ```
 
@@ -416,8 +418,8 @@ The typical use is to release a resource right after acquiring it:
 }
 
 void main() {
-    println(make(5) catch 0);
-    println(make(-1) catch 0);
+    println("{make(5) catch 0}");
+    println("{make(-1) catch 0}");
 }
 ```
 

@@ -23,16 +23,16 @@ owned struct File {
 
     // Returns the number of bytes read; zero means EOF, unless the buffer is empty.
     !i64 read(u8[] buf) {
-        const auto n = fread(buf.ptr, 1, buf.len as u64, this->handle);
-        if (ferror(this->handle) != 0) { return error.ReadFailed; }
+        const auto n = fread(buf.ptr, 1, buf.len as u64, handle);
+        if (ferror(handle) != 0) { return error.ReadFailed; }
         return n as i64;
     }
 
     !void write_all(u8[] buf) {
         auto off = 0;
         while (off < buf.len) {
-            const auto n = fwrite(buf.ptr + off, 1, (buf.len - off) as u64, this->handle);
-            if (n == 0 || ferror(this->handle) != 0) { return error.WriteFailed; }
+            const auto n = fwrite(buf.ptr + off, 1, (buf.len - off) as u64, handle);
+            if (n == 0 || ferror(handle) != 0) { return error.WriteFailed; }
             off += n as i64;
         }
     }
@@ -41,9 +41,9 @@ owned struct File {
     !bool read_line(List<u8>*out) {
         auto any = false;
         while (true) {
-            const auto ch = fgetc(this->handle);
+            const auto ch = fgetc(handle);
             if (ch < 0) {
-                if (ferror(this->handle) != 0) { return error.ReadFailed; }
+                if (ferror(handle) != 0) { return error.ReadFailed; }
                 return any;
             }
             if (ch == 10) { return true; }
@@ -55,8 +55,8 @@ owned struct File {
     io::Reader reader() { return io::Reader{ .ctx = this as *void, .read_fn = file_reader_read }; }
     Writer writer() { return Writer{ .ctx = this as *void, .write_fn = file_writer_write }; }
 
-    !void flush() { if (fflush(this->handle) != 0) { return error.WriteFailed; } }
-    !void close() move { if (fclose(this->handle) != 0) { return error.CloseFailed; } }
+    !void flush() { if (fflush(handle) != 0) { return error.WriteFailed; } }
+    !void close() move { if (fclose(handle) != 0) { return error.CloseFailed; } }
 }
 
 !i64 file_reader_read(void* ctx, u8[] out) { return (ctx as *File).read(out); }

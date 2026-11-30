@@ -17,9 +17,9 @@ description: The str type, slices and comparing strings, interpolation, format s
 ```zark run
 void main() {
     const auto s = "hello";
-    println(s.len, s[0], s[1..4], s[..2], s[3..]);
+    println("{s.len} {s[0]} {s[1..4]} {s[..2]} {s[3..]}");
     const auto ru = "héllo";
-    println(ru.len, ru[1], ru[2]);
+    println("{ru.len} {ru[1]} {ru[2]}");
 }
 ```
 
@@ -43,7 +43,7 @@ void main() {
     u8[3] buf = [97, 98, 99];
     const str s = buf[..];
     buf[0] = 90;
-    println(s);
+    println("{s}");
 }
 ```
 
@@ -55,8 +55,8 @@ void main() {
 void main() {
     const auto a = "abc";
     const auto b = "ab";
-    println(a == "abc", a != b, a == "ABC");
-    println("" == "");
+    println("{a == "abc"} {a != b} {a == "ABC"}");
+    println("{"" == ""}");
 }
 ```
 
@@ -96,7 +96,7 @@ void main() {
 ```zark error fragment
 const auto n = 5;
 const auto s = "n = {n}";
-println(s);
+println("{s}");
 ```
 
 If you need a string value, build it in a buffer: `bprint` or `sprint` (see [Building strings](#building-strings)).
@@ -110,7 +110,7 @@ If you need a string value, build it in a buffer: `bprint` or `sprint` (see [Bui
 | `eprint(...)` | to stderr, without a newline |
 | `eprintln(...)` | to stderr, with a newline |
 
-Arguments can be listed with commas: they are printed separated by spaces. **Any** type can be printed:
+The functions take one string; values go into it in braces. **Any** type can be printed:
 
 ```zark run
 struct P { i64 x; f64 y; }
@@ -119,10 +119,10 @@ union U { i64 A; B; }
 
 void main() {
     const auto p = P{ .x = 1, .y = 2.5 };
-    println(1, "two", 3.5, true, 'x');
-    println(p, [1, 2, 3], "string");
-    println(Color::Green, U::A(7), U::B);
-    println(&p == &p);
+    println("{1} two {3.5} {true} {'x'}");
+    println("{p} {[1, 2, 3]} string");
+    println("{Color::Green} {U::A(7)} {U::B}");
+    println("{&p == &p}");
     print("no newline, ");
     print("continued\n");
     eprintln("this goes to stderr");
@@ -139,7 +139,7 @@ How types are printed:
 | `str` | the text; inside structs and arrays, in quotes |
 | `'a'` | a number (the byte code) |
 | pointer | the address, like `%p` |
-| enum | `.Name` |
+| enum | `.Name` (the variant name) |
 | error | `error.Name` |
 | struct | `Name{ field: value }` |
 | union | `Name.Variant(payload)` |
@@ -194,7 +194,7 @@ There is no binary printing: `{n:b}` prints `<bad format>`. For a binary form, t
 void main() {
     const auto f = 3.14159265;
     println("[{f}] [{f:.2}] [{f:8.3}] [{f:-8.1}] [{f:e}]");
-    println(1.0 / 3.0, 100000.0, 1000000.0, 1e-5, 2.0);
+    println("{1.0 / 3.0} {100000.0} {1000000.0} {1e-5} {2.0}");
 }
 ```
 
@@ -228,14 +228,14 @@ Need a string value? There are two ways.
 !void main() {
     u8[32] buf;
     const auto s = bprint(buf[..], "x = {1 + 2}, y = {2.5:.1}")?;
-    println(s, s.len);
+    println("{s} {s.len}");
 
     u8[4] tiny;
     const auto r = bprint(tiny[..], "a string that is too long") catch |e| {
         println("did not fit: {e}");
         "?";
     };
-    println(r);
+    println("{r}");
 }
 ```
 
@@ -255,7 +255,7 @@ The result lives exactly as long as the buffer.
     }
     sprint(&out, " end")?;
     const auto s = out.slice();
-    println(s, s.len);
+    println("{s} {s.len}");
 }
 ```
 
@@ -301,13 +301,13 @@ void main() {
     const auto s = "  Hello, Zark!  ";
     const auto t = str_trim(s);
     println("[{t}]");
-    println(str_find(t, "Zark"), str_find(t, "nope"), str_find_byte(t, ','), str_rfind_byte(t, 'l'));
-    println(str_starts_with(t, "Hello"), str_ends_with(t, "!"));
-    println(t[0..5], t[7..]);
-    println(parse_int("42") catch -1, parse_int("12x") catch -1);
-    println(parse_float("2.5") catch 0.0);
-    println(parse_int_radix("ff", 16) catch 0, parse_int_radix("0x1f", 0) catch 0);
-    println(is_digit('5'), is_alpha('x'), is_alnum('_'), is_upper('A'), is_hex('f'));
+    println("{str_find(t, "Zark")} {str_find(t, "nope")} {str_find_byte(t, ',')} {str_rfind_byte(t, 'l')}");
+    println("{str_starts_with(t, "Hello")} {str_ends_with(t, "!")}");
+    println("{t[0..5]} {t[7..]}");
+    println("{parse_int("42") catch -1} {parse_int("12x") catch -1}");
+    println("{parse_float("2.5") catch 0.0}");
+    println("{parse_int_radix("ff", 16) catch 0} {parse_int_radix("0x1f", 0) catch 0}");
+    println("{is_digit('5')} {is_alpha('x')} {is_alnum('_')} {is_upper('A')} {is_hex('f')}");
 }
 ```
 
@@ -331,7 +331,7 @@ The prelude has `str_split`, `str_join`, `str_replace`, `str_to_upper` and more 
         }
     }
     parts.push(csv[start..])?;
-    println(parts.slice(), parts.len);
+    println("{parts.slice()} {parts.len}");
 }
 ```
 
@@ -356,7 +356,7 @@ Changing needs your own memory:
             up[i] = c;
         }
     }
-    println(up);
+    println("{up}");
 }
 ```
 

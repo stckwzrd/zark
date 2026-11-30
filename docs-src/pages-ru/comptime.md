@@ -14,7 +14,7 @@ i64 fib(i64 n) {
 }
 
 void main() {
-    println(comptime fib(30));
+    println("{comptime fib(30)}");
 }
 ```
 
@@ -39,7 +39,7 @@ void main() {
 ```zark error
 void main() {
     auto n = 5;
-    println(comptime n + 1);
+    println("{comptime n + 1}");
 }
 ```
 
@@ -69,7 +69,7 @@ u32 crc(str s) {
 }
 
 void main() {
-    println(crc("123456789"));
+    println("{crc("123456789")}");
 }
 ```
 
@@ -85,7 +85,7 @@ str banner() { return "zark"; }
 
 void main() {
     const auto l = comptime defaults();
-    println(l.max_users, l.ratio, l.strict, comptime banner());
+    println("{l.max_users} {l.ratio} {l.strict} {comptime banner()}");
 }
 ```
 
@@ -109,7 +109,6 @@ void main() {}
 
 - **Это правда выполняет ваш код.** Функция в `comptime` может читать файлы и печатать, как любая другая. Она работает с проверками обычной сборки, поэтому переполнения, выходы за границы и деление на ноль — паники, которые останавливают компиляцию с сообщением.
 - **Каждый `comptime` стоит одной дополнительной компиляции** программы (около десятой доли секунды для небольшой). Одно и то же выражение выполняется один раз за сборку, сколько бы раз ни использовалась его константа.
-- **Не внутри интерполяции строк.** Пишите `const auto x = comptime f();` и используйте `x` в строке.
 - **Шаблоны.** `sizeof(T)` компилятор и так знает, поэтому для него `comptime` не нужен; `comptime` не видит `T`.
 
 ## Что дальше

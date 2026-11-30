@@ -34,7 +34,7 @@ void main() {
     volatile u32* ctrl = &dev.control;
     *ctrl = 0xA0;
     *ctrl |= 1;
-    println(dev.status, *ctrl);
+    println("{dev.status} {*ctrl}");
 }
 ```
 
@@ -45,9 +45,9 @@ void main() {
     u32 word = 0xAABBCCDD;
     volatile u8* bytes = &word as *u8;
     volatile u16* halves = &word as *u16;
-    println(bytes[0], bytes[1], halves[1]);
+    println("{bytes[0]} {bytes[1]} {halves[1]}");
     bytes[1] = 0x11;
-    println(word);
+    println("{word}");
 }
 ```
 
@@ -69,13 +69,13 @@ struct Loose { u8 tag; u32 len; u16 crc; }
 packed struct Tight { u8 tag; u32 len; u16 crc; }
 
 void main() {
-    println(sizeof(Descriptor), sizeof(Loose), sizeof(Tight), alignof(Tight));
+    println("{sizeof(Descriptor)} {sizeof(Loose)} {sizeof(Tight)} {alignof(Tight)}");
     Tight t;
     t.tag = 7;
     t.len = 0x01020304;
     t.crc = 0xABCD;
     volatile u8* raw = &t as *u8;
-    println(raw[0], raw[1], raw[5], t.len, t.crc);
+    println("{raw[0]} {raw[1]} {raw[5]} {t.len} {t.crc}");
 }
 ```
 
@@ -88,7 +88,7 @@ void main() {
     u64 reg = 0;
     reg = Bits::set(reg, 7, 4, 0xA);
     reg |= Bits::bit(0);
-    println(reg, Bits::get(reg, 7, 4), Bits::mask(15, 8));
+    println("{reg} {Bits::get(reg, 7, 4)} {Bits::mask(15, 8)}");
 }
 ```
 
@@ -124,7 +124,7 @@ void main() {
     Cpu::fence();
     const auto a = Cpu::rdtsc();
     const auto b = Cpu::rdtsc();
-    println(b >= a);
+    println("{b >= a}");
 }
 ```
 
@@ -136,7 +136,7 @@ void main() {
 align(4096) u64[512] page_table = 0;
 
 void main() {
-    println((&page_table[0] as u64) % 4096);
+    println("{(&page_table[0] as u64) % 4096}");
 }
 ```
 
@@ -150,13 +150,13 @@ void main() {
     const auto old = Atomic::fetch_add32(&counter, 3);
     const auto prev = Atomic::swap32(&counter, 100);
     const auto seen = Atomic::cas32(&counter, 100, 7);
-    println(old, prev, seen, counter);
+    println("{old} {prev} {seen} {counter}");
 
     Spinlock lock;
     lock.lock();
-    println(lock.try_lock());
+    println("{lock.try_lock()}");
     lock.unlock();
-    println(lock.try_lock());
+    println("{lock.try_lock()}");
 }
 ```
 
@@ -196,8 +196,8 @@ u64 read_flags() { return asm<u64>("pushfq; popq $0", "=r,~\{memory\}"); }
     auto page = Mapping::anonymous(4096)?;
     defer _ = page.unmap();
     page.write32(0, 0xCAFEBABE)?;
-    println(page.read32(0)?, page.read16(2)?);
-    println(page.read32(4094) catch 0);
+    println("{page.read32(0)?} {page.read16(2)?}");
+    println("{page.read32(4094) catch 0}");
 }
 ```
 
@@ -208,7 +208,7 @@ u64 read_flags() { return asm<u64>("pushfq; popq $0", "=r,~\{memory\}"); }
     u32[4] secret = [11, 22, 33, 44];
     u8[16] copy;
     const auto n = Proc::read(Sys::getpid(), &secret[0] as u64, copy[..])?;
-    println(n, copy[0], copy[4], copy[8], copy[12]);
+    println("{n} {copy[0]} {copy[4]} {copy[8]} {copy[12]}");
 }
 ```
 
@@ -219,7 +219,7 @@ u64 read_flags() { return asm<u64>("pushfq; popq $0", "=r,~\{memory\}"); }
     auto arena = Arena::init(c_allocator());
     defer arena.deinit();
     const auto maps = Proc::maps(arena.allocator(), Sys::getpid())?;
-    println(str_find(maps, "[stack]") >= 0);
+    println("{str_find(maps, "[stack]") >= 0}");
 }
 ```
 
@@ -231,7 +231,7 @@ u64 read_flags() { return asm<u64>("pushfq; popq $0", "=r,~\{memory\}"); }
     defer arena.deinit();
     for (auto d : Pci::list(arena.allocator())?) {
         const auto id = Pci::config32(d, 0)?;
-        println(d, "vendor {id & 0xFFFF:#x} device {id >> 16:#x}");
+        println("{d} vendor {id & 0xFFFF:#x} device {id >> 16:#x}");
     }
 }
 ```

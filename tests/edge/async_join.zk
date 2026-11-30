@@ -15,14 +15,14 @@ async i64 slow(async::Executor* ex) {
     auto b = ex.spawn(add(10, 20))?;
     auto j = async::join(a, b);
     const auto p = ex.block_on(&j)?;
-    println(p.first, p.second);
+    println("{p.first} {p.second}");
 
     auto s1 = ex.spawn(slow(&ex))?;
     auto s2 = ex.spawn(quick())?;
     auto s = async::select(s1, s2);
     const auto r = ex.block_on(&s)?;
-    match r {
-        .First(v) => println("first", v);
-        .Second(v) => println("second", v);
+    match (r) {
+        async::Select2Result::First(v) => println("first {v}");
+        async::Select2Result::Second(v) => println("second {v}");
     }
 }

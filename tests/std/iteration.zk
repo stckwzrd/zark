@@ -4,15 +4,15 @@ import "std/async" as async;
 struct Counter {
     i64 next_value;
     i64 limit;
-    bool next() { this->next_value += 1; return this->next_value <= this->limit; }
-    i64 value() { return this->next_value; }
+    bool next() { next_value += 1; return next_value <= limit; }
+    i64 value() { return next_value; }
 }
 
 owned struct OwnedCounter {
     i64 count;
     static Self init() { return Self{}; }
-    bool next() { this->count += 1; return this->count <= 2; }
-    i64 value() { return this->count; }
+    bool next() { count += 1; return count <= 2; }
+    i64 value() { return count; }
     void deinit() move { }
 }
 
@@ -21,10 +21,10 @@ owned struct OwnedCounter {
 struct YieldOnce {
     bool done;
     Poll<bool> poll(Context* cx) {
-        if (this->done) { return .Ready(true); }
-        this->done = true;
+        if (done) { return Poll::Ready(true); }
+        done = true;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 

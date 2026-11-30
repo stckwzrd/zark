@@ -12,7 +12,7 @@ description: Как читать сообщения компилятора, чт
 ```zark error
 void main() {
     const auto total = 10;
-    println(totl);
+    println("{totl}");
 }
 ```
 
@@ -31,7 +31,7 @@ void main() {
 void main() {
     const i64 big = 1000;
     const i32 small = big;
-    println(small);
+    println("{small}");
 }
 ```
 
@@ -45,7 +45,7 @@ i64 sign(i64 x) {
     if (x > 0) { return 1; }
 }
 
-void main() { println(sign(5)); }
+void main() { println("{sign(5)}"); }
 ```
 
 Исправление: добавьте `return 0;` для оставшегося случая.
@@ -68,17 +68,17 @@ void main() {
 enum Dir { North, South, East, West }
 
 str name(Dir d) {
-    return match d {
-        .North => "n",
-        .South => "s",
-        .East => "e",
+    return match (d) {
+        Dir::North => "n",
+        Dir::South => "s",
+        Dir::East => "e",
     }
 }
 
-void main() { println(name(.West)); }
+void main() { println("{name(Dir::West)}"); }
 ```
 
-Исправление: добавьте `.West` (именно эта проверка делает добавление варианта безопасным).
+Исправление: добавьте `Dir::West` (именно эта проверка делает добавление варианта безопасным).
 
 Структура, не удовлетворяющая интерфейсу:
 
@@ -87,13 +87,13 @@ interface Shape { f64 area(); f64 perimeter(); }
 
 struct Square {
     f64 side;
-    f64 area() { return this->side * this->side; }
+    f64 area() { return side * side; }
 }
 
 void main() {
     auto s = Square{ .side = 2.0 };
     Shape sh = &s;
-    println(sh.area());
+    println("{sh.area()}");
 }
 ```
 
@@ -131,7 +131,7 @@ void main() {
     l.push(1) catch return;
     const auto view = l.slice();
     l.push(2) catch return;
-    println(view.len);
+    println("{view.len}");
 }
 ```
 
@@ -143,7 +143,7 @@ i64* make() {
     return &local;
 }
 
-void main() { println(*make()); }
+void main() { println("{*make()}"); }
 ```
 
 `returning something that points into local`: локальная переменная умирает при возврате из функции. Верните значение, пусть вызывающий передаст место или выделите память аллокатором.

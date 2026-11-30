@@ -18,9 +18,9 @@ Zark has few operators and no overloading of the built-in ones: `+` always means
 
 ```zark run
 void main() {
-    println(7 + 3, 7 - 3, 7 * 3);
-    println(7 / 2, -7 / 2, 7.0 / 2.0);
-    println(7 % 3, -7 % 3, 7 % -3);
+    println("{7 + 3} {7 - 3} {7 * 3}");
+    println("{7 / 2} {-7 / 2} {7.0 / 2.0}");
+    println("{7 % 3} {-7 % 3} {7 % -3}");
 }
 ```
 
@@ -29,7 +29,7 @@ Both operands must have the same type. An integer can be widened implicitly, but
 ```zark error fragment
 const i64 a = 5;
 const f64 b = 2.0;
-println(a + b);
+println("{a + b}");
 ```
 
 Convert explicitly: `a as f64 + b`.
@@ -37,7 +37,7 @@ Convert explicitly: `a as f64 + b`.
 Strings are not joined with operators:
 
 ```zark error fragment
-println("a" + "b");
+println("{"a" + "b"}");
 ```
 
 Joining is done with interpolation and a [buffer](strings.md#building-strings): `"{a}{b}"`.
@@ -50,22 +50,22 @@ Integer division by zero panics (see [types](types.md#overflow)); floating-point
 
 ```zark run
 void main() {
-    println(1 == 1, 1 != 2, 3 < 2, 3 >= 3);
-    println(1.5 < 2.5, 'a' < 'b');
-    println("abc" == "abc", "abc" != "abd");
+    println("{1 == 1} {1 != 2} {3 < 2} {3 >= 3}");
+    println("{1.5 < 2.5} {'a' < 'b'}");
+    println("{"abc" == "abc"} {"abc" != "abd"}");
 }
 ```
 
 Only `==` and `!=` are defined for strings. You cannot order strings with `<`:
 
 ```zark error fragment
-println("abc" < "abd");
+println("{"abc" < "abd"}");
 ```
 
 Chains of comparisons like `1 < 2 < 3` do not work: the result of `1 < 2` is a `bool`, not a number.
 
 ```zark error fragment
-println(1 < 2 < 3);
+println("{1 < 2 < 3}");
 ```
 
 Enum values and pointers can be compared too:
@@ -74,10 +74,10 @@ Enum values and pointers can be compared too:
 enum Color { Red, Green }
 
 void main() {
-    const Color c = .Green;
-    println(c == .Green, c != .Red);
+    const Color c = Color::Green;
+    println("{c == Color::Green} {c != Color::Red}");
     i64* p = null;
-    println(p == null);
+    println("{p == null}");
 }
 ```
 
@@ -99,7 +99,7 @@ void main() {
     const auto a = false && noisy("first", true);
     const auto b = true || noisy("second", true);
     const auto c = true && noisy("third", false);
-    println(a, b, c);
+    println("{a} {b} {c}");
 }
 ```
 
@@ -118,7 +118,7 @@ void main() {
 ```
 
 ```zark error fragment
-println(!5);
+println("{!5}");
 ```
 
 ## Bitwise operators
@@ -133,9 +133,9 @@ println(!5);
 
 ```zark run
 void main() {
-    println(5 & 3, 5 | 3, 5 ^ 3, ~5);
-    println(1 << 4, 0xff >> 4);
-    println(-5 >> 1, 7 as u64 >> 1);
+    println("{5 & 3} {5 | 3} {5 ^ 3} {~5}");
+    println("{1 << 4} {0xff >> 4}");
+    println("{-5 >> 1} {7 as u64 >> 1}");
 }
 ```
 
@@ -148,7 +148,7 @@ void main() {
     const auto n = 6;
     if (n & 1 == 0) { println("even"); }
     const auto flags = 0b1010;
-    println(flags & 0b0010 != 0, flags & 0b0100 != 0);
+    println("{flags & 0b0010 != 0} {flags & 0b0100 != 0}");
 }
 ```
 
@@ -169,7 +169,7 @@ void main() {
     x |= 8;
     x <<= 1;
     x++;
-    println(x);
+    println("{x}");
 }
 ```
 
@@ -180,7 +180,7 @@ void main() {
     auto a = 1;
     auto b = 2;
     swap(&a, &b);
-    println(a, b);
+    println("{a} {b}");
 }
 ```
 
@@ -218,7 +218,8 @@ These operations stand right after an expression and bind the tightest:
 | `f(a, b)` | call |
 | `x[i]` | index |
 | `x[a..b]` | slice |
-| `x.name` | a field or a method (`->` and `::` mean the same) |
+| `x.name` | a field or a method of a value, also through a pointer |
+| `T::name` | a static method, an enum or union variant, a module member |
 | `x?` | propagate the error |
 
 ```zark run
@@ -226,9 +227,9 @@ struct Box { i64[3] items; }
 
 void main() {
     auto b = Box{ .items = [10, 20, 30] };
-    println(b.items[1], b.items[0..2], b.items.len);
+    println("{b.items[1]} {b.items[0..2]} {b.items.len}");
     const auto p = &b;
-    println(p.items[2]);
+    println("{p.items[2]}");
 }
 ```
 
@@ -241,9 +242,9 @@ Chains like `a.b.c(1)[2].d` are read left to right.
 ```zark run
 void main() {
     const auto a = 5;
-    println(-a as f64 / 2 as f64);
-    println(a as f64 / 2 as f64);
-    println(1 + 2 as f64);
+    println("{-a as f64 / 2 as f64}");
+    println("{a as f64 / 2 as f64}");
+    println("{1 + 2 as f64}");
 }
 ```
 
@@ -271,17 +272,17 @@ From the weakest to the strongest:
 | 10 | `*` `/` `%` |
 | 11 | `as` |
 | 12 | unary `-` `!` `~` `&` `*` |
-| 13 (strongest) | postfix: `()` `[]` `[a..b]` `.f` `->f` `::f` `?` |
+| 13 (strongest) | postfix: `()` `[]` `[a..b]` `.f` `::f` `?` |
 
 All binary operators are left-associative: `10 - 3 - 2` is `(10 - 3) - 2`.
 
 ```zark run
 void main() {
-    println(1 + 2 * 3, (1 + 2) * 3);
-    println(10 - 3 - 2);
-    println(1 << 2 + 1);
-    println(2 * 3 % 4);
-    println(true || false && false);
+    println("{1 + 2 * 3} {(1 + 2) * 3}");
+    println("{10 - 3 - 2}");
+    println("{1 << 2 + 1}");
+    println("{2 * 3 % 4}");
+    println("{true || false && false}");
 }
 ```
 
@@ -303,9 +304,9 @@ void main() {
 }
 
 void main() {
-    println(f(5) catch 0 + 100);
-    println(g(5) orelse 0 + 100);
-    println((f(5) catch 0) + 100);
+    println("{f(5) catch 0 + 100}");
+    println("{g(5) orelse 0 + 100}");
+    println("{(f(5) catch 0) + 100}");
 }
 ```
 
@@ -313,7 +314,7 @@ The first two lines print `5`: a successful result on the left stays as it is, a
 
 ## `is`: testing a variant
 
-`x is .Variant` gives a `bool`: it tests an enum or the tag of a union.
+`x is Type::Variant` gives a `bool`: it tests an enum or the tag of a union.
 
 ```zark run
 enum State { Idle, Busy }
@@ -324,10 +325,10 @@ union Msg {
 }
 
 void main() {
-    const State s = .Busy;
-    const Msg m = .Quit;
-    println(s is .Busy, s is .Idle);
-    println(m is .Quit, m is .Text);
+    const State s = State::Busy;
+    const Msg m = Msg::Quit;
+    println("{s is State::Busy} {s is State::Idle}");
+    println("{m is Msg::Quit} {m is Msg::Text}");
 }
 ```
 

@@ -80,7 +80,7 @@ def program(seed):
             src = r.choice(vars)
             lines.append(f"    {g[0]} = {src[0]} as {g[1]};")
     body = "\n".join(lines)
-    prints = "\n".join(f"    println({v[0]});" for v in vars + fvars)
+    prints = "\n".join(f"    println(\"{{{v[0]}}}\");" for v in vars + fvars)
     helpers = "\n".join(
         f"{t} nz_{t}({t} d) {{ if (d == 0 as {t}) {{ return 1 as {t}; }} return d; }}\n{t} pick_{t}({t} a, {t} b) {{ if (a < b) {{ return a; }} return b; }}"
         for t in INTS)

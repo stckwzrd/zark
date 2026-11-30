@@ -21,268 +21,268 @@ struct ZipState {
 }
 
 !void Gen::gen_stmt(Stmt* s) {
-    const auto saved_line = this->at_line;
-    const auto saved_off = this->at_off;
-    this->at_line = s.line;
-    this->at_off = s.off;
-    if (this->dbg && s.k != .Block && s.line != this->last_line && !this->terminated) {
-        sprint(&this->body, "  ;@L {s.line}\n")?;
-        this->last_line = s.line;
+    const auto saved_line = at_line;
+    const auto saved_off = at_off;
+    at_line = s.line;
+    at_off = s.off;
+    if (dbg && s.k != SK::Block && s.line != last_line && !terminated) {
+        sprint(&body, "  ;@L {s.line}\n")?;
+        last_line = s.line;
     }
-    this->gen_stmt_at(s)?;
-    this->at_line = saved_line;
-    this->at_off = saved_off;
+    this.gen_stmt_at(s)?;
+    at_line = saved_line;
+    at_off = saved_off;
 }
 
 !void Gen::gen_stmt_at(Stmt* s) {
-    match s.k {
-        .Block => {
-            const auto saved_blk = this->blk;
-            const auto nid = this->blk_parents.len;
-            this->blk_parents.push(saved_blk)?;
-            this->blk = nid;
-            this->push_scope()?;
-            for (auto st : s.stmts) { this->gen_stmt(st)?; }
-            this->pop_scope()?;
-            this->blk = saved_blk;
+    match (s.k) {
+        SK::Block => {
+            const auto saved_blk = blk;
+            const auto nid = blk_parents.len;
+            blk_parents.push(saved_blk)?;
+            blk = nid;
+            this.push_scope()?;
+            for (auto st : s.stmts) { this.gen_stmt(st)?; }
+            this.pop_scope()?;
+            blk = saved_blk;
         }
-        .Let => {
+        SK::Let => {
             Type* ty = null;
-            if (s.ty != null) { ty = this->resolve_type_at(s.ty, s.line)?; }
+            if (s.ty != null) { ty = this.resolve_type_at(s.ty, s.line)?; }
             auto has_val = false;
             auto val = Value{ .ty = null, .v = "" };
             if (s.e != null) {
-                this->bor_field = null;
-                this->set_await(s.e);
-                auto v = this->gen_expr(s.e, ty)?;
-                if (ty != null) { v = this->coerce(v, ty, s.line)?; }
+                bor_field = null;
+                this.set_await(s.e);
+                auto v = this.gen_expr(s.e, ty)?;
+                if (ty != null) { v = this.coerce(v, ty, s.line)?; }
                 val = v;
                 has_val = true;
                 if (ty == null) { ty = v.ty; }
             }
-            if (ty.k == .Void) { this->err(s.line); eprintln("cannot declare variable '{s.name}' of type void"); return error.CompileFailed };
-            if (ty.k == .Null) { this->err(s.line); eprintln("cannot infer type of '{s.name}' from null; add a type"); return error.CompileFailed };
-            const auto slot = this->alloca(ty, s.name)?;
-            if (has_val) { this->store(val, slot)?; } else { this->zero_fill(ty, slot)?; }
-            this->declare_var(s.name, Var{ .ptr = slot, .ty = ty, .mutable = s.mutable }, s.line)?;
+            if (ty.k == TK::Void) { this.err(s.line); eprintln("cannot declare variable '{s.name}' of type void"); return error.CompileFailed };
+            if (ty.k == TK::Null) { this.err(s.line); eprintln("cannot infer type of '{s.name}' from null; add a type"); return error.CompileFailed };
+            const auto slot = this.alloca(ty, s.name)?;
+            if (has_val) { this.store(val, slot)?; } else { this.zero_fill(ty, slot)?; }
+            this.declare_var(s.name, Var{ .ptr = slot, .ty = ty, .mutable = s.mutable }, s.line)?;
             if (has_val) {
-                this->set_origin(slot, s.name, s.e, s.line)?;
-                if (s.e.k != .StructLit) {
-                    this->register_owned(slot, s.name, ty, s.line)?;
-                    if (is_owned(ty)) { this->taint_owned(slot, s.e, s.line)?; }
+                this.set_origin(slot, s.name, s.e, s.line)?;
+                if (s.e.k != EK::StructLit) {
+                    this.register_owned(slot, s.name, ty, s.line)?;
+                    if (is_owned(ty)) { this.taint_owned(slot, s.e, s.line)?; }
                 }
-                this->copy_moves(s.e, ty, s.name, s.name, s.line)?;
+                this.copy_moves(s.e, ty, s.name, s.name, s.line)?;
             }
         }
-        .Assign => {
-            if (s.e2.k == .Ident && s.e2.name == "_") {
-                const auto dv = this->gen_expr(s.e, null)?;
-                this->check_dropped(dv.ty, s.line)?;
+        SK::Assign => {
+            if (s.e2.k == EK::Ident && s.e2.name == "_") {
+                const auto dv = this.gen_expr(s.e, null)?;
+                this.check_dropped(dv.ty, s.line)?;
                 return;
             }
-            const auto plain_local = s.op == .eq && s.e2.k == .Ident && this->local_ptr(s.e2.name).len > 0;
-            this->reinit = plain_local;
-            this->assign_target = true;
-            const auto addr = this->gen_addr(s.e2) catch |e| {
-                this->reinit = false;
-                this->assign_target = false;
+            const auto plain_local = s.op == Tag::eq && s.e2.k == EK::Ident && this.local_ptr(s.e2.name).len > 0;
+            reinit = plain_local;
+            assign_target = true;
+            const auto addr = this.gen_addr(s.e2) catch |e| {
+                reinit = false;
+                assign_target = false;
                 return e;
             };
-            this->reinit = false;
-            this->assign_target = false;
-            if (addr.imm) { this->err(s.line); eprintln("cannot assign: the target is const; declare it with 'auto' (mutable) or assign to a mutable variable"); return error.CompileFailed; }
-            if (s.op == .eq) {
-                this->bor_field = null;
-                if (s.e2.k == .Ident) { this->set_await(s.e); }
-                const auto v = this->coerce(this->gen_expr(s.e, addr.ty)?, addr.ty, s.line)?;
-                this->check_store_escape(s.e2, s.e, s.line)?;
-                if (plain_local) { this->check_overwrite(s.e2.name, s.line)?; }
-                this->store_to(v, addr)?;
+            reinit = false;
+            assign_target = false;
+            if (addr.imm) { this.err(s.line); eprintln("cannot assign: the target is const; declare it with 'auto' (mutable) or assign to a mutable variable"); return error.CompileFailed; }
+            if (s.op == Tag::eq) {
+                bor_field = null;
+                if (s.e2.k == EK::Ident) { this.set_await(s.e); }
+                const auto v = this.coerce(this.gen_expr(s.e, addr.ty)?, addr.ty, s.line)?;
+                this.check_store_escape(s.e2, s.e, s.line)?;
+                if (plain_local) { this.check_overwrite(s.e2.name, s.line)?; }
+                this.store_to(v, addr)?;
                 auto tname = "";
                 auto tby = "this assignment";
-                if (s.e2.k == .Ident) { tname = s.e2.name; tby = s.e2.name; }
-                this->copy_moves(s.e, addr.ty, tname, tby, s.line)?;
-                if (s.e2 != null && s.e2.k == .Ident) { this->fact_clear(s.e2.name); }
+                if (s.e2.k == EK::Ident) { tname = s.e2.name; tby = s.e2.name; }
+                this.copy_moves(s.e, addr.ty, tname, tby, s.line)?;
+                if (s.e2 != null && s.e2.k == EK::Ident) { this.fact_clear(s.e2.name); }
                 if (plain_local) {
-                    const auto tp = this->local_ptr(s.e2.name);
-                    this->set_origin(tp, s.e2.name, s.e, s.line)?;
-                    this->note_reinit(tp)?;
-                } else if (this->moved.len > 0) {
-                    const auto tk = this->place_key(s.e2) catch |e| return e;
-                    this->clear_place(tk)?;
+                    const auto tp = this.local_ptr(s.e2.name);
+                    this.set_origin(tp, s.e2.name, s.e, s.line)?;
+                    this.note_reinit(tp)?;
+                } else if (moved.len > 0) {
+                    const auto tk = this.place_key(s.e2) catch |e| return e;
+                    this.clear_place(tk)?;
                 }
             } else {
-                const auto cur = this->load(addr.ty, addr.v)?;
-                const auto rhs = this->coerce(this->gen_expr(s.e, addr.ty)?, addr.ty, s.line)?;
-                Tag op = .percent;
-                match s.op {
-                    .plus_eq => op = .plus;
-                    .minus_eq => op = .minus;
-                    .star_eq => op = .star;
-                    .slash_eq => op = .slash;
-                    .pipe_eq => op = .pipe;
-                    .amp_eq => op = .amp;
-                    .caret_eq => op = .caret;
-                    .shl_eq => op = .shl;
-                    .shr_eq => op = .shr;
+                const auto cur = this.load(addr.ty, addr.v)?;
+                const auto rhs = this.coerce(this.gen_expr(s.e, addr.ty)?, addr.ty, s.line)?;
+                Tag op = Tag::percent;
+                match (s.op) {
+                    Tag::plus_eq => op = Tag::plus;
+                    Tag::minus_eq => op = Tag::minus;
+                    Tag::star_eq => op = Tag::star;
+                    Tag::slash_eq => op = Tag::slash;
+                    Tag::pipe_eq => op = Tag::pipe;
+                    Tag::amp_eq => op = Tag::amp;
+                    Tag::caret_eq => op = Tag::caret;
+                    Tag::shl_eq => op = Tag::shl;
+                    Tag::shr_eq => op = Tag::shr;
                     _ => {}
                 }
-                const auto r = this->arith(op, cur, rhs, s.line)?;
-                this->store_to(r, addr)?;
-                if (s.e2.k == .Ident) { this->fact_clear(s.e2.name); }
+                const auto r = this.arith(op, cur, rhs, s.line)?;
+                this.store_to(r, addr)?;
+                if (s.e2.k == EK::Ident) { this.fact_clear(s.e2.name); }
             }
         }
-        .ExprS => {
-            this->set_await(s.e);
-            const auto v = this->gen_expr(s.e, null)?;
-            this->check_dropped(v.ty, s.line)?;
-            if (v.ty.k == .Errun) { this->err(s.line); eprintln("error union is ignored; handle it with '?' or 'catch'"); return error.CompileFailed };
+        SK::ExprS => {
+            this.set_await(s.e);
+            const auto v = this.gen_expr(s.e, null)?;
+            this.check_dropped(v.ty, s.line)?;
+            if (v.ty.k == TK::Errun) { this.err(s.line); eprintln("error union is ignored; handle it with '?' or 'catch'"); return error.CompileFailed };
         }
-        .If => {
-            this->set_await(s.e);
-            const auto c = this->gen_cond(s.e)?;
-            const auto lt = this->new_label("then")?;
-            const auto le = this->new_label("else")?;
-            const auto lend = this->new_label("endif")?;
+        SK::If => {
+            this.set_await(s.e);
+            const auto c = this.gen_cond(s.e)?;
+            const auto lt = this.new_label("then")?;
+            const auto le = this.new_label("else")?;
+            const auto lend = this.new_label("endif")?;
             auto target = lend;
             if (s.els != null) { target = le; }
-            sprint(this->ins()?, "  br i1 {c.v}, label %{lt}, label %{target}\n")?;
-            this->terminated = true;
-            auto jn = this->join_begin()?;
-            this->label(lt)?;
-            this->gen_stmt(s.body)?;
-            this->join_end(&jn)?;
-            const auto then_term = this->terminated;
-            if (!this->terminated) { this->br(lend)?; }
+            sprint(this.ins()?, "  br i1 {c.v}, label %{lt}, label %{target}\n")?;
+            terminated = true;
+            auto jn = this.join_begin()?;
+            this.label(lt)?;
+            this.gen_stmt(s.body)?;
+            this.join_end(&jn)?;
+            const auto then_term = terminated;
+            if (!terminated) { this.br(lend)?; }
             if (s.els != null) {
-                this->label(le)?;
-                this->join_arm(&jn)?;
-                this->gen_stmt(s.els)?;
-                this->join_end(&jn)?;
-                if (!this->terminated) { this->br(lend)?; }
+                this.label(le)?;
+                this.join_arm(&jn)?;
+                this.gen_stmt(s.els)?;
+                this.join_end(&jn)?;
+                if (!terminated) { this.br(lend)?; }
             }
-            this->join_finish(&jn, s.els == null)?;
-            this->label(lend)?;
-            if (s.els == null && then_term) { this->fact_from_cond(s.e); }
+            this.join_finish(&jn, s.els == null)?;
+            this.label(lend)?;
+            if (s.els == null && then_term) { this.fact_from_cond(s.e); }
             if (!jn.any) {
-                sprint(this->ins()?, "  unreachable\n")?;
-                this->terminated = true;
+                sprint(this.ins()?, "  unreachable\n")?;
+                terminated = true;
             }
         }
-        .While => {
-            const auto lc = this->new_label("wcond")?;
-            const auto lb = this->new_label("wbody")?;
-            const auto le = this->new_label("wend")?;
-            const auto md = this->scopes.len;
-            const auto s0 = this->snap();
-            const auto infinite = s.e.k == .BoolLit && s.e.bval;
-            this->loops.push(this->loop_new(le, lc, this->scopes.len, s.label, md, infinite)?)?;
-            this->label(lc)?;
-            this->set_await(s.e);
-            const auto c = this->gen_cond(s.e)?;
-            sprint(this->ins()?, "  br i1 {c.v}, label %{lb}, label %{le}\n")?;
-            this->terminated = true;
-            this->label(lb)?;
-            this->gen_stmt(s.body)?;
-            const auto lp2 = this->loops.at(this->loops.len - 1);
-            this->loop_end(lp2, s0)?;
-            this->loops.len -= 1;
-            if (!this->terminated) { this->br(lc)?; }
-            this->label(le)?;
+        SK::While => {
+            const auto lc = this.new_label("wcond")?;
+            const auto lb = this.new_label("wbody")?;
+            const auto le = this.new_label("wend")?;
+            const auto md = scopes.len;
+            const auto s0 = this.snap();
+            const auto infinite = s.e.k == EK::BoolLit && s.e.bval;
+            loops.push(this.loop_new(le, lc, scopes.len, s.label, md, infinite)?)?;
+            this.label(lc)?;
+            this.set_await(s.e);
+            const auto c = this.gen_cond(s.e)?;
+            sprint(this.ins()?, "  br i1 {c.v}, label %{lb}, label %{le}\n")?;
+            terminated = true;
+            this.label(lb)?;
+            this.gen_stmt(s.body)?;
+            const auto lp2 = loops.at(loops.len - 1);
+            this.loop_end(lp2, s0)?;
+            loops.len -= 1;
+            if (!terminated) { this.br(lc)?; }
+            this.label(le)?;
             if (infinite && lp2.nbrk == 0) {
-                sprint(this->ins()?, "  unreachable\n")?;
-                this->terminated = true;
+                sprint(this.ins()?, "  unreachable\n")?;
+                terminated = true;
             }
         }
-        .ForRange => {
-            const auto md = this->scopes.len;
-            const auto s0 = this->snap();
-            this->push_scope()?;
+        SK::ForRange => {
+            const auto md = scopes.len;
+            const auto s0 = this.snap();
+            this.push_scope()?;
             auto lo = Value{ .ty = null, .v = "" };
             auto hi = Value{ .ty = null, .v = "" };
             if (is_literal(s.e) && !is_literal(s.e2)) {
-                hi = this->gen_expr(s.e2, null)?;
-                lo = this->coerce(this->gen_expr(s.e, hi.ty)?, hi.ty, s.line)?;
+                hi = this.gen_expr(s.e2, null)?;
+                lo = this.coerce(this.gen_expr(s.e, hi.ty)?, hi.ty, s.line)?;
             } else {
-                lo = this->gen_expr(s.e, null)?;
-                hi = this->coerce(this->gen_expr(s.e2, lo.ty)?, lo.ty, s.line)?;
+                lo = this.gen_expr(s.e, null)?;
+                hi = this.coerce(this.gen_expr(s.e2, lo.ty)?, lo.ty, s.line)?;
             }
-            if (lo.ty.k != .Int) { this->err(s.line); eprintln("range bounds must be integers"); return error.CompileFailed };
-            const auto lty = this->llty(lo.ty)?;
-            const auto it = this->alloca(lo.ty, s.name)?;
-            this->store(lo, it)?;
+            if (lo.ty.k != TK::Int) { this.err(s.line); eprintln("range bounds must be integers"); return error.CompileFailed };
+            const auto lty = this.llty(lo.ty)?;
+            const auto it = this.alloca(lo.ty, s.name)?;
+            this.store(lo, it)?;
             auto hslot = "";
-            if (this->af != null) { hslot = this->spill(hi)?.v; }
-            const auto lc = this->new_label("fcond")?;
-            const auto lb = this->new_label("fbody")?;
-            const auto lstep = this->new_label("fstep")?;
-            const auto le = this->new_label("fend")?;
-            this->label(lc)?;
-            const auto cur = this->load(lo.ty, it)?;
+            if (af != null) { hslot = this.spill(hi)?.v; }
+            const auto lc = this.new_label("fcond")?;
+            const auto lb = this.new_label("fbody")?;
+            const auto lstep = this.new_label("fstep")?;
+            const auto le = this.new_label("fend")?;
+            this.label(lc)?;
+            const auto cur = this.load(lo.ty, it)?;
             auto hv = hi.v;
-            if (hslot.len > 0) { hv = this->load(hi.ty, hslot)?.v; }
-            const auto c = this->tmp()?;
+            if (hslot.len > 0) { hv = this.load(hi.ty, hslot)?.v; }
+            const auto c = this.tmp()?;
             auto pred = "ult";
             if (lo.ty.signed) { pred = "slt"; }
-            sprint(this->ins()?, "  {c} = icmp {pred} {lty} {cur.v}, {hv}\n")?;
-            sprint(this->ins()?, "  br i1 {c}, label %{lb}, label %{le}\n")?;
-            this->terminated = true;
-            this->label(lb)?;
-            this->push_scope()?;
-            const auto slot = this->alloca(lo.ty, s.name)?;
-            this->store(cur, slot)?;
-            this->declare_var(s.name, Var{ .ptr = slot, .ty = lo.ty, .mutable = false }, s.line)?;
-            this->range_fact(s.name, s.e, s.e2);
-            this->loops.push(this->loop_new(le, lstep, this->scopes.len, s.label, md, false)?)?;
-            this->gen_stmt(s.body)?;
-            this->loop_end(&this->loops.items[this->loops.len - 1], s0)?;
-            this->loops.len -= 1;
-            this->pop_scope()?;
-            this->label(lstep)?;
-            const auto cur2 = this->load(lo.ty, it)?;
-            const auto nx = this->tmp()?;
-            sprint(this->ins()?, "  {nx} = add {lty} {cur2.v}, 1\n")?;
-            this->store(Value{ .ty = lo.ty, .v = nx }, it)?;
-            this->br(lc)?;
-            this->label(le)?;
-            this->pop_scope()?;
+            sprint(this.ins()?, "  {c} = icmp {pred} {lty} {cur.v}, {hv}\n")?;
+            sprint(this.ins()?, "  br i1 {c}, label %{lb}, label %{le}\n")?;
+            terminated = true;
+            this.label(lb)?;
+            this.push_scope()?;
+            const auto slot = this.alloca(lo.ty, s.name)?;
+            this.store(cur, slot)?;
+            this.declare_var(s.name, Var{ .ptr = slot, .ty = lo.ty, .mutable = false }, s.line)?;
+            this.range_fact(s.name, s.e, s.e2);
+            loops.push(this.loop_new(le, lstep, scopes.len, s.label, md, false)?)?;
+            this.gen_stmt(s.body)?;
+            this.loop_end(&loops.items[loops.len - 1], s0)?;
+            loops.len -= 1;
+            this.pop_scope()?;
+            this.label(lstep)?;
+            const auto cur2 = this.load(lo.ty, it)?;
+            const auto nx = this.tmp()?;
+            sprint(this.ins()?, "  {nx} = add {lty} {cur2.v}, 1\n")?;
+            this.store(Value{ .ty = lo.ty, .v = nx }, it)?;
+            this.br(lc)?;
+            this.label(le)?;
+            this.pop_scope()?;
         }
-        .ForEach => this->gen_for_each(s)?;
-        .ForZip => this->gen_for_zip(s)?;
-        .Ret => this->gen_return(s.line, s.e)?;
-        .Brk, .Cont => {
-            if (this->in_defer) {
+        SK::ForEach => this.gen_for_each(s)?;
+        SK::ForZip => this.gen_for_zip(s)?;
+        SK::Ret => this.gen_return(s.line, s.e)?;
+        SK::Brk, SK::Cont => {
+            if (in_defer) {
                 auto word = "continue";
-                if (s.k == .Brk) { word = "break"; }
-                this->err(s.line);
+                if (s.k == SK::Brk) { word = "break"; }
+                this.err(s.line);
                 eprintln("'{word}' cannot be used in deferred code (defer/errdefer)");
                 return error.CompileFailed;
             }
-            if (this->loops.len == 0) { this->err(s.line); eprintln("break/continue outside of a loop"); return error.CompileFailed; }
-            auto li = this->loops.len - 1;
+            if (loops.len == 0) { this.err(s.line); eprintln("break/continue outside of a loop"); return error.CompileFailed; }
+            auto li = loops.len - 1;
             if (s.label.len > 0) {
-                while (li >= 0 && this->loops.at(li).label != s.label) { li -= 1; }
-                if (li < 0) { this->err(s.line); eprintln("no loop labeled '{s.label}'"); return error.CompileFailed; }
+                while (li >= 0 && loops.at(li).label != s.label) { li -= 1; }
+                if (li < 0) { this.err(s.line); eprintln("no loop labeled '{s.label}'"); return error.CompileFailed; }
             }
-            const auto lp = this->loops.at(li);
-            if (this->scopes.len > lp.depth) { this->run_defers(this->scopes.len - 1, lp.depth, false, true)?; }
-            this->loop_edge(li, s.k == .Brk)?;
-            if (s.k == .Brk) { this->br(lp.brk)? } else { this->br(lp.cont)?; }
+            const auto lp = loops.at(li);
+            if (scopes.len > lp.depth) { this.run_defers(scopes.len - 1, lp.depth, false, true)?; }
+            this.loop_edge(li, s.k == SK::Brk)?;
+            if (s.k == SK::Brk) { this.br(lp.brk)? } else { this.br(lp.cont)?; }
         }
-        .Defer => {
-            const auto sc = &this->scopes.items[this->scopes.len - 1];
+        SK::Defer => {
+            const auto sc = &scopes.items[scopes.len - 1];
             sc.defers.push(Defer{ .stmt = s.body, .is_err = s.is_err })?;
         }
-        .Match => {
-            this->set_await(s.e);
-            const auto v = this->gen_expr(s.e, null)?;
-            if (v.ty.k == .Enm || v.ty.k == .Bool || is_union(v.ty)) {
-                this->check_exhaustive(v, s.arms.slice(), s.line)?;
+        SK::Match => {
+            this.set_await(s.e);
+            const auto v = this.gen_expr(s.e, null)?;
+            if (v.ty.k == TK::Enm || v.ty.k == TK::Bool || is_union(v.ty)) {
+                this.check_exhaustive(v, s.arms.slice(), s.line)?;
             }
-            const auto mv = this->match_view;
-            this->match_own(s.e, v.ty, s.line)?;
-            this->gen_match(v, s.arms.slice(), null)?;
-            this->match_view = mv;
+            const auto mv = match_view;
+            this.match_own(s.e, v.ty, s.line)?;
+            this.gen_match(v, s.arms.slice(), null)?;
+            match_view = mv;
         }
     }
 }
@@ -292,11 +292,11 @@ struct ZipState {
 /// takes the place over or the payload binding stays non-owning (a view inside
 /// a `for`, where the container still owns the bytes).
 !void Gen::match_own(Expr* e, Type* ty, i64 line) {
-    this->match_view = false;
-    if (!this->is_resource(ty)) { return; }
-    const auto k = this->place_key(e)?;
+    match_view = false;
+    if (!this.is_resource(ty)) { return; }
+    const auto k = this.place_key(e)?;
     if (k.len == 0) { return; }
-    for (auto r : this->moved) {
+    for (auto r : moved) {
         if (r.kind != 7) { continue; }
         auto under = false;
         if (r.ptr == k) {
@@ -304,135 +304,135 @@ struct ZipState {
         } else if (r.ptr.len < k.len && str_starts_with(k, r.ptr)) {
             under = (k[r.ptr.len] == '.' || k[r.ptr.len] == '[');
         }
-        if (under) { this->match_view = true; return; }
+        if (under) { match_view = true; return; }
     }
-    this->copy_moves(e, ty, "", "match", line)?;
+    this.copy_moves(e, ty, "", "match", line)?;
 }
 
 !void Gen::gen_match(Value v, MatchArm[] arms, MatchRes* res) {
     if (is_union(v.ty)) {
-        this->gen_union_match(v, arms, res)?;
+        this.gen_union_match(v, arms, res)?;
         return;
     }
-    const auto lend = this->new_label("mend")?;
-    auto jn = this->join_begin()?;
+    const auto lend = this.new_label("mend")?;
+    auto jn = this.join_begin()?;
     auto wild = false;
     for (auto arm : arms) {
-        const auto lbody = this->new_label("arm")?;
-        const auto lnext = this->new_label("next")?;
+        const auto lbody = this.new_label("arm")?;
+        const auto lnext = this.new_label("next")?;
         if (arm.pats.len == 0) {
             wild = true;
-            this->br(lbody)?;
+            this.br(lbody)?;
         } else {
             for (auto [pi, pat] : arm.pats) {
-                const auto pv = this->coerce(this->gen_expr(pat, v.ty)?, v.ty, pat.line)?;
-                const auto c = this->compare(.eqeq, v, pv, pat.line)?;
+                const auto pv = this.coerce(this.gen_expr(pat, v.ty)?, v.ty, pat.line)?;
+                const auto c = this.compare(Tag::eqeq, v, pv, pat.line)?;
                 auto lalt = lnext;
-                if (pi + 1 < arm.pats.len) { lalt = this->new_label("alt")?; }
-                sprint(this->ins()?, "  br i1 {c.v}, label %{lbody}, label %{lalt}\n")?;
-                this->terminated = true;
-                if (pi + 1 < arm.pats.len) { this->label(lalt)?; }
+                if (pi + 1 < arm.pats.len) { lalt = this.new_label("alt")?; }
+                sprint(this.ins()?, "  br i1 {c.v}, label %{lbody}, label %{lalt}\n")?;
+                terminated = true;
+                if (pi + 1 < arm.pats.len) { this.label(lalt)?; }
             }
         }
-        this->label(lbody)?;
-        this->join_arm(&jn)?;
-        this->push_scope()?;
-        this->gen_arm(arm.body, res)?;
-        this->pop_scope()?;
-        this->join_end(&jn)?;
-        if (!this->terminated) { this->br(lend)?; }
-        this->label(lnext)?;
+        this.label(lbody)?;
+        this.join_arm(&jn)?;
+        this.push_scope()?;
+        this.gen_arm(arm.body, res)?;
+        this.pop_scope()?;
+        this.join_end(&jn)?;
+        if (!terminated) { this.br(lend)?; }
+        this.label(lnext)?;
     }
-    this->join_finish(&jn, res == null && !this->match_covers(v, arms))?;
-    this->end_match(lend, res)?;
+    this.join_finish(&jn, res == null && !this.match_covers(v, arms))?;
+    this.end_match(lend, res)?;
     if (!jn.any) {
-        sprint(this->ins()?, "  unreachable\n")?;
-        this->terminated = true;
+        sprint(this.ins()?, "  unreachable\n")?;
+        terminated = true;
     }
 }
 
 !void Gen::end_match(str lend, MatchRes* res) {
     if (res != null) {
-        sprint(this->ins()?, "  unreachable\n")?;
-        this->terminated = true;
+        sprint(this.ins()?, "  unreachable\n")?;
+        terminated = true;
     }
-    this->label(lend)?;
+    this.label(lend)?;
 }
 
 !void Gen::gen_arm(Stmt* body, MatchRes* res) {
     if (res == null) {
-        this->gen_stmt(body)?;
+        this.gen_stmt(body)?;
         return;
     }
     const auto n = body.stmts.len;
-    if (body.k == .Block && n > 0) {
-        this->push_scope()?;
-        for (auto i : 0..n - 1) { this->gen_stmt(body.stmts.get(i))?; }
-        if (!this->terminated) { this->arm_tail(body.stmts.get(n - 1), res)?; }
-        this->pop_scope()?;
+    if (body.k == SK::Block && n > 0) {
+        this.push_scope()?;
+        for (auto i : 0..n - 1) { this.gen_stmt(body.stmts.get(i))?; }
+        if (!terminated) { this.arm_tail(body.stmts.get(n - 1), res)?; }
+        this.pop_scope()?;
         return;
     }
-    this->arm_tail(body, res)?;
+    this.arm_tail(body, res)?;
 }
 
 !void Gen::arm_tail(Stmt* s, MatchRes* res) {
-    if (s.k == .ExprS) {
-        this->arm_value(s.e, s.line, res)?;
+    if (s.k == SK::ExprS) {
+        this.arm_value(s.e, s.line, res)?;
         return;
     }
-    if (s.k == .Match) {
-        const auto v = this->gen_expr(s.e, null)?;
-        this->check_exhaustive(v, s.arms.slice(), s.line)?;
-        const auto mv = this->match_view;
-        this->match_own(s.e, v.ty, s.line)?;
-        this->gen_match(v, s.arms.slice(), res)?;
-        this->match_view = mv;
+    if (s.k == SK::Match) {
+        const auto v = this.gen_expr(s.e, null)?;
+        this.check_exhaustive(v, s.arms.slice(), s.line)?;
+        const auto mv = match_view;
+        this.match_own(s.e, v.ty, s.line)?;
+        this.gen_match(v, s.arms.slice(), res)?;
+        match_view = mv;
         return;
     }
-    this->gen_stmt(s)?;
-    if (!this->terminated) { this->err(s.line); eprintln("a match arm in an expression must produce a value or leave (return/break/continue)"); return error.CompileFailed; }
+    this.gen_stmt(s)?;
+    if (!terminated) { this.err(s.line); eprintln("a match arm in an expression must produce a value or leave (return/break/continue)"); return error.CompileFailed; }
 }
 
 !void Gen::arm_value(Expr* e, i64 line, MatchRes* res) {
-    auto v = this->gen_expr(e, res.ty)?;
+    auto v = this.gen_expr(e, res.ty)?;
     if (res.ty == null) {
-        if (v.ty.k == .Void) { this->err(line); eprintln("a match arm in an expression must produce a value"); return error.CompileFailed };
+        if (v.ty.k == TK::Void) { this.err(line); eprintln("a match arm in an expression must produce a value"); return error.CompileFailed };
         res.ty = v.ty;
-        res.slot = this->alloca(v.ty, "m")?;
+        res.slot = this.alloca(v.ty, "m")?;
     } else {
-        v = this->coerce(v, res.ty, line)?;
+        v = this.coerce(v, res.ty, line)?;
     }
-    this->store(v, res.slot)?;
+    this.store(v, res.slot)?;
 }
 
 str Gen::missing_variant(Value v, MatchArm[] arms) {
     for (auto arm : arms) { if (arm.pats.len == 0) { return ""; } }
-    if (v.ty.k == .Bool) {
+    if (v.ty.k == TK::Bool) {
         auto seen_true = false;
         auto seen_false = false;
         for (auto arm : arms) {
             for (auto pat : arm.pats) {
-                if (pat.k == .BoolLit && pat.bval) { seen_true = true; }
-                if (pat.k == .BoolLit && !pat.bval) { seen_false = true; }
+                if (pat.k == EK::BoolLit && pat.bval) { seen_true = true; }
+                if (pat.k == EK::BoolLit && !pat.bval) { seen_false = true; }
             }
         }
         if (seen_true && seen_false) { return ""; }
         if (!seen_true) { return "true"; }
         return "false";
     }
-    auto names = List<str>::init(this->a);
+    auto names = List<str>::init(a);
     for (auto arm : arms) {
         for (auto pat : arm.pats) {
             auto head = pat;
-            if (pat.k == .Call) { head = pat.l };
+            if (pat.k == EK::Call) { head = pat.l };
             names.push(head.name) catch {};
         }
     }
-    auto all = List<str>::init(this->a);
-    if (v.ty.k == .Enm) {
+    auto all = List<str>::init(a);
+    if (v.ty.k == TK::Enm) {
         all = v.ty.ei.decl.variants;
     } else if (is_union(v.ty)) {
-        all = this->field_names(v.ty.si);
+        all = this.field_names(v.ty.si);
     } else {
         return "?";
     }
@@ -443,34 +443,34 @@ str Gen::missing_variant(Value v, MatchArm[] arms) {
 }
 
 bool Gen::match_covers(Value v, MatchArm[] arms) {
-    return this->missing_variant(v, arms).len == 0;
+    return this.missing_variant(v, arms).len == 0;
 }
 
 !void Gen::check_exhaustive(Value v, MatchArm[] arms, i64 line) {
-    const auto m = this->missing_variant(v, arms);
+    const auto m = this.missing_variant(v, arms);
     if (m.len == 0) { return; }
-    this->err(line);
-    if (v.ty.k == .Bool && m != "?") {
+    this.err(line);
+    if (v.ty.k == TK::Bool && m != "?") {
         eprintln("match on 'bool' is not exhaustive: missing '{m}'");
     } else if (m == "?") {
-        eprintln("a match expression on '{this->type_name(v.ty)?}' needs a '_' arm");
+        eprintln("a match expression on '{this.type_name(v.ty)?}' needs a '_' arm");
     } else {
-        eprintln("match is not exhaustive: missing '.{m}' (add the arm or a '_' arm)");
+        eprintln("match is not exhaustive: missing '{this.variant_ref(v.ty)?}::{m}' (add the arm or a '_' arm)");
     }
     return error.CompileFailed;
 }
 
 !Value Gen::gen_match_expr(Expr* e, Type* expected) {
-    const auto v = this->gen_expr(e.l, null)?;
-    this->check_exhaustive(v, e.arms.slice(), e.line)?;
+    const auto v = this.gen_expr(e.l, null)?;
+    this.check_exhaustive(v, e.arms.slice(), e.line)?;
     auto res = MatchRes{ .ty = null, .slot = "" };
-    if (expected != null && expected.k != .Void && expected.k != .Null) {
+    if (expected != null && expected.k != TK::Void && expected.k != TK::Null) {
         res.ty = expected;
-        res.slot = this->alloca(expected, "m")?;
+        res.slot = this.alloca(expected, "m")?;
     }
-    this->gen_match(v, e.arms.slice(), &res)?;
-    if (res.ty == null) { this->err(e.line); eprintln("no arm of this match produces a value"); return error.CompileFailed; }
-    return this->load(res.ty, res.slot);
+    this.gen_match(v, e.arms.slice(), &res)?;
+    if (res.ty == null) { this.err(e.line); eprintln("no arm of this match produces a value"); return error.CompileFailed; }
+    return this.load(res.ty, res.slot);
 }
 
 !UPat Gen::union_pattern(Expr* pat, Type* t) {
@@ -478,503 +478,504 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     auto name = "";
     auto bind = "";
     auto head = pat;
-    if (pat.k == .Call) {
-        if (pat.args.len != 1 || pat.args.get(0).k != .Ident) { this->err(pat.line); eprintln("union pattern takes one binding name: .Variant(x)"); return error.CompileFailed };
+    if (pat.k == EK::Call) {
+        if (pat.args.len != 1 || pat.args.get(0).k != EK::Ident) { this.err(pat.line); eprintln("union pattern takes one binding name: Type::Variant(x)"); return error.CompileFailed };
         bind = pat.args.get(0).name;
         head = pat.l;
     }
-    if (head.k == .EnumLit || head.k == .Field) {
+    if (head.k == EK::EnumLit || head.k == EK::Field) {
+        if (head.k == EK::EnumLit) { this.short_variant(t, head.name, head.line)?; } else { this.static_member(head)?; this.variant_owner(head.l, t, head.name, pat.line)?; }
         name = head.name;
     } else {
-        this->err(pat.line); eprintln("expected a union pattern like .Variant or .Variant(x)");
+        this.err(pat.line); eprintln("expected a union pattern like Type::Variant or Type::Variant(x)");
         return error.CompileFailed;
     }
     const auto idx = field_index(si, name);
-    if (idx < 0) { this->err(pat.line); eprintln("union '{si.display}' has no variant '{name}'{this->hint(name, this->field_names(si))}"); return error.CompileFailed; }
-    if (bind.len > 0 && si.fields.get(idx).ty.k == .Void) { this->err(pat.line); eprintln("variant '{name}' has no payload to bind"); return error.CompileFailed };
+    if (idx < 0) { this.err(pat.line); eprintln("union '{si.display}' has no variant '{name}'{this.hint(name, this.field_names(si))}"); return error.CompileFailed; }
+    if (bind.len > 0 && si.fields.get(idx).ty.k == TK::Void) { this.err(pat.line); eprintln("variant '{name}' has no payload to bind"); return error.CompileFailed };
     if (bind == "_") { bind = ""; }
     return UPat{ .idx = idx, .bind = bind };
 }
 
 !void Gen::gen_union_match(Value v, MatchArm[] arms, MatchRes* res) {
-    const auto slot = this->spill(v)?.v;
-    const auto tp = this->gep_field(v.ty, slot, 0)?;
-    const auto tag = this->load(this->t_i32, tp)?;
-    const auto pp = this->gep_field(v.ty, slot, 1)?;
-    const auto lend = this->new_label("mend")?;
-    auto jn = this->join_begin()?;
+    const auto slot = this.spill(v)?.v;
+    const auto tp = this.gep_field(v.ty, slot, 0)?;
+    const auto tag = this.load(t_i32, tp)?;
+    const auto pp = this.gep_field(v.ty, slot, 1)?;
+    const auto lend = this.new_label("mend")?;
+    auto jn = this.join_begin()?;
     auto wild = false;
     for (auto arm : arms) {
-        const auto lbody = this->new_label("arm")?;
-        const auto lnext = this->new_label("next")?;
+        const auto lbody = this.new_label("arm")?;
+        const auto lnext = this.new_label("next")?;
         auto bind = UPat{ .idx = -1, .bind = "" };
         if (arm.pats.len == 0) {
             wild = true;
-            this->br(lbody)?;
+            this.br(lbody)?;
         } else {
             for (auto [pi, pat] : arm.pats) {
-                const auto up = this->union_pattern(pat, v.ty)?;
+                const auto up = this.union_pattern(pat, v.ty)?;
                 if (up.bind.len > 0) {
-                    if (arm.pats.len > 1) { this->err(pat.line); eprintln("bindings are not allowed in multi-pattern arms"); return error.CompileFailed; }
+                    if (arm.pats.len > 1) { this.err(pat.line); eprintln("bindings are not allowed in multi-pattern arms"); return error.CompileFailed; }
                     bind = up;
                 }
-                const auto c = this->tmp()?;
-                sprint(this->ins()?, "  {c} = icmp eq i32 {tag.v}, {up.idx}\n")?;
+                const auto c = this.tmp()?;
+                sprint(this.ins()?, "  {c} = icmp eq i32 {tag.v}, {up.idx}\n")?;
                 auto lalt = lnext;
-                if (pi + 1 < arm.pats.len) { lalt = this->new_label("alt")?; }
-                sprint(this->ins()?, "  br i1 {c}, label %{lbody}, label %{lalt}\n")?;
-                this->terminated = true;
-                if (pi + 1 < arm.pats.len) { this->label(lalt)?; }
+                if (pi + 1 < arm.pats.len) { lalt = this.new_label("alt")?; }
+                sprint(this.ins()?, "  br i1 {c}, label %{lbody}, label %{lalt}\n")?;
+                terminated = true;
+                if (pi + 1 < arm.pats.len) { this.label(lalt)?; }
             }
         }
-        this->label(lbody)?;
-        this->join_arm(&jn)?;
-        this->push_scope()?;
+        this.label(lbody)?;
+        this.join_arm(&jn)?;
+        this.push_scope()?;
         if (bind.bind.len > 0) {
             const auto bty = v.ty.si.fields.get(bind.idx).ty;
             auto bp = pp;
-            if (this->af != null) { bp = this->spill(this->load(bty, pp)?)?.v; }
-            this->declare_var(bind.bind, Var{ .ptr = bp, .ty = bty, .mutable = false }, arm.body.line)?;
-            if (this->match_view && this->is_resource(bty)) {
-                this->add_rec(MoveRec{ .ptr = bp, .by = "match", .line = arm.body.line, .kind = 7, .cname = bind.bind })?;
+            if (af != null) { bp = this.spill(this.load(bty, pp)?)?.v; }
+            this.declare_var(bind.bind, Var{ .ptr = bp, .ty = bty, .mutable = false }, arm.body.line)?;
+            if (match_view && this.is_resource(bty)) {
+                this.add_rec(MoveRec{ .ptr = bp, .by = "match", .line = arm.body.line, .kind = 7, .cname = bind.bind })?;
             }
         }
-        this->gen_arm(arm.body, res)?;
-        this->pop_scope()?;
-        this->join_end(&jn)?;
-        if (!this->terminated) { this->br(lend)?; }
-        this->label(lnext)?;
+        this.gen_arm(arm.body, res)?;
+        this.pop_scope()?;
+        this.join_end(&jn)?;
+        if (!terminated) { this.br(lend)?; }
+        this.label(lnext)?;
     }
-    this->join_finish(&jn, res == null && !this->match_covers(v, arms))?;
-    this->end_match(lend, res)?;
+    this.join_finish(&jn, res == null && !this.match_covers(v, arms))?;
+    this.end_match(lend, res)?;
     if (!jn.any) {
-        sprint(this->ins()?, "  unreachable\n")?;
-        this->terminated = true;
+        sprint(this.ins()?, "  unreachable\n")?;
+        terminated = true;
     }
 }
 
 !void Gen::gen_for_each(Stmt* s) {
-    const auto md = this->scopes.len;
-    const auto s0 = this->snap();
-    this->push_scope()?;
-    this->bor_field = null;
-    auto a = this->gen_addr(s.e)?;
+    const auto md = scopes.len;
+    const auto s0 = this.snap();
+    this.push_scope()?;
+    bor_field = null;
+    auto a = this.gen_addr(s.e)?;
     auto via_slice = false;
     auto slice_by = "";
-    if (a.ty.k == .Ptr && (a.ty.elem.k == .Array || a.ty.elem.k == .Slice || a.ty.elem.k == .Strct)) {
-        const auto p = this->load(a.ty, a.v)?;
+    if (a.ty.k == TK::Ptr && (a.ty.elem.k == TK::Array || a.ty.elem.k == TK::Slice || a.ty.elem.k == TK::Strct)) {
+        const auto p = this.load(a.ty, a.v)?;
         a = Addr{ .ty = a.ty.elem, .v = p.v, .imm = false };
     }
-    if (a.ty.k == .Strct) {
-        auto kb = this->sb();
+    if (a.ty.k == TK::Strct) {
+        auto kb = this.sb();
         sprint(&kb, "{a.ty.si.decl.name}.slice")?;
-        if (!this->methods.has(kb.slice())) { return this->gen_for_iterator(s, a, s0, md); }
+        if (!methods.has(kb.slice())) { return this.gen_for_iterator(s, a, s0, md); }
         via_slice = true;
-        const auto md = this->methods.get(kb.slice())?;
+        const auto md = methods.get(kb.slice())?;
         if (md.borrows) { slice_by = "slice"; }
-        const auto sv = this->call_method(md, a, List<Expr*>::init(this->a), this->no_types(), null, s.line)?;
-        const auto slot = this->alloca(sv.ty, "it")?;
-        this->store(sv, slot)?;
+        const auto sv = this.call_method(md, a, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
+        const auto slot = this.alloca(sv.ty, "it")?;
+        this.store(sv, slot)?;
         a = Addr{ .ty = sv.ty, .v = slot, .imm = false };
     }
     Type* elem = null;
     auto len = "";
     auto base = "";
-    if (a.ty.k == .Array) {
+    if (a.ty.k == TK::Array) {
         elem = a.ty.elem;
-        len = this->num(a.ty.len as i64)?;
+        len = this.num(a.ty.len as i64)?;
         base = a.v;
-    } else if (a.ty.k == .Slice) {
+    } else if (a.ty.k == TK::Slice) {
         elem = a.ty.elem;
-        const auto sv = this->load(a.ty, a.v)?;
-        base = this->extract(sv, 0, this->t_ptr_u8)?.v;
-        len = this->extract(sv, 1, this->t_i64)?.v;
+        const auto sv = this.load(a.ty, a.v)?;
+        base = this.extract(sv, 0, t_ptr_u8)?.v;
+        len = this.extract(sv, 1, t_i64)?.v;
     } else {
-        this->err(s.line); eprintln("cannot iterate over '{this->type_name(a.ty)?}'");
+        this.err(s.line); eprintln("cannot iterate over '{this.type_name(a.ty)?}'");
         return error.CompileFailed;
     }
-    const auto it = this->alloca(this->t_i64, "idx")?;
-    this->store(Value{ .ty = this->t_i64, .v = "0" }, it)?;
+    const auto it = this.alloca(t_i64, "idx")?;
+    this.store(Value{ .ty = t_i64, .v = "0" }, it)?;
     auto bslot = "";
     auto lslot = "";
-    if (this->af != null) {
-        bslot = this->spill(Value{ .ty = this->t_ptr_u8, .v = base })?.v;
-        lslot = this->spill(Value{ .ty = this->t_i64, .v = len })?.v;
+    if (af != null) {
+        bslot = this.spill(Value{ .ty = t_ptr_u8, .v = base })?.v;
+        lslot = this.spill(Value{ .ty = t_i64, .v = len })?.v;
     }
-    const auto lc = this->new_label("ecnd")?;
-    const auto lb = this->new_label("ebody")?;
-    const auto lstep = this->new_label("estep")?;
-    const auto le = this->new_label("eend")?;
-    this->label(lc)?;
-    const auto cur = this->load(this->t_i64, it)?;
-    if (lslot.len > 0) { len = this->load(this->t_i64, lslot)?.v; }
-    const auto c = this->tmp()?;
-    sprint(this->ins()?, "  {c} = icmp slt i64 {cur.v}, {len}\n")?;
-    sprint(this->ins()?, "  br i1 {c}, label %{lb}, label %{le}\n")?;
-    this->terminated = true;
-    this->label(lb)?;
-    this->push_scope()?;
-    if (bslot.len > 0) { base = this->load(this->t_ptr_u8, bslot)?.v; }
-    const auto ep = this->tmp()?;
-    if (a.ty.k == .Array) {
-        sprint(this->ins()?, "  {ep} = getelementptr {this->llty(a.ty)?}, ptr {base}, i64 0, i64 {cur.v}\n")?;
+    const auto lc = this.new_label("ecnd")?;
+    const auto lb = this.new_label("ebody")?;
+    const auto lstep = this.new_label("estep")?;
+    const auto le = this.new_label("eend")?;
+    this.label(lc)?;
+    const auto cur = this.load(t_i64, it)?;
+    if (lslot.len > 0) { len = this.load(t_i64, lslot)?.v; }
+    const auto c = this.tmp()?;
+    sprint(this.ins()?, "  {c} = icmp slt i64 {cur.v}, {len}\n")?;
+    sprint(this.ins()?, "  br i1 {c}, label %{lb}, label %{le}\n")?;
+    terminated = true;
+    this.label(lb)?;
+    this.push_scope()?;
+    if (bslot.len > 0) { base = this.load(t_ptr_u8, bslot)?.v; }
+    const auto ep = this.tmp()?;
+    if (a.ty.k == TK::Array) {
+        sprint(this.ins()?, "  {ep} = getelementptr {this.llty(a.ty)?}, ptr {base}, i64 0, i64 {cur.v}\n")?;
     } else {
-        sprint(this->ins()?, "  {ep} = getelementptr {this->llty(elem)?}, ptr {base}, i64 {cur.v}\n")?;
+        sprint(this.ins()?, "  {ep} = getelementptr {this.llty(elem)?}, ptr {base}, i64 {cur.v}\n")?;
     }
-    const auto ev = this->load(elem, ep)?;
-    const auto slot = this->alloca(elem, s.name)?;
-    this->store(ev, slot)?;
-    this->declare_var(s.name, Var{ .ptr = slot, .ty = elem, .mutable = false }, s.line)?;
-    if (this->is_resource(elem)) {
+    const auto ev = this.load(elem, ep)?;
+    const auto slot = this.alloca(elem, s.name)?;
+    this.store(ev, slot)?;
+    this.declare_var(s.name, Var{ .ptr = slot, .ty = elem, .mutable = false }, s.line)?;
+    if (this.is_resource(elem)) {
         // The element is a shallow copy of storage the container still owns,
         // so the loop variable is non-owning: reading it and calling borrows
         // methods is fine, moving it (or a resource field of it) out would
         // alias the container.
-        this->add_rec(MoveRec{ .ptr = slot, .by = "for", .line = s.line, .kind = 7, .cname = s.name })?;
+        this.add_rec(MoveRec{ .ptr = slot, .by = "for", .line = s.line, .kind = 7, .cname = s.name })?;
     }
     if (s.has_idx) {
-        const auto islot = this->alloca(this->t_i64, s.idx)?;
-        this->store(cur, islot)?;
-        this->declare_var(s.idx, Var{ .ptr = islot, .ty = this->t_i64, .mutable = false }, s.line)?;
+        const auto islot = this.alloca(t_i64, s.idx)?;
+        this.store(cur, islot)?;
+        this.declare_var(s.idx, Var{ .ptr = islot, .ty = t_i64, .mutable = false }, s.line)?;
     }
-    auto lp = this->loop_new(le, lstep, this->scopes.len, s.label, md, false)?;
-    lp.iter = this->iter_borrow(s.e, via_slice, slice_by)?;
-    this->loops.push(lp)?;
-    this->gen_stmt(s.body)?;
-    this->loop_end(&this->loops.items[this->loops.len - 1], s0)?;
-    this->loops.len -= 1;
-    this->pop_scope()?;
-    this->label(lstep)?;
-    const auto cur2 = this->load(this->t_i64, it)?;
-    const auto nx = this->tmp()?;
-    sprint(this->ins()?, "  {nx} = add i64 {cur2.v}, 1\n")?;
-    this->store(Value{ .ty = this->t_i64, .v = nx }, it)?;
-    this->br(lc)?;
-    this->label(le)?;
-    this->pop_scope()?;
+    auto lp = this.loop_new(le, lstep, scopes.len, s.label, md, false)?;
+    lp.iter = this.iter_borrow(s.e, via_slice, slice_by)?;
+    loops.push(lp)?;
+    this.gen_stmt(s.body)?;
+    this.loop_end(&loops.items[loops.len - 1], s0)?;
+    loops.len -= 1;
+    this.pop_scope()?;
+    this.label(lstep)?;
+    const auto cur2 = this.load(t_i64, it)?;
+    const auto nx = this.tmp()?;
+    sprint(this.ins()?, "  {nx} = add i64 {cur2.v}, 1\n")?;
+    this.store(Value{ .ty = t_i64, .v = nx }, it)?;
+    this.br(lc)?;
+    this.label(le)?;
+    this.pop_scope()?;
 }
 
 /// An iterator exposes next() -> bool and value(); key() supplies [key, value].
 !void Gen::gen_for_iterator(Stmt* s, Addr a, List<MoveRec> s0, i64 md) {
     auto it = a;
-    auto next_name = this->sb();
+    auto next_name = this.sb();
     sprint(&next_name, "{it.ty.si.decl.name}.next")?;
     auto via_iter = false;
     auto iter_by = "";
-    if (!this->methods.has(next_name.slice())) {
-        auto name = this->sb();
+    if (!methods.has(next_name.slice())) {
+        auto name = this.sb();
         sprint(&name, "{it.ty.si.decl.name}.iter")?;
-        if (!this->methods.has(name.slice())) { this->err(s.line); eprintln("cannot iterate over '{this->type_name(it.ty)?}' (no slice(), iter() or next() method)"); return error.CompileFailed; }
-        const auto method = this->methods.get(name.slice())?;
+        if (!methods.has(name.slice())) { this.err(s.line); eprintln("cannot iterate over '{this.type_name(it.ty)?}' (no slice(), iter() or next() method)"); return error.CompileFailed; }
+        const auto method = methods.get(name.slice())?;
         if (method.borrows) { iter_by = "iter"; }
         via_iter = true;
-        const auto v = this->call_method(method, it, List<Expr*>::init(this->a), this->no_types(), null, s.line)?;
-        it = this->spill(v)?;
-        if (it.ty.k != .Strct) { this->err(s.line); eprintln("iter() must return an iterator struct"); return error.CompileFailed; }
-        next_name = this->sb();
+        const auto v = this.call_method(method, it, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
+        it = this.spill(v)?;
+        if (it.ty.k != TK::Strct) { this.err(s.line); eprintln("iter() must return an iterator struct"); return error.CompileFailed; }
+        next_name = this.sb();
         sprint(&next_name, "{it.ty.si.decl.name}.next")?;
     }
-    auto value_name = this->sb();
+    auto value_name = this.sb();
     sprint(&value_name, "{it.ty.si.decl.name}.value")?;
-    if (!this->methods.has(next_name.slice()) || !this->methods.has(value_name.slice())) {
-        this->err(s.line); eprintln("iterator requires next() and value() methods"); return error.CompileFailed;
+    if (!methods.has(next_name.slice()) || !methods.has(value_name.slice())) {
+        this.err(s.line); eprintln("iterator requires next() and value() methods"); return error.CompileFailed;
     }
-    if (this->is_resource(it.ty) && (via_iter || this->place_key(s.e)?.len == 0)) {
-        this->err(s.line); eprintln("a resource iterator must be stored in a variable and released explicitly"); return error.CompileFailed;
+    if (this.is_resource(it.ty) && (via_iter || this.place_key(s.e)?.len == 0)) {
+        this.err(s.line); eprintln("a resource iterator must be stored in a variable and released explicitly"); return error.CompileFailed;
     }
-    const auto iter_borrow = this->iter_borrow(s.e, via_iter, iter_by)?;
-    const auto next = this->methods.get(next_name.slice())?;
-    const auto value = this->methods.get(value_name.slice())?;
-    const auto lc = this->new_label("icnd")?;
-    const auto lb = this->new_label("ibody")?;
-    const auto le = this->new_label("iend")?;
+    const auto iter_borrow = this.iter_borrow(s.e, via_iter, iter_by)?;
+    const auto next = methods.get(next_name.slice())?;
+    const auto value = methods.get(value_name.slice())?;
+    const auto lc = this.new_label("icnd")?;
+    const auto lb = this.new_label("ibody")?;
+    const auto le = this.new_label("iend")?;
     auto index = "";
-    auto key_name = this->sb();
+    auto key_name = this.sb();
     sprint(&key_name, "{it.ty.si.decl.name}.key")?;
-    const auto has_key = s.has_idx && this->methods.has(key_name.slice());
+    const auto has_key = s.has_idx && methods.has(key_name.slice());
     if (s.has_idx && !has_key) {
-        index = this->alloca(this->t_i64, "iter_index")?;
-        this->store(Value{ .ty = this->t_i64, .v = "0" }, index)?;
+        index = this.alloca(t_i64, "iter_index")?;
+        this.store(Value{ .ty = t_i64, .v = "0" }, index)?;
     }
-    const auto step = this->new_label("istep")?;
-    this->label(lc)?;
-    const auto cond = this->call_method(next, it, List<Expr*>::init(this->a), this->no_types(), null, s.line)?;
-    if (cond.ty.k != .Bool) { this->err(s.line); eprintln("iterator next() must return bool"); return error.CompileFailed; }
-    sprint(this->ins()?, "  br i1 {cond.v}, label %{lb}, label %{le}\n")?;
-    this->terminated = true;
-    this->label(lb)?;
-    this->push_scope()?;
+    const auto step = this.new_label("istep")?;
+    this.label(lc)?;
+    const auto cond = this.call_method(next, it, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
+    if (cond.ty.k != TK::Bool) { this.err(s.line); eprintln("iterator next() must return bool"); return error.CompileFailed; }
+    sprint(this.ins()?, "  br i1 {cond.v}, label %{lb}, label %{le}\n")?;
+    terminated = true;
+    this.label(lb)?;
+    this.push_scope()?;
     if (s.has_idx) {
         auto k = Value{ .ty = null, .v = "" };
-        if (has_key) { k = this->call_method(this->methods.get(key_name.slice())?, it, List<Expr*>::init(this->a), this->no_types(), null, s.line)?; }
-        else { k = this->load(this->t_i64, index)?; }
-        if (k.ty.k == .Void) { this->err(s.line); eprintln("iterator key() must return a value"); return error.CompileFailed; }
-        const auto slot = this->alloca(k.ty, s.idx)?;
-        this->store(k, slot)?;
-        this->declare_var(s.idx, Var{ .ptr = slot, .ty = k.ty, .mutable = false }, s.line)?;
-        if (this->is_resource(k.ty)) { this->add_rec(MoveRec{ .ptr = slot, .by = "for", .line = s.line, .kind = 7, .cname = s.idx })?; }
+        if (has_key) { k = this.call_method(methods.get(key_name.slice())?, it, List<Expr*>::init(this.a), this.no_types(), null, s.line)?; }
+        else { k = this.load(t_i64, index)?; }
+        if (k.ty.k == TK::Void) { this.err(s.line); eprintln("iterator key() must return a value"); return error.CompileFailed; }
+        const auto slot = this.alloca(k.ty, s.idx)?;
+        this.store(k, slot)?;
+        this.declare_var(s.idx, Var{ .ptr = slot, .ty = k.ty, .mutable = false }, s.line)?;
+        if (this.is_resource(k.ty)) { this.add_rec(MoveRec{ .ptr = slot, .by = "for", .line = s.line, .kind = 7, .cname = s.idx })?; }
     }
-    const auto v = this->call_method(value, it, List<Expr*>::init(this->a), this->no_types(), null, s.line)?;
-    if (v.ty.k == .Void) { this->err(s.line); eprintln("iterator value() must return a value"); return error.CompileFailed; }
-    const auto slot = this->alloca(v.ty, s.name)?;
-    this->store(v, slot)?;
-    this->declare_var(s.name, Var{ .ptr = slot, .ty = v.ty, .mutable = false }, s.line)?;
-    if (this->is_resource(v.ty)) { this->add_rec(MoveRec{ .ptr = slot, .by = "for", .line = s.line, .kind = 7, .cname = s.name })?; }
-    auto lp = this->loop_new(le, step, this->scopes.len, s.label, md, false)?;
+    const auto v = this.call_method(value, it, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
+    if (v.ty.k == TK::Void) { this.err(s.line); eprintln("iterator value() must return a value"); return error.CompileFailed; }
+    const auto slot = this.alloca(v.ty, s.name)?;
+    this.store(v, slot)?;
+    this.declare_var(s.name, Var{ .ptr = slot, .ty = v.ty, .mutable = false }, s.line)?;
+    if (this.is_resource(v.ty)) { this.add_rec(MoveRec{ .ptr = slot, .by = "for", .line = s.line, .kind = 7, .cname = s.name })?; }
+    auto lp = this.loop_new(le, step, scopes.len, s.label, md, false)?;
     lp.iter = iter_borrow;
-    this->loops.push(lp)?;
-    this->gen_stmt(s.body)?;
-    this->loop_end(&this->loops.items[this->loops.len - 1], s0)?;
-    this->loops.len -= 1;
-    this->pop_scope()?;
-    this->label(step)?;
+    loops.push(lp)?;
+    this.gen_stmt(s.body)?;
+    this.loop_end(&loops.items[loops.len - 1], s0)?;
+    loops.len -= 1;
+    this.pop_scope()?;
+    this.label(step)?;
     if (index.len > 0) {
-        const auto cur = this->load(this->t_i64, index)?;
-        const auto nx = this->tmp()?;
-        sprint(this->ins()?, "  {nx} = add i64 {cur.v}, 1\n")?;
-        this->store(Value{ .ty = this->t_i64, .v = nx }, index)?;
+        const auto cur = this.load(t_i64, index)?;
+        const auto nx = this.tmp()?;
+        sprint(this.ins()?, "  {nx} = add i64 {cur.v}, 1\n")?;
+        this.store(Value{ .ty = t_i64, .v = nx }, index)?;
     }
-    this->br(lc)?;
-    this->label(le)?;
-    this->pop_scope()?;
+    this.br(lc)?;
+    this.label(le)?;
+    this.pop_scope()?;
 }
 
 !ZipState Gen::zip_source(Stmt* s) {
     auto z = ZipState{ .clause = s };
-    if (s.k == .ForRange) {
+    if (s.k == SK::ForRange) {
         auto lo = Value{ .ty = null, .v = "" };
         auto hi = Value{ .ty = null, .v = "" };
         if (is_literal(s.e) && !is_literal(s.e2)) {
-            hi = this->gen_expr(s.e2, null)?;
-            lo = this->coerce(this->gen_expr(s.e, hi.ty)?, hi.ty, s.line)?;
+            hi = this.gen_expr(s.e2, null)?;
+            lo = this.coerce(this.gen_expr(s.e, hi.ty)?, hi.ty, s.line)?;
         } else {
-            lo = this->gen_expr(s.e, null)?;
-            hi = this->coerce(this->gen_expr(s.e2, lo.ty)?, lo.ty, s.line)?;
+            lo = this.gen_expr(s.e, null)?;
+            hi = this.coerce(this.gen_expr(s.e2, lo.ty)?, lo.ty, s.line)?;
         }
-        if (lo.ty.k != .Int) { this->err(s.line); eprintln("range bounds must be integers"); return error.CompileFailed; }
+        if (lo.ty.k != TK::Int) { this.err(s.line); eprintln("range bounds must be integers"); return error.CompileFailed; }
         z.kind = 0;
         z.elem = lo.ty;
-        z.index = this->alloca(lo.ty, "zip_range")?;
-        this->store(lo, z.index)?;
-        z.bound = this->alloca(hi.ty, "zip_end")?;
-        this->store(hi, z.bound)?;
+        z.index = this.alloca(lo.ty, "zip_range")?;
+        this.store(lo, z.index)?;
+        z.bound = this.alloca(hi.ty, "zip_end")?;
+        this.store(hi, z.bound)?;
         return z;
     }
-    this->bor_field = null;
-    auto a = this->gen_addr(s.e)?;
-    if (a.ty.k == .Ptr && (a.ty.elem.k == .Array || a.ty.elem.k == .Slice || a.ty.elem.k == .Strct)) {
-        const auto p = this->load(a.ty, a.v)?;
+    bor_field = null;
+    auto a = this.gen_addr(s.e)?;
+    if (a.ty.k == TK::Ptr && (a.ty.elem.k == TK::Array || a.ty.elem.k == TK::Slice || a.ty.elem.k == TK::Strct)) {
+        const auto p = this.load(a.ty, a.v)?;
         a = Addr{ .ty = a.ty.elem, .v = p.v, .imm = false };
     }
     auto via = false;
     auto via_name = "";
-    if (a.ty.k == .Strct) {
-        auto name = this->sb();
+    if (a.ty.k == TK::Strct) {
+        auto name = this.sb();
         sprint(&name, "{a.ty.si.decl.name}.slice")?;
-        if (this->methods.has(name.slice())) {
-            const auto method = this->methods.get(name.slice())?;
+        if (methods.has(name.slice())) {
+            const auto method = methods.get(name.slice())?;
             if (method.borrows) { via_name = "slice"; }
             via = true;
-            const auto v = this->call_method(method, a, List<Expr*>::init(this->a), this->no_types(), null, s.line)?;
-            a = this->spill(v)?;
+            const auto v = this.call_method(method, a, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
+            a = this.spill(v)?;
         }
     }
-    if (a.ty.k == .Array || a.ty.k == .Slice) {
+    if (a.ty.k == TK::Array || a.ty.k == TK::Slice) {
         z.kind = 1;
         z.elem = a.ty.elem;
         z.collection = a.ty;
         auto base = a.v;
-        auto len = this->num(a.ty.len as i64)?;
-        if (a.ty.k == .Slice) {
-            const auto v = this->load(a.ty, a.v)?;
-            base = this->extract(v, 0, this->t_ptr_u8)?.v;
-            len = this->extract(v, 1, this->t_i64)?.v;
+        auto len = this.num(a.ty.len as i64)?;
+        if (a.ty.k == TK::Slice) {
+            const auto v = this.load(a.ty, a.v)?;
+            base = this.extract(v, 0, t_ptr_u8)?.v;
+            len = this.extract(v, 1, t_i64)?.v;
         }
-        z.base = this->alloca(this->t_ptr_u8, "zip_base")?;
-        this->store(Value{ .ty = this->t_ptr_u8, .v = base }, z.base)?;
-        z.bound = this->alloca(this->t_i64, "zip_len")?;
-        this->store(Value{ .ty = this->t_i64, .v = len }, z.bound)?;
-        z.index = this->alloca(this->t_i64, "zip_index")?;
-        this->store(Value{ .ty = this->t_i64, .v = "0" }, z.index)?;
-        z.borrow = this->iter_borrow(s.e, via, via_name)?;
+        z.base = this.alloca(t_ptr_u8, "zip_base")?;
+        this.store(Value{ .ty = t_ptr_u8, .v = base }, z.base)?;
+        z.bound = this.alloca(t_i64, "zip_len")?;
+        this.store(Value{ .ty = t_i64, .v = len }, z.bound)?;
+        z.index = this.alloca(t_i64, "zip_index")?;
+        this.store(Value{ .ty = t_i64, .v = "0" }, z.index)?;
+        z.borrow = this.iter_borrow(s.e, via, via_name)?;
         return z;
     }
-    if (a.ty.k != .Strct) { this->err(s.line); eprintln("cannot iterate over '{this->type_name(a.ty)?}'"); return error.CompileFailed; }
-    auto next_name = this->sb();
+    if (a.ty.k != TK::Strct) { this.err(s.line); eprintln("cannot iterate over '{this.type_name(a.ty)?}'"); return error.CompileFailed; }
+    auto next_name = this.sb();
     sprint(&next_name, "{a.ty.si.decl.name}.next")?;
-    if (!this->methods.has(next_name.slice())) {
-        auto name = this->sb();
+    if (!methods.has(next_name.slice())) {
+        auto name = this.sb();
         sprint(&name, "{a.ty.si.decl.name}.iter")?;
-        if (!this->methods.has(name.slice())) { this->err(s.line); eprintln("cannot iterate over '{this->type_name(a.ty)?}' (no slice(), iter() or next() method)"); return error.CompileFailed; }
-        const auto method = this->methods.get(name.slice())?;
+        if (!methods.has(name.slice())) { this.err(s.line); eprintln("cannot iterate over '{this.type_name(a.ty)?}' (no slice(), iter() or next() method)"); return error.CompileFailed; }
+        const auto method = methods.get(name.slice())?;
         if (method.borrows) { via_name = "iter"; }
         via = true;
-        const auto v = this->call_method(method, a, List<Expr*>::init(this->a), this->no_types(), null, s.line)?;
-        a = this->spill(v)?;
-        if (a.ty.k != .Strct) { this->err(s.line); eprintln("iter() must return an iterator struct"); return error.CompileFailed; }
-        next_name = this->sb();
+        const auto v = this.call_method(method, a, List<Expr*>::init(this.a), this.no_types(), null, s.line)?;
+        a = this.spill(v)?;
+        if (a.ty.k != TK::Strct) { this.err(s.line); eprintln("iter() must return an iterator struct"); return error.CompileFailed; }
+        next_name = this.sb();
         sprint(&next_name, "{a.ty.si.decl.name}.next")?;
     }
-    auto value_name = this->sb();
+    auto value_name = this.sb();
     sprint(&value_name, "{a.ty.si.decl.name}.value")?;
-    if (!this->methods.has(next_name.slice()) || !this->methods.has(value_name.slice())) {
-        this->err(s.line); eprintln("iterator requires next() and value() methods"); return error.CompileFailed;
+    if (!methods.has(next_name.slice()) || !methods.has(value_name.slice())) {
+        this.err(s.line); eprintln("iterator requires next() and value() methods"); return error.CompileFailed;
     }
-    if (this->is_resource(a.ty) && (via || this->place_key(s.e)?.len == 0)) {
-        this->err(s.line); eprintln("a resource iterator must be stored in a variable and released explicitly"); return error.CompileFailed;
+    if (this.is_resource(a.ty) && (via || this.place_key(s.e)?.len == 0)) {
+        this.err(s.line); eprintln("a resource iterator must be stored in a variable and released explicitly"); return error.CompileFailed;
     }
     z.kind = 2;
     z.iterator = a;
-    z.next = this->methods.get(next_name.slice())?;
-    z.value = this->methods.get(value_name.slice())?;
-    auto key_name = this->sb();
+    z.next = methods.get(next_name.slice())?;
+    z.value = methods.get(value_name.slice())?;
+    auto key_name = this.sb();
     sprint(&key_name, "{a.ty.si.decl.name}.key")?;
-    if (s.has_idx && this->methods.has(key_name.slice())) { z.key = this->methods.get(key_name.slice())?; }
+    if (s.has_idx && methods.has(key_name.slice())) { z.key = methods.get(key_name.slice())?; }
     if (s.has_idx && z.key == null) {
-        z.index = this->alloca(this->t_i64, "zip_iter_index")?;
-        this->store(Value{ .ty = this->t_i64, .v = "0" }, z.index)?;
+        z.index = this.alloca(t_i64, "zip_iter_index")?;
+        this.store(Value{ .ty = t_i64, .v = "0" }, z.index)?;
     }
-    z.borrow = this->iter_borrow(s.e, via, via_name)?;
+    z.borrow = this.iter_borrow(s.e, via, via_name)?;
     return z;
 }
 
 !void Gen::zip_binding(str name, Value v, i64 line) {
-    if (v.ty.k == .Void) { this->err(line); eprintln("iterator key() and value() must return a value"); return error.CompileFailed; }
-    const auto slot = this->alloca(v.ty, name)?;
-    this->store(v, slot)?;
-    this->declare_var(name, Var{ .ptr = slot, .ty = v.ty, .mutable = false }, line)?;
-    if (this->is_resource(v.ty)) { this->add_rec(MoveRec{ .ptr = slot, .by = "for", .line = line, .kind = 7, .cname = name })?; }
+    if (v.ty.k == TK::Void) { this.err(line); eprintln("iterator key() and value() must return a value"); return error.CompileFailed; }
+    const auto slot = this.alloca(v.ty, name)?;
+    this.store(v, slot)?;
+    this.declare_var(name, Var{ .ptr = slot, .ty = v.ty, .mutable = false }, line)?;
+    if (this.is_resource(v.ty)) { this.add_rec(MoveRec{ .ptr = slot, .by = "for", .line = line, .kind = 7, .cname = name })?; }
 }
 
 !void Gen::gen_for_zip(Stmt* s) {
-    const auto md = this->scopes.len;
-    const auto s0 = this->snap();
-    this->push_scope()?;
-    auto sources = List<ZipState>::init(this->a);
-    for (auto clause : s.stmts) { sources.push(this->zip_source(clause)?)?; }
+    const auto md = scopes.len;
+    const auto s0 = this.snap();
+    this.push_scope()?;
+    auto sources = List<ZipState>::init(a);
+    for (auto clause : s.stmts) { sources.push(this.zip_source(clause)?)?; }
     // A later source may invalidate a borrow obtained while preparing an earlier one.
-    for (auto z : sources) { this->move_use_key(z.borrow, this->place_name(z.clause.e), z.clause.line)?; }
-    const auto lc = this->new_label("zip_cond")?;
-    const auto lb = this->new_label("zip_body")?;
-    const auto step = this->new_label("zip_step")?;
-    const auto le = this->new_label("zip_end")?;
-    this->label(lc)?;
+    for (auto z : sources) { this.move_use_key(z.borrow, this.place_name(z.clause.e), z.clause.line)?; }
+    const auto lc = this.new_label("zip_cond")?;
+    const auto lb = this.new_label("zip_body")?;
+    const auto step = this.new_label("zip_step")?;
+    const auto le = this.new_label("zip_end")?;
+    this.label(lc)?;
     for (auto [i, z] : sources) {
         auto c = "";
         if (z.kind == 2) {
-            const auto v = this->call_method(z.next, z.iterator, List<Expr*>::init(this->a), this->no_types(), null, z.clause.line)?;
-            if (v.ty.k != .Bool) { this->err(z.clause.line); eprintln("iterator next() must return bool"); return error.CompileFailed; }
+            const auto v = this.call_method(z.next, z.iterator, List<Expr*>::init(a), this.no_types(), null, z.clause.line)?;
+            if (v.ty.k != TK::Bool) { this.err(z.clause.line); eprintln("iterator next() must return bool"); return error.CompileFailed; }
             c = v.v;
         } else {
-            auto ty = this->t_i64;
+            auto ty = t_i64;
             if (z.kind == 0) { ty = z.elem; }
-            const auto cur = this->load(ty, z.index)?;
-            const auto end = this->load(ty, z.bound)?;
-            c = this->tmp()?;
+            const auto cur = this.load(ty, z.index)?;
+            const auto end = this.load(ty, z.bound)?;
+            c = this.tmp()?;
             auto pred = "slt";
             if (z.kind == 0 && !z.elem.signed) { pred = "ult"; }
-            sprint(this->ins()?, "  {c} = icmp {pred} {this->llty(ty)?} {cur.v}, {end.v}\n")?;
+            sprint(this.ins()?, "  {c} = icmp {pred} {this.llty(ty)?} {cur.v}, {end.v}\n")?;
         }
         auto next = lb;
-        if (i + 1 < sources.len) { next = this->new_label("zip_next")?; }
-        sprint(this->ins()?, "  br i1 {c}, label %{next}, label %{le}\n")?;
-        this->terminated = true;
-        if (i + 1 < sources.len) { this->label(next)?; }
+        if (i + 1 < sources.len) { next = this.new_label("zip_next")?; }
+        sprint(this.ins()?, "  br i1 {c}, label %{next}, label %{le}\n")?;
+        terminated = true;
+        if (i + 1 < sources.len) { this.label(next)?; }
     }
-    this->label(lb)?;
-    this->push_scope()?;
+    this.label(lb)?;
+    this.push_scope()?;
     for (auto z : sources) {
         const auto clause = z.clause;
         if (clause.has_idx) {
             auto k = Value{ .ty = null, .v = "" };
-            if (z.key != null) { k = this->call_method(z.key, z.iterator, List<Expr*>::init(this->a), this->no_types(), null, clause.line)?; }
-            else { k = this->load(this->t_i64, z.index)?; }
-            this->zip_binding(clause.idx, k, clause.line)?;
+            if (z.key != null) { k = this.call_method(z.key, z.iterator, List<Expr*>::init(a), this.no_types(), null, clause.line)?; }
+            else { k = this.load(t_i64, z.index)?; }
+            this.zip_binding(clause.idx, k, clause.line)?;
         }
         auto v = Value{ .ty = null, .v = "" };
-        if (z.kind == 0) { v = this->load(z.elem, z.index)?; }
-        else if (z.kind == 2) { v = this->call_method(z.value, z.iterator, List<Expr*>::init(this->a), this->no_types(), null, clause.line)?; }
+        if (z.kind == 0) { v = this.load(z.elem, z.index)?; }
+        else if (z.kind == 2) { v = this.call_method(z.value, z.iterator, List<Expr*>::init(a), this.no_types(), null, clause.line)?; }
         else {
-            const auto base = this->load(this->t_ptr_u8, z.base)?;
-            const auto cur = this->load(this->t_i64, z.index)?;
-            const auto ep = this->tmp()?;
-            if (z.collection.k == .Array) { sprint(this->ins()?, "  {ep} = getelementptr {this->llty(z.collection)?}, ptr {base.v}, i64 0, i64 {cur.v}\n")?; }
-            else { sprint(this->ins()?, "  {ep} = getelementptr {this->llty(z.elem)?}, ptr {base.v}, i64 {cur.v}\n")?; }
-            v = this->load(z.elem, ep)?;
+            const auto base = this.load(t_ptr_u8, z.base)?;
+            const auto cur = this.load(t_i64, z.index)?;
+            const auto ep = this.tmp()?;
+            if (z.collection.k == TK::Array) { sprint(this.ins()?, "  {ep} = getelementptr {this.llty(z.collection)?}, ptr {base.v}, i64 0, i64 {cur.v}\n")?; }
+            else { sprint(this.ins()?, "  {ep} = getelementptr {this.llty(z.elem)?}, ptr {base.v}, i64 {cur.v}\n")?; }
+            v = this.load(z.elem, ep)?;
         }
-        this->zip_binding(clause.name, v, clause.line)?;
-        if (z.kind == 0) { this->range_fact(clause.name, clause.e, clause.e2); }
+        this.zip_binding(clause.name, v, clause.line)?;
+        if (z.kind == 0) { this.range_fact(clause.name, clause.e, clause.e2); }
     }
-    auto lp = this->loop_new(le, step, this->scopes.len, s.label, md, false)?;
+    auto lp = this.loop_new(le, step, scopes.len, s.label, md, false)?;
     for (auto z : sources) { if (z.borrow.len > 0) { lp.iters.push(z.borrow)?; } }
-    this->loops.push(lp)?;
-    this->gen_stmt(s.body)?;
-    this->loop_end(&this->loops.items[this->loops.len - 1], s0)?;
-    this->loops.len -= 1;
-    this->pop_scope()?;
-    this->label(step)?;
+    loops.push(lp)?;
+    this.gen_stmt(s.body)?;
+    this.loop_end(&loops.items[loops.len - 1], s0)?;
+    loops.len -= 1;
+    this.pop_scope()?;
+    this.label(step)?;
     for (auto z : sources) {
         if (z.index.len == 0) { continue; }
-        auto ty = this->t_i64;
+        auto ty = t_i64;
         if (z.kind == 0) { ty = z.elem; }
-        const auto cur = this->load(ty, z.index)?;
-        const auto nx = this->tmp()?;
-        sprint(this->ins()?, "  {nx} = add {this->llty(ty)?} {cur.v}, 1\n")?;
-        this->store(Value{ .ty = ty, .v = nx }, z.index)?;
+        const auto cur = this.load(ty, z.index)?;
+        const auto nx = this.tmp()?;
+        sprint(this.ins()?, "  {nx} = add {this.llty(ty)?} {cur.v}, 1\n")?;
+        this.store(Value{ .ty = ty, .v = nx }, z.index)?;
     }
-    this->br(lc)?;
-    this->label(le)?;
-    this->pop_scope()?;
+    this.br(lc)?;
+    this.label(le)?;
+    this.pop_scope()?;
 }
 
 !void Gen::gen_return(i64 line, Expr* re) {
-    if (this->in_defer) {
-        this->err(line);
+    if (in_defer) {
+        this.err(line);
         eprintln("'return' cannot be used in deferred code (defer/errdefer)");
         return error.CompileFailed;
     }
-    if (this->cur == null) { this->err(line); eprintln("'return' cannot be used here: this code is not inside a function"); return error.CompileFailed; }
-    const auto rt = this->cur.ret;
+    if (cur == null) { this.err(line); eprintln("'return' cannot be used here: this code is not inside a function"); return error.CompileFailed; }
+    const auto rt = cur.ret;
     auto is_err = false;
     auto maybe_err = false;
     auto has_val = false;
     auto val = Value{ .ty = null, .v = "" };
-    if (re != null) { this->check_return_escape(re, line)?; }
+    if (re != null) { this.check_return_escape(re, line)?; }
     if (re != null) {
-        if (rt.k == .Void) { this->err(line); eprintln("function returns void but a value was returned"); return error.CompileFailed };
-        is_err = re.k == .ErrorVal;
-        this->set_await(re);
-        const auto raw = this->gen_expr(re, rt)?;
-        maybe_err = raw.ty.k == .Errun || raw.ty.k == .ErrVal;
-        val = this->coerce(raw, rt, line)?;
+        if (rt.k == TK::Void) { this.err(line); eprintln("function returns void but a value was returned"); return error.CompileFailed };
+        is_err = re.k == EK::ErrorVal;
+        this.set_await(re);
+        const auto raw = this.gen_expr(re, rt)?;
+        maybe_err = raw.ty.k == TK::Errun || raw.ty.k == TK::ErrVal;
+        val = this.coerce(raw, rt, line)?;
         has_val = true;
-        this->copy_moves(re, rt, "", "return", line)?;
-    } else if (rt.k == .Errun && rt.elem.k == .Void) {
+        this.copy_moves(re, rt, "", "return", line)?;
+    } else if (rt.k == TK::Errun && rt.elem.k == TK::Void) {
         val = Value{ .ty = rt, .v = "zeroinitializer" };
         has_val = true;
-    } else if (rt.k != .Void) {
-        this->err(line); eprintln("missing return value");
+    } else if (rt.k != TK::Void) {
+        this.err(line); eprintln("missing return value");
         return error.CompileFailed;
     }
-    if (!is_err && maybe_err && rt.k == .Errun && has_val && this->has_err_defers()) {
-        const auto tag = this->extract(val, 0, this->t_i32)?;
-        const auto c = this->tmp()?;
-        sprint(this->ins()?, "  {c} = icmp ne i32 {tag.v}, 0\n")?;
-        const auto le = this->new_label("reterr")?;
-        const auto lo = this->new_label("retok")?;
-        sprint(this->ins()?, "  br i1 {c}, label %{le}, label %{lo}\n")?;
-        this->terminated = true;
-        this->label(le)?;
-        this->run_defers(this->scopes.len - 1, 0, true, false)?;
-        this->ret_val(val)?;
-        this->terminated = true;
-        this->label(lo)?;
-        this->run_defers(this->scopes.len - 1, 0, false, false)?;
-        this->ret_val(val)?;
-        this->terminated = true;
+    if (!is_err && maybe_err && rt.k == TK::Errun && has_val && this.has_err_defers()) {
+        const auto tag = this.extract(val, 0, t_i32)?;
+        const auto c = this.tmp()?;
+        sprint(this.ins()?, "  {c} = icmp ne i32 {tag.v}, 0\n")?;
+        const auto le = this.new_label("reterr")?;
+        const auto lo = this.new_label("retok")?;
+        sprint(this.ins()?, "  br i1 {c}, label %{le}, label %{lo}\n")?;
+        terminated = true;
+        this.label(le)?;
+        this.run_defers(scopes.len - 1, 0, true, false)?;
+        this.ret_val(val)?;
+        terminated = true;
+        this.label(lo)?;
+        this.run_defers(scopes.len - 1, 0, false, false)?;
+        this.ret_val(val)?;
+        terminated = true;
         return;
     }
-    this->run_defers(this->scopes.len - 1, 0, is_err, false)?;
-    if (has_val) { this->ret_val(val)?; } else { this->ret_val(Value{ .ty = this->t_void, .v = "" })?; }
-    this->terminated = true;
+    this.run_defers(scopes.len - 1, 0, is_err, false)?;
+    if (has_val) { this.ret_val(val)?; } else { this.ret_val(Value{ .ty = t_void, .v = "" })?; }
+    terminated = true;
 }

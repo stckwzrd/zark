@@ -20,13 +20,13 @@ void bump(void* data) {
 test "poll values" {
     const auto r = Poll<i64>::Ready(3);
     match (r) {
-        .Ready(v) => assert(v == 3);
-        .Pending => assert(false);
+        Poll::Ready(v) => assert(v == 3);
+        Poll::Pending => assert(false);
     }
-    const Poll<i64> p = .Pending;
+    const Poll<i64> p = Poll::Pending;
     match (p) {
-        .Ready(_) => assert(false);
-        .Pending => assert(true);
+        Poll::Ready(_) => assert(false);
+        Poll::Pending => assert(true);
     }
 }
 
@@ -79,10 +79,10 @@ struct Countdown {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        if (this->n == 0) { return .Ready(42); }
-        this->n -= 1;
+        if (n == 0) { return Poll::Ready(42); }
+        n -= 1;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -93,14 +93,14 @@ struct SleepPush {
 
     void cancel() {}
     Poll<bool> poll(Context* cx) {
-        match (this->s.poll(cx)) {
-            .Ready(_) => {
-                this->out.push(this->v) catch {};
-                return .Ready(true);
+        match (s.poll(cx)) {
+            Poll::Ready(_) => {
+                out.push(v) catch {};
+                return Poll::Ready(true);
             }
-            .Pending => return .Pending;
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -109,13 +109,13 @@ struct AllDone<T> {
 
     void cancel() {}
     Poll<bool> poll(Context* cx) {
-        for (auto h : this->hs.slice()) {
+        for (auto h : hs.slice()) {
             if (!h.done()) {
                 cx.waker.wake();
-                return .Pending;
+                return Poll::Pending;
             }
         }
-        return .Ready(true);
+        return Poll::Ready(true);
     }
 }
 
@@ -166,19 +166,19 @@ test "ten thousand tasks" {
 
 struct Never {
     void cancel() {}
-    Poll<bool> poll(Context* cx) { return .Pending; }
+    Poll<bool> poll(Context* cx) { return Poll::Pending; }
 }
 
 struct Quick {
     void cancel() {}
-    Poll<i64> poll(Context* cx) { return .Ready(1); }
+    Poll<i64> poll(Context* cx) { return Poll::Ready(1); }
 }
 
 /// counts how many times cancel() was called; used to catch a double cancel
 struct Counted {
     i64* n;
-    void cancel() { *this->n += 1; }
-    Poll<bool> poll(Context* cx) { return .Pending; }
+    void cancel() { *n += 1; }
+    Poll<bool> poll(Context* cx) { return Poll::Pending; }
 }
 
 async !void join_then_hang(async::Executor* ex, i64* n, bool* cleaned) {
@@ -280,16 +280,16 @@ struct Spin {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        if (!this->r.io.armed) {
-            this->r = async::Readable::on(this->ex, this->fd);
-            _ = this->r.poll(cx);
+        if (!r.io.armed) {
+            r = async::Readable::on(ex, fd);
+            _ = r.poll(cx);
         }
-        match (this->s.poll(cx)) {
-            .Ready(_) => return .Ready(1);
-            .Pending => {}
+        match (s.poll(cx)) {
+            Poll::Ready(_) => return Poll::Ready(1);
+            Poll::Pending => {}
         }
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -301,20 +301,20 @@ struct Wave {
 
     void cancel() {}
     Poll<bool> poll(Context* cx) {
-        if (time::mono_ns() > this->until) { return .Ready(false); }
+        if (time::mono_ns() > until) { return Poll::Ready(false); }
         auto i = 0;
-        while (i < this->hs.len) {
-            auto h = this->hs.get(i);
+        while (i < hs.len) {
+            auto h = hs.get(i);
             if (h.done()) {
-                this->sum += h.take();
-                _ = this->hs.swap_remove(i) catch h;
+                sum += h.take();
+                _ = hs.swap_remove(i) catch h;
             } else {
                 i += 1;
             }
         }
-        if (this->hs.len == 0 && this->ex.tasks.len == 0) { return .Ready(true); }
+        if (hs.len == 0 && ex.tasks.len == 0) { return Poll::Ready(true); }
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -361,15 +361,15 @@ struct Guarded {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        match (this->h.poll(cx)) {
-            .Ready(r) => return .Ready(r catch -1);
-            .Pending => {}
+        match (h.poll(cx)) {
+            Poll::Ready(r) => return Poll::Ready(r catch -1);
+            Poll::Pending => {}
         }
-        match (this->s.poll(cx)) {
-            .Ready(_) => return .Ready(-2);
-            .Pending => return .Pending;
+        match (s.poll(cx)) {
+            Poll::Ready(_) => return Poll::Ready(-2);
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -421,47 +421,47 @@ struct EchoServer {
     void cancel() {}
     Poll<bool> poll(Context* cx) {
         while (true) {
-            if (this->step == 0) {
-                this->acc = this->l.accept();
-                this->step = 1;
-            } else if (this->step == 1) {
-                match (this->acc.poll(cx)) {
-                    .Ready(r) => {
-                        this->s = r catch { return .Ready(false); };
-                        this->step = 2;
+            if (step == 0) {
+                acc = l.accept();
+                step = 1;
+            } else if (step == 1) {
+                match (acc.poll(cx)) {
+                    Poll::Ready(r) => {
+                        s = r catch { return Poll::Ready(false); };
+                        step = 2;
                     }
-                    .Pending => return .Pending;
+                    Poll::Pending => return Poll::Pending;
                 }
-            } else if (this->step == 2) {
-                if (this->n > 0 && this->buf[this->n - 1] == '\n') {
-                    this->wr = this->s.write(this->buf[0..this->n]);
-                    this->step = 4;
+            } else if (step == 2) {
+                if (n > 0 && buf[n - 1] == '\n') {
+                    wr = s.write(buf[0..n]);
+                    step = 4;
                 } else {
-                    this->rd = this->s.read(this->buf[this->n..]);
-                    this->step = 3;
+                    rd = s.read(buf[n..]);
+                    step = 3;
                 }
-            } else if (this->step == 3) {
-                match (this->rd.poll(cx)) {
-                    .Ready(r) => {
-                        const auto got = r catch { return .Ready(false); };
-                        if (got == 0) { return .Ready(false); }
-                        this->n += got;
-                        this->step = 2;
+            } else if (step == 3) {
+                match (rd.poll(cx)) {
+                    Poll::Ready(r) => {
+                        const auto got = r catch { return Poll::Ready(false); };
+                        if (got == 0) { return Poll::Ready(false); }
+                        n += got;
+                        step = 2;
                     }
-                    .Pending => return .Pending;
+                    Poll::Pending => return Poll::Pending;
                 }
             } else {
-                match (this->wr.poll(cx)) {
-                    .Ready(r) => {
-                        _ = r catch { return .Ready(false); };
-                        this->s.close();
-                        return .Ready(true);
+                match (wr.poll(cx)) {
+                    Poll::Ready(r) => {
+                        _ = r catch { return Poll::Ready(false); };
+                        s.close();
+                        return Poll::Ready(true);
                     }
-                    .Pending => return .Pending;
+                    Poll::Pending => return Poll::Pending;
                 }
             }
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -478,36 +478,36 @@ struct EchoClient {
     void cancel() {}
     Poll<bool> poll(Context* cx) {
         while (true) {
-            if (this->step == 0) {
-                this->s = async::TcpStream::connect(this->ex, "127.0.0.1", this->port) catch { return .Ready(false); };
-                this->wr = this->s.write("ping\n");
-                this->step = 1;
-            } else if (this->step == 1) {
-                match (this->wr.poll(cx)) {
-                    .Ready(r) => {
-                        _ = r catch { return .Ready(false); };
-                        this->step = 2;
+            if (step == 0) {
+                s = async::TcpStream::connect(ex, "127.0.0.1", port) catch { return Poll::Ready(false); };
+                wr = s.write("ping\n");
+                step = 1;
+            } else if (step == 1) {
+                match (wr.poll(cx)) {
+                    Poll::Ready(r) => {
+                        _ = r catch { return Poll::Ready(false); };
+                        step = 2;
                     }
-                    .Pending => return .Pending;
+                    Poll::Pending => return Poll::Pending;
                 }
-            } else if (this->step == 2) {
-                if (this->n == 5) { break; }
-                this->rd = this->s.read(this->buf[this->n..]);
-                this->step = 3;
+            } else if (step == 2) {
+                if (n == 5) { break; }
+                rd = s.read(buf[n..]);
+                step = 3;
             } else {
-                match (this->rd.poll(cx)) {
-                    .Ready(r) => {
-                        const auto got = r catch { return .Ready(false); };
+                match (rd.poll(cx)) {
+                    Poll::Ready(r) => {
+                        const auto got = r catch { return Poll::Ready(false); };
                         if (got == 0) { break; }
-                        this->n += got;
-                        this->step = 2;
+                        n += got;
+                        step = 2;
                     }
-                    .Pending => return .Pending;
+                    Poll::Pending => return Poll::Pending;
                 }
             }
         }
-        this->s.close();
-        return .Ready(this->buf[0..this->n] == "ping\n");
+        s.close();
+        return Poll::Ready(buf[0..n] == "ping\n");
     }
 }
 
@@ -532,19 +532,19 @@ struct ConnectClose {
 
     void cancel() {}
     Poll<bool> poll(Context* cx) {
-        if (this->step == 0) {
-            this->c = async::TcpStream::connect(this->ex, "127.0.0.1", this->port) catch { return .Ready(false); };
-            this->s = async::Sleep::after(this->ex, 30);
-            this->step = 1;
+        if (step == 0) {
+            c = async::TcpStream::connect(ex, "127.0.0.1", port) catch { return Poll::Ready(false); };
+            s = async::Sleep::after(ex, 30);
+            step = 1;
         }
-        match (this->s.poll(cx)) {
-            .Ready(_) => {
-                this->c.close();
-                return .Ready(true);
+        match (s.poll(cx)) {
+            Poll::Ready(_) => {
+                c.close();
+                return Poll::Ready(true);
             }
-            .Pending => return .Pending;
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -559,37 +559,37 @@ struct ReadEnd {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        match (this->guard.poll(cx)) {
-            .Ready(_) => {
-                this->acc.cancel();
-                this->rd.cancel();
-                return .Ready(-1);
+        match (guard.poll(cx)) {
+            Poll::Ready(_) => {
+                acc.cancel();
+                rd.cancel();
+                return Poll::Ready(-1);
             }
-            .Pending => {}
+            Poll::Pending => {}
         }
-        if (this->step == 0) {
-            this->acc = this->l.accept();
-            this->step = 1;
+        if (step == 0) {
+            acc = l.accept();
+            step = 1;
         }
-        if (this->step == 1) {
-            match (this->acc.poll(cx)) {
-                .Ready(r) => {
-                    this->s = r catch { return .Ready(-2); };
-                    this->rd = this->s.read(this->buf[..]);
-                    this->step = 2;
+        if (step == 1) {
+            match (acc.poll(cx)) {
+                Poll::Ready(r) => {
+                    s = r catch { return Poll::Ready(-2); };
+                    rd = s.read(buf[..]);
+                    step = 2;
                 }
-                .Pending => return .Pending;
+                Poll::Pending => return Poll::Pending;
             }
         }
-        match (this->rd.poll(cx)) {
-            .Ready(r) => {
-                const auto got = r catch { return .Ready(-3); };
-                this->s.close();
-                return .Ready(got);
+        match (rd.poll(cx)) {
+            Poll::Ready(r) => {
+                const auto got = r catch { return Poll::Ready(-3); };
+                s.close();
+                return Poll::Ready(got);
             }
-            .Pending => return .Pending;
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -611,11 +611,11 @@ struct Nap {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        match (this->s.poll(cx)) {
-            .Ready(_) => return .Ready(7);
-            .Pending => return .Pending;
+        match (s.poll(cx)) {
+            Poll::Ready(_) => return Poll::Ready(7);
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -625,15 +625,15 @@ struct Impatient {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        match (this->h.poll(cx)) {
-            .Ready(v) => return .Ready(v);
-            .Pending => {}
+        match (h.poll(cx)) {
+            Poll::Ready(v) => return Poll::Ready(v);
+            Poll::Pending => {}
         }
-        match (this->s.poll(cx)) {
-            .Ready(_) => return .Ready(-1);
-            .Pending => return .Pending;
+        match (s.poll(cx)) {
+            Poll::Ready(_) => return Poll::Ready(-1);
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -667,36 +667,36 @@ struct LostRead {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        this->polls += 1;
-        if (this->polls > 50) { return .Ready(-1); }
-        if (this->step == 0) {
-            auto st = async::TcpStream{ .ex = this->ex, .fd = this->fd };
-            this->rd = st.read(this->buf[..]);
-            this->s = async::Sleep::after(this->ex, 10);
-            this->step = 1;
+        polls += 1;
+        if (polls > 50) { return Poll::Ready(-1); }
+        if (step == 0) {
+            auto st = async::TcpStream{ .ex = ex, .fd = fd };
+            rd = st.read(buf[..]);
+            s = async::Sleep::after(ex, 10);
+            step = 1;
         }
-        if (this->step == 1) {
-            match (this->rd.poll(cx)) {
-                .Ready(_) => return .Ready(-2);
-                .Pending => {}
+        if (step == 1) {
+            match (rd.poll(cx)) {
+                Poll::Ready(_) => return Poll::Ready(-2);
+                Poll::Pending => {}
             }
-            match (this->s.poll(cx)) {
-                .Ready(_) => {}
-                .Pending => return .Pending;
+            match (s.poll(cx)) {
+                Poll::Ready(_) => {}
+                Poll::Pending => return Poll::Pending;
             }
-            this->rd.cancel();
+            rd.cancel();
             u8 x = 'x';
-            _ = write(this->peer, &x as *void, 1);
-            this->s = async::Sleep::after(this->ex, 50);
-            this->step = 2;
+            _ = write(peer, &x as *void, 1);
+            s = async::Sleep::after(ex, 50);
+            step = 2;
         }
-        if (this->step == 2) {
-            match (this->s.poll(cx)) {
-                .Ready(_) => this->step = 3;
-                .Pending => return .Pending;
+        if (step == 2) {
+            match (s.poll(cx)) {
+                Poll::Ready(_) => step = 3;
+                Poll::Pending => return Poll::Pending;
             }
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -731,36 +731,36 @@ struct ForgotRead {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        this->polls += 1;
-        if (this->polls > 50) { return .Ready(-1); }
-        if (this->step == 0) {
-            auto st = async::TcpStream{ .ex = this->ex, .fd = this->fd };
-            this->rd = st.read(this->buf[..]);
-            this->s = async::Sleep::after(this->ex, 10);
-            this->step = 1;
+        polls += 1;
+        if (polls > 50) { return Poll::Ready(-1); }
+        if (step == 0) {
+            auto st = async::TcpStream{ .ex = ex, .fd = fd };
+            rd = st.read(buf[..]);
+            s = async::Sleep::after(ex, 10);
+            step = 1;
         }
-        if (this->step == 1) {
-            match (this->rd.poll(cx)) {
-                .Ready(_) => return .Ready(-2);
-                .Pending => {}
+        if (step == 1) {
+            match (rd.poll(cx)) {
+                Poll::Ready(_) => return Poll::Ready(-2);
+                Poll::Pending => {}
             }
-            match (this->s.poll(cx)) {
-                .Ready(_) => {}
-                .Pending => return .Pending;
+            match (s.poll(cx)) {
+                Poll::Ready(_) => {}
+                Poll::Pending => return Poll::Pending;
             }
             u8 x = 'x';
-            _ = write(this->peer, &x as *void, 1);
-            this->s = async::Sleep::after(this->ex, 100);
-            this->step = 2;
+            _ = write(peer, &x as *void, 1);
+            s = async::Sleep::after(ex, 100);
+            step = 2;
         }
-        match (this->s.poll(cx)) {
-            .Ready(_) => {
-                this->io = this->ex.io;
-                return .Ready(this->polls);
+        match (s.poll(cx)) {
+            Poll::Ready(_) => {
+                io = ex.io;
+                return Poll::Ready(polls);
             }
-            .Pending => return .Pending;
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -791,37 +791,37 @@ struct TwoReads {
 
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        if (this->step == 0) {
-            auto st = async::TcpStream{ .ex = this->ex, .fd = this->fd };
-            this->r1 = st.read(this->b1[..]);
-            this->r2 = st.read(this->b2[..]);
-            match (this->r1.poll(cx)) {
-                .Ready(_) => return .Ready(-1);
-                .Pending => {}
+        if (step == 0) {
+            auto st = async::TcpStream{ .ex = ex, .fd = fd };
+            r1 = st.read(b1[..]);
+            r2 = st.read(b2[..]);
+            match (r1.poll(cx)) {
+                Poll::Ready(_) => return Poll::Ready(-1);
+                Poll::Pending => {}
             }
-            match (this->r2.poll(cx)) {
-                .Ready(_) => return .Ready(-1);
-                .Pending => {}
+            match (r2.poll(cx)) {
+                Poll::Ready(_) => return Poll::Ready(-1);
+                Poll::Pending => {}
             }
-            this->r1.cancel();
-            this->s = async::Sleep::after(this->ex, 10);
-            this->step = 1;
+            r1.cancel();
+            s = async::Sleep::after(ex, 10);
+            step = 1;
         }
-        if (this->step == 1) {
-            match (this->s.poll(cx)) {
-                .Ready(_) => {}
-                .Pending => return .Pending;
+        if (step == 1) {
+            match (s.poll(cx)) {
+                Poll::Ready(_) => {}
+                Poll::Pending => return Poll::Pending;
             }
             u8 x = 'x';
-            _ = write(this->peer, &x as *void, 1);
-            this->step = 2;
-            return .Pending;
+            _ = write(peer, &x as *void, 1);
+            step = 2;
+            return Poll::Pending;
         }
-        match (this->r2.poll(cx)) {
-            .Ready(n) => return .Ready(n catch -1);
-            .Pending => return .Pending;
+        match (r2.poll(cx)) {
+            Poll::Ready(n) => return Poll::Ready(n catch -1);
+            Poll::Pending => return Poll::Pending;
         }
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -863,8 +863,8 @@ async bool closed(async::Channel<i64>* ch) {
 async i64 pick(async::Channel<i64>* a, async::Channel<i64>* b) {
     const auto r = await async::select_recv(a.recv(), b.recv());
     match (r) {
-        .First(v) => return v catch -1,
-        .Second(v) => return v catch -1,
+        async::SelectRecvResult::First(v) => return v catch -1;
+        async::SelectRecvResult::Second(v) => return v catch -1
     }
 }
 
@@ -875,11 +875,11 @@ struct SendLater {
 
     void cancel() {}
     Poll<bool> poll(Context* cx) {
-        if (!this->sent) {
-            this->ch.send(this->v) catch { return .Ready(false); };
-            this->sent = true;
+        if (!sent) {
+            ch.send(v) catch { return Poll::Ready(false); };
+            sent = true;
         }
-        return .Ready(true);
+        return Poll::Ready(true);
     }
 }
 

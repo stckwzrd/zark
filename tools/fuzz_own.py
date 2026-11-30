@@ -29,7 +29,7 @@ OWN = """owned struct H {
         const auto p = a.alloc<i64>(1)?;
         return H{ .p = p.ptr, .a = a };
     }
-    void close() move { this->a.free(this->p[0..1]); }
+    void close() move { a.free(p[0..1]); }
 }
 """
 HOLDER = "struct Holder { List<i64> l; }\n"
@@ -49,7 +49,7 @@ def p_basic(r):
     l.push(@B@)?;
     auto s = 0;
     for (auto x : l) { s += x; }
-    println(s, "ok");
+    println("{s} ok");
 }
 """
     bad = """!void main() {
@@ -127,7 +127,7 @@ def p_closure(r):
     l.push(@A@)?;
     const auto f = [l]() -> i64 { return l.len; };
     l.push(@B@)?;
-    println(f());
+    println("{f()}");
     l.deinit();
     println("ok");
 }
@@ -137,7 +137,7 @@ def p_closure(r):
     l.push(@A@)?;
     const auto f = [l]() -> i64 { return l.len; };
     l.deinit();
-    println(f());
+    println("{f()}");
 }
 """
     return fill(good, r), fill(bad, r), "captured"
@@ -169,7 +169,7 @@ def p_swap(r):
     b = t;
     a.deinit();
     b.deinit();
-    println(a.len);
+    println("{a.len}");
 }
 """
     return fill(good, r), fill(bad, r), "used after"
@@ -236,7 +236,7 @@ def p_borrow(r):
     auto l = List<i64>::init(c_allocator());
     l.push(@A@)?;
     const auto p = &l.items[0];
-    println(*p);
+    println("{*p}");
     l.push(@B@)?;
     l.deinit();
     println("ok");
@@ -247,7 +247,7 @@ def p_borrow(r):
     l.push(@A@)?;
     const auto p = &l.items[0];
     l.push(@B@)?;
-    println(*p);
+    println("{*p}");
 }
 """
     return fill(good, r), fill(bad, r), "points into"
@@ -259,7 +259,7 @@ def p_return_local(r):
 !void main() {
     i64 g = @A@;
     const auto q = keep(&g);
-    println(*q, "ok");
+    println("{*q} ok");
 }
 """
     bad = """i64* bad() {
@@ -269,7 +269,7 @@ def p_return_local(r):
 
 !void main() {
     const auto q = bad();
-    println(*q);
+    println("{*q}");
 }
 """
     return fill(good, r), fill(bad, r), "points into local"

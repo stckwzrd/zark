@@ -62,15 +62,15 @@ import "std/path" as path;
     write_file(path::join(a, [dir, "src/util/str.zk"])?, "")?;
 
     const auto files = fs::walk(a, dir)?;
-    println(files.slice());
+    println("{files.slice()}");
     const auto info = fs::info(path::join(a, [dir, "src/main.zk"])?)?;
-    println(info.kind, info.size, fs::is_dir(path::join(a, [dir, "src"])?));
+    println("{info.kind} {info.size} {fs::is_dir(path::join(a, [dir, "src"])?)}");
 }
 ```
 
 | Function | What it does |
 |---|---|
-| `info(p)`, `link_info(p)` | `Info{ kind, size, modified, mode }`; `kind` is `.File`, `.Dir`, `.Link` or `.Other` |
+| `info(p)`, `link_info(p)` | `Info{ kind, size, modified, mode }`; `kind` is `fs::Kind::File`, `Dir`, `Link` or `Other` |
 | `exists`, `is_dir`, `is_file` | |
 | `list_dir(a, p)` | a `DirList` sorted by name: `for (auto e : d.slice()) { e.name; e.kind }` |
 | `walk(a, root)`, `walk_all(a, root)` | every file below `root` (with directories for `walk_all`), as relative paths |
@@ -88,8 +88,8 @@ import "std/path" as path;
 
 !void main() {
     const auto a = c_allocator();
-    println(path::base("src/net/http.zk"), path::dir("src/net/http.zk"), path::ext("a.tar.gz"), path::stem("a.tar.gz"));
-    println(path::join(a, ["src", "../lib", "x.c"])?, path::normalize(a, "/a/./b/../c//")?, path::relative(a, "/a/b/c", "/a/d")?);
+    println("{path::base("src/net/http.zk")} {path::dir("src/net/http.zk")} {path::ext("a.tar.gz")} {path::stem("a.tar.gz")}");
+    println("{path::join(a, ["src", "../lib", "x.c"])?} {path::normalize(a, "/a/./b/../c//")?} {path::relative(a, "/a/b/c", "/a/d")?}");
 }
 ```
 
@@ -100,12 +100,12 @@ import "std/time" as time;
 
 !void main() {
     const auto launch = time::parse("2026-11-20T10:43:05+01:00")?;
-    println(launch, launch.weekday(), launch.to_unix());
-    println(time::utc(launch.to_unix()), launch.add_days(30));
+    println("{launch} {launch.weekday()} {launch.to_unix()}");
+    println("{time::utc(launch.to_unix())} {launch.add_days(30)}");
     println("{launch:d}");
     auto sw = time::Stopwatch::start();
     time::sleep_ms(5);
-    println(sw.ms() >= 5);
+    println("{sw.ms() >= 5}");
 }
 ```
 
@@ -120,11 +120,11 @@ import "std/os" as os;
     const auto a = c_allocator();
     auto r = os::exec(a, ["sh", "-c", "echo hello; echo oops >&2; exit 3"])?;
     defer r.deinit();
-    println(r.code, str_trim(r.out), str_trim(r.err));
+    println("{r.code} {str_trim(r.out)} {str_trim(r.err)}");
 
     auto sorted = os::exec_with(a, os::Command{ .argv = ["sort"], .input = "b\na\nc\n" })?;
     defer sorted.deinit();
-    print(sorted.out);
+    print("{sorted.out}");
 }
 ```
 
@@ -143,7 +143,7 @@ import "std/args" as args;
     p.option("jobs", 'j', "parallel copies", "1")?;
     p.positional_usage("FILE...");
     p.parse_from(["-v", "a.txt", "--out=/tmp", "-j4", "b.txt"])?;
-    println(p.has("verbose"), p.get("out"), p.get_int("jobs")?, p.rest());
+    println("{p.has("verbose")} {p.get("out")} {p.get_int("jobs")?} {p.rest()}");
 }
 ```
 
@@ -160,18 +160,18 @@ import "std/json" as json;
     const auto a = ar.allocator();
 
     const auto doc = json::parse(a, "{{\"name\": \"zark\", \"tags\": [\"fast\", \"small\"], \"stars\": 42}")?;
-    println(doc.get("name").str_or("?"), doc.get("stars").int_or(0), doc.get("missing").get("x").is_null());
+    println("{doc.get("name").str_or("?")} {doc.get("stars").int_or(0)} {doc.get("missing").get("x").is_null()}");
     for (auto t : doc.get("tags").items()) { print("{*t} "); }
     println("");
 
     json::ParseError pe;
     _ = json::parse_ex(a, "[1, 2,,]", &pe) catch null;
-    println(pe);
+    println("{pe}");
 
     const auto o = json::object(a)?;
     o.set("ok", json::boolean(a, true)?)?;
     o.set("count", json::integer(a, 3)?)?;
-    println(*o);
+    println("{*o}");
 }
 ```
 

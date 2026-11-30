@@ -174,33 +174,33 @@ struct Stream {
     void* ctx;
 
     !i64 read(u8[] buf) {
-        if (this->ssl == null) { return this->c.read(buf); }
+        if (ssl == null) { return c.read(buf); }
         const auto api = &ssl_api;
-        const auto n = api.read(this->ssl, buf.ptr as *void, min(buf.len, 1 << 30) as i32);
+        const auto n = api.read(ssl, buf.ptr as *void, min(buf.len, 1 << 30) as i32);
         if (n > 0) { return n as i64; }
-        const auto e = api.get_error(this->ssl, n);
+        const auto e = api.get_error(ssl, n);
         if (e == 6 || e == 5 && n == 0) { return 0; }   // closed (SSL_ERROR_ZERO_RETURN / EOF)
         return error.TlsError;
     }
 
     !void write_all(str data) {
-        if (this->ssl == null) { return this->c.write_all(data); }
+        if (ssl == null) { return c.write_all(data); }
         const auto api = &ssl_api;
         auto off = 0;
         while (off < data.len) {
-            const auto n = api.write(this->ssl, (data.ptr + off) as *void, min(data.len - off, 1 << 30) as i32);
+            const auto n = api.write(ssl, (data.ptr + off) as *void, min(data.len - off, 1 << 30) as i32);
             if (n <= 0) { return error.TlsError; }
             off += n as i64;
         }
     }
 
     void close() move {
-        if (this->ssl != null) {
-            _ = ssl_api.shutdown(this->ssl);
-            ssl_api.free(this->ssl);
-            this->ssl = null;
+        if (ssl != null) {
+            _ = ssl_api.shutdown(ssl);
+            ssl_api.free(ssl);
+            ssl = null;
         }
-        this->c.close();
+        c.close();
     }
 }
 
@@ -249,28 +249,28 @@ struct BufReader {
     i64 end;
 
     !bool fill() {
-        if (this->start > 0) {
-            const auto n = this->end - this->start;
-            if (n > 0) { memmove(this->buf.ptr, this->buf.ptr + this->start, n as u64); }
-            this->start = 0;
-            this->end = n;
+        if (start > 0) {
+            const auto n = end - start;
+            if (n > 0) { memmove(buf.ptr, buf.ptr + start, n as u64); }
+            start = 0;
+            end = n;
         }
-        if (this->end == this->buf.len) { return error.HeaderTooLarge; }
-        const auto got = this->s.read(this->buf[this->end..])?;
-        this->end += got;
+        if (end == buf.len) { return error.HeaderTooLarge; }
+        const auto got = s.read(buf[end..])?;
+        end += got;
         return got > 0;
     }
 
     !str line() {
         while (true) {
-            const auto i = str_find_byte(this->buf[this->start..this->end], '\n');
+            const auto i = str_find_byte(buf[start..end], '\n');
             if (i >= 0) {
-                auto l = this->buf[this->start..this->start + i];
-                this->start += i + 1;
+                auto l = buf[start..start + i];
+                start += i + 1;
                 if (l.len > 0 && l[l.len - 1] == '\r') { l = l[0..l.len - 1]; }
                 return l;
             }
-            if (!this->fill()?) { return error.EndOfStream; }
+            if (!this.fill()?) { return error.EndOfStream; }
         }
         return error.EndOfStream;
     }
@@ -278,38 +278,38 @@ struct BufReader {
     !void exact(List<u8>* out, i64 n) {
         auto left = n;
         while (left > 0) {
-            if (this->start == this->end && !this->fill()?) { return error.EndOfStream; }
-            const auto k = min(left, this->end - this->start);
-            out.append(this->buf[this->start..this->start + k])?;
-            this->start += k;
+            if (start == end && !this.fill()?) { return error.EndOfStream; }
+            const auto k = min(left, end - start);
+            out.append(buf[start..start + k])?;
+            start += k;
             left -= k;
         }
     }
 
     !void to_end(List<u8>* out) {
         while (true) {
-            out.append(this->buf[this->start..this->end])?;
-            this->start = 0;
-            this->end = 0;
-            if (!this->fill()?) { return; }
+            out.append(buf[start..end])?;
+            start = 0;
+            end = 0;
+            if (!this.fill()?) { return; }
         }
     }
 
     !void chunked(List<u8>* out) {
         while (true) {
-            const auto l = this->line()?;
+            const auto l = this.line()?;
             auto size_txt = str_trim(l);
             const auto semi = str_find_byte(size_txt, ';');
             if (semi >= 0) { size_txt = size_txt[0..semi]; }
             const auto n = parse_int_radix(size_txt, 16) catch { return error.BadChunk; };
             if (n == 0) {
                 while (true) {
-                    const auto t = this->line()?;
+                    const auto t = this.line()?;
                     if (t.len == 0) { return; }
                 }
             }
-            this->exact(out, n as i64)?;
-            _ = this->line()?;
+            this.exact(out, n as i64)?;
+            _ = this.line()?;
         }
     }
 }
@@ -348,9 +348,9 @@ struct Reply {
     str body;
     Arena mem;
 
-    str header(str name) { return find_header(this->headers.slice(), name); }
-    bool ok() const { return this->status >= 200 && this->status < 300; }
-    void deinit() move { this->mem.deinit(); }
+    str header(str name) { return find_header(headers.slice(), name); }
+    bool ok() const { return status >= 200 && status < 300; }
+    void deinit() move { mem.deinit(); }
 }
 
 !Reply get(Allocator a, str url) { return send(a, Request{ .url = url }); }
@@ -453,11 +453,11 @@ struct ServerRequest {
     str peer;            // "address:port" of the client
     Allocator a;         // freed after the handler returns: use it for anything per request
 
-    str header(str name) { return find_header(this->headers.slice(), name); }
+    str header(str name) { return find_header(headers.slice(), name); }
 
     /// a decoded query parameter, or "" (query=?a=1&b=x%20y)
     str param(str name) {
-        auto it = str_split(this->query, "&");
+        auto it = str_split(query, "&");
         while (it.next()) {
             const auto eq = str_find_byte(it.part, '=');
             auto k = it.part;
@@ -466,7 +466,7 @@ struct ServerRequest {
                 k = it.part[0..eq];
                 v = it.part[eq + 1..];
             }
-            if (k == name) { return url_decode(this->a, v) catch v; }
+            if (k == name) { return url_decode(a, v) catch v; }
         }
         return "";
     }
@@ -481,35 +481,35 @@ struct ServerResponse {
     bool keep_alive;
     Allocator a;
 
-    !void header(str name, str value) { this->headers.push(Header{ .name = name, .value = value })?; }
+    !void header(str name, str value) { headers.push(Header{ .name = name, .value = value })?; }
 
     /// sends the status line, the headers and the body
     !void send(str content_type, str body) {
-        if (this->sent) { return error.AlreadySent; }
-        this->sent = true;
-        auto w = Writer{ .ctx = this->s as *void, .write_fn = stream_write };
-        w.put("HTTP/1.1 {this->status} {reason_phrase(this->status)}\r\n")?;
+        if (sent) { return error.AlreadySent; }
+        sent = true;
+        auto w = Writer{ .ctx = s as *void, .write_fn = stream_write };
+        w.put("HTTP/1.1 {status} {reason_phrase(status)}\r\n")?;
         if (content_type.len > 0) { w.put("Content-Type: {content_type}\r\n")?; }
-        for (auto h : this->headers) { w.put("{h.name}: {h.value}\r\n")?; }
+        for (auto h : headers) { w.put("{h.name}: {h.value}\r\n")?; }
         w.put("Content-Length: {body.len}\r\n")?;
-        if (this->keep_alive) { w.write("Connection: keep-alive\r\n\r\n")?; } else { w.write("Connection: close\r\n\r\n")?; }
+        if (keep_alive) { w.write("Connection: keep-alive\r\n\r\n")?; } else { w.write("Connection: close\r\n\r\n")?; }
         return w.write(body);
     }
 
-    !void text(str body) { return this->send("text/plain; charset=utf-8", body); }
-    !void html(str body) { return this->send("text/html; charset=utf-8", body); }
-    !void json(str body) { return this->send("application/json", body); }
+    !void text(str body) { return this.send("text/plain; charset=utf-8", body); }
+    !void html(str body) { return this.send("text/html; charset=utf-8", body); }
+    !void json(str body) { return this.send("application/json", body); }
 
     /// formats the body (no allocation besides the per-request allocator)
     !void printf(str content_type, Fmt f) {
-        auto b = List<u8>::init(this->a);
+        auto b = List<u8>::init(a);
         sprint(&b, f)?;
-        return this->send(content_type, b.slice());
+        return this.send(content_type, b.slice());
     }
 }
 
 str reason_phrase(i64 code) {
-    match code {
+    match (code) {
         200 => return "OK";
         201 => return "Created";
         204 => return "No Content";
@@ -539,7 +539,7 @@ struct Server {
 
     static !Server bind(str host, i64 port) { return Server{ .l = net::listen(host, port)? }; }
 
-    i64 port() { return this->l.port(); }
+    i64 port() { return l.port(); }
 
     /// serves until stop(): `threads` workers (0 = one per CPU) call `handler` for each request;
     /// the handler runs on several threads at once, so guard shared data with a Mutex
@@ -552,28 +552,28 @@ struct Server {
         for (auto i : 1..n) {
             ts[i] = thread::spawn([&self, &a, &handler]() -> void { self.worker(a, handler); })?;
         }
-        this->worker(a, handler);
+        this.worker(a, handler);
         for (auto i : 1..n) { ts[i].join(); }
     }
 
     void worker(Allocator a, fn[](ServerRequest*, ServerResponse*) -> void handler) {
-        while (this->stopping.load() == 0) {
-            auto c = this->l.accept() catch { return; };
-            this->connection(a, c, handler);
+        while (stopping.load() == 0) {
+            auto c = l.accept() catch { return; };
+            this.connection(a, c, handler);
         }
     }
 
     void connection(Allocator a, net::Conn c, fn[](ServerRequest*, ServerResponse*) -> void handler) {
         auto st = Stream{ .c = c };
         defer st.close();
-        _ = st.c.set_timeout(this->idle_ms) catch 0;
+        _ = st.c.set_timeout(idle_ms) catch 0;
         auto mem = Arena::init(a);
         defer mem.deinit();
         u8[16384] buf;
         auto rd = BufReader{ .s = &st, .buf = buf[..] };
         u8[80] pb;
         const auto peer = st.c.peer(pb[..]) catch "?";
-        while (this->stopping.load() == 0) {
+        while (stopping.load() == 0) {
             const auto ma = mem.allocator();
             const auto line = rd.line() catch { return; };
             if (line.len == 0) { continue; }
@@ -604,7 +604,7 @@ struct Server {
                 req.body = body.slice();
             } else if (cl.len > 0) {
                 const auto n = parse_int(cl) catch -1;
-                if (n < 0 || n > this->max_body) {
+                if (n < 0 || n > max_body) {
                     res.status = 413;
                     res.keep_alive = false;
                     res.text("request body too large\n") catch {};
@@ -628,8 +628,8 @@ struct Server {
 
     /// makes serve() return after the requests in progress
     void stop() {
-        this->stopping.store(1);
-        this->l.close();
+        stopping.store(1);
+        l.close();
     }
 }
 

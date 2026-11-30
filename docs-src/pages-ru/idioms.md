@@ -27,17 +27,17 @@ struct Buffer {
     }
 
     void deinit() move {
-        this->a.free(this->data);
+        a.free(data);
     }
 
     !void put(u8 b) {
-        if (this->used == this->data.len) { return error.Full; }
-        this->data[this->used] = b;
-        this->used += 1;
+        if (used == data.len) { return error.Full; }
+        data[used] = b;
+        used += 1;
     }
 
     str text() borrows {
-        return this->data[0..this->used];
+        return data[0..used];
     }
 }
 
@@ -45,7 +45,7 @@ struct Buffer {
     auto buf = Buffer::init(c_allocator(), 8)?;
     defer buf.deinit();
     for (auto c : "zark") { buf.put(c)?; }
-    println(buf.text());
+    println("{buf.text()}");
 }
 ```
 
@@ -71,7 +71,7 @@ void main() {
     const auto p = make_pair(a) catch return;
     *p.left = 1;
     *p.right = 2;
-    println(*p.left + *p.right);
+    println("{*p.left + *p.right}");
     a.destroy(p.left);
     a.destroy(p.right);
 }
@@ -102,7 +102,7 @@ void main() {
     auto arena = Arena::init(c_allocator());
     defer arena.deinit();
     const auto words = split_words(arena.allocator(), "one two  three")?;
-    println(words.len, words);
+    println("{words.len} {words}");
 }
 ```
 
@@ -124,7 +124,7 @@ void main() {
     auto list = List<i64>::init(c_allocator());
     defer list.deinit();
     for (auto x : arr) { list.push(x * 10) catch return; }
-    println(sum(arr[..]), sum(arr[1..3]), sum(list.slice()));
+    println("{sum(arr[..])} {sum(arr[1..3])} {sum(list.slice())}");
 }
 ```
 
@@ -142,9 +142,9 @@ void main() {
 }
 
 !void main() {
-    println(read_port("8080")?);
-    println(read_port("99999") catch |e| { println("config problem: {e}"); 0; });
-    println(read_port("http")?);
+    println("{read_port("8080")?}");
+    println("{read_port("99999") catch |e| { println("config problem: {e}"); 0; }}");
+    println("{read_port("http")?}");
 }
 ```
 
@@ -162,8 +162,8 @@ void main() {
 
 void main() {
     const str[3] names = ["ada", "alan", "grace"];
-    println(find_name(names[..], "al") orelse "nobody");
-    println(find_name(names[..], "zz") orelse "nobody");
+    println("{find_name(names[..], "al") orelse "nobody"}");
+    println("{find_name(names[..], "zz") orelse "nobody"}");
 }
 ```
 
@@ -190,19 +190,19 @@ str result_text(i64 n) {
 }
 
 str describe(Job j) {
-    return match j {
-        .Waiting => "waiting",
-        .Running(p) => progress_text(p),
-        .Done(n) => result_text(n),
-        .Failed(why) => why,
+    return match (j) {
+        Job::Waiting => "waiting",
+        Job::Running(p) => progress_text(p),
+        Job::Done(n) => result_text(n),
+        Job::Failed(why) => why,
     }
 }
 
 void main() {
-    println(describe(.Waiting));
-    println(describe(.Running(0.8)));
-    println(describe(.Done(0)));
-    println(describe(.Failed("disk full")));
+    println("{describe(Job::Waiting)}");
+    println("{describe(Job::Running(0.8))}");
+    println("{describe(Job::Done(0))}");
+    println("{describe(Job::Failed("disk full"))}");
 }
 ```
 
@@ -219,21 +219,21 @@ struct Stats {
     i64 max;
 
     void add(i64 x) {
-        this->count += 1;
-        this->total += x;
-        if (x > this->max) { this->max = x; }
+        count += 1;
+        total += x;
+        if (x > max) { max = x; }
     }
 
     f64 mean() {
-        if (this->count == 0) { return 0.0; }
-        return this->total as f64 / this->count as f64;
+        if (count == 0) { return 0.0; }
+        return total as f64 / count as f64;
     }
 }
 
 void main() {
     auto s = Stats{};
     for (auto x : [4, 8, 15, 16, 23, 42]) { s.add(x); }
-    println(s.count, s.max, s.mean());
+    println("{s.count} {s.max} {s.mean()}");
 }
 ```
 
@@ -250,7 +250,7 @@ interface Clock {
 
 struct FakeClock {
     i64 t;
-    i64 now() { return this->t; }
+    i64 now() { return t; }
 }
 
 bool expired(Clock c, i64 deadline) {

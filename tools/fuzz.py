@@ -52,7 +52,7 @@ def program(seed):
         if r.random() < 0.15:
             lines.append(f"    for (auto k : 0..{r.randint(1, 5)}) {{ {tgt[0]} = ({tgt[0]} *% 3 +% k as {tgt[1]}) as {tgt[1]}; }}")
     body = "\n".join(lines)
-    prints = "\n".join(f"    println({v[0]});" for v in vars)
+    prints = "\n".join(f"    println(\"{{{v[0]}}}\");" for v in vars)
     helpers = "\n".join(f"{t} pick_{t}({t} a, {t} b) {{ if (a < b) {{ return a; }} return b; }}" for t in TYPES)
     return helpers + "\nvoid main() {\n" + body + "\n" + prints + "\n}\n"
 
@@ -97,12 +97,12 @@ f64 arr_sum(f64[] xs) {{
 }}
 void main() {{
     const auto s = make({r.randint(0, 9)});
-    println(many({args}), total(s));
+    println("{{many({args})}} {{total(s)}}");
     f64[{arrn}] xs;
     for (auto i : 0..{arrn}) {{ xs[i] = (i * {r.randint(1, 7)}) as f64 / 3.0; }}
-    println(arr_sum(xs[..]));
+    println("{{arr_sum(xs[..])}}");
     const auto f = [&xs](i64 i) -> f64 {{ return xs[i % {arrn}] * 2.0; }};
-    println(f({r.randint(0, 30)}));
+    println("{{f({r.randint(0, 30)})}}");
 }}
 """
 
