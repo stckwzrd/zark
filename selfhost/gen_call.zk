@@ -1177,11 +1177,11 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         sprint(this.ins()?, "  ret {this.llty(ret)?} {r}\n")?;
     }
 
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     w.append(hdr.slice())?;
     w.append(allocas.slice())?;
-    this.print_code(w)?;
-    w.append("}\n\n")?;
+    this.flush_code()?;
+    this.ftext()?.append("}\n\n")?;
 }
 
 /// the argument text for passing the value `v` of a struct type to C

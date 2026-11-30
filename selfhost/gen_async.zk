@@ -148,7 +148,7 @@ void Gen::set_await(Expr* e) {
 !void Gen::gen_frame_ctor(FnInst* fi) {
     const auto ft = fi.ret;
     const auto fty = this.llty(ft)?;
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     sprint(w, "define internal {fty} @{fi.llname}(")?;
     for (auto [i, p] : fi.params) {
         if (i > 0) { w.append(", ")?; }
@@ -168,7 +168,7 @@ void Gen::set_await(Expr* e) {
 !void Gen::gen_cancel(FnInst* fi, FnInst* pi, FnInst* ci) {
     const auto ft = fi.ret;
     const auto fty = this.llty(ft)?;
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     sprint(w, "define internal void @{ci.llname}(ptr %a.0) {{\nentry:\n")?;
     sprint(w, "  %v.state = getelementptr {fty}, ptr %a.0, i32 0, i32 0\n")?;
     sprint(w, "  %v.canceled = getelementptr {fty}, ptr %a.0, i32 0, i32 {this.fidx(ft, fi.cancel_slot)}\n")?;
@@ -316,7 +316,7 @@ void Gen::set_await(Expr* e) {
     this.emit_struct_type(ft.si)?;
 
     const auto fty = this.llty(ft)?;
-    const auto w = &funcs_out;
+    const auto w = this.ftext()?;
     sprint(w, "define internal {this.llty(pi.ret)?} @{pi.llname}(ptr %a.0, ptr %a.1)")?;
     if (safety) { w.append(" #0 {{\nentry:\n")?; } else { w.append(" {{\nentry:\n")?; }
     if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
@@ -333,9 +333,10 @@ void Gen::set_await(Expr* e) {
             sprint(w, "  %as.c{k} = icmp eq i32 %as.s, {k}\n  br i1 %as.c{k}, label %{to}, label %asn{k}\nasn{k}:\n")?;
         }
     }
-    this.print_code(w)?;
-    this.emit_colds(w)?;
-    w.append("}\n\n")?;
+    this.flush_code()?;
+    const auto tail = this.ftext()?;
+    this.emit_colds(tail)?;
+    tail.append("}\n\n")?;
 }
 
 !Value Gen::gen_await(Expr* e) {

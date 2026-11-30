@@ -284,17 +284,10 @@ struct Native {
         for (auto i : 0..defs.len) { obj.absorb(&pool.objs.items[i])?; }
     }
 
-    !void compile_module(str ir) {
+    !void compile_module(str ir, Ins*[] funcs) {
         auto defs = List<FnDef>::init(a);
         auto lines = List<str>::init(a);
-        auto st = 0;
-        for (auto [i, ch] : ir) {
-            if (ch == '\n') {
-                lines.push(ir[st..i])?;
-                st = i + 1;
-            }
-        }
-        if (st < ir.len) { lines.push(ir[st..])?; }
+        split_lines(ir, &lines)?;
         for (auto ln : lines.slice()) {
             if (str_starts_with(ln, "%\"")) { pending.put(ln[2..str_find_byte(ln[2..], '"') + 2], ln)?; }
         }
@@ -312,13 +305,29 @@ struct Native {
                     eprintln("native: cannot parse global: {ln}");
                     return e;
                 }
-            } else if (str_starts_with(ln, "define ")) {
-                auto j = i + 1;
-                while (j < lines.len && lines.get(j) != "}") { j += 1; }
-                defs.push(FnDef{ .hdr = ln, .body = lines.slice()[i + 1..j] })?;
-                i = j;
             }
             i += 1;
+        }
+        auto hdr = "";
+        auto items = List<FnItem>::init(a);
+        for (auto x : funcs) {
+            if (x.op.len > 0) {
+                items.push(FnItem{ .line = "", .ins = x })?;
+                continue;
+            }
+            auto ls = List<str>::init(a);
+            split_lines(x.raw.slice(), &ls)?;
+            for (auto ln : ls) {
+                if (str_starts_with(ln, "define ")) {
+                    hdr = ln;
+                    items = List<FnItem>::init(a);
+                } else if (ln == "}") {
+                    defs.push(FnDef{ .hdr = hdr, .body = items.slice() })?;
+                    hdr = "";
+                } else if (hdr.len > 0) {
+                    items.push(FnItem{ .line = ln, .ins = null })?;
+                }
+            }
         }
         this.compile_all(defs.slice())?;
     }
@@ -839,7 +848,7 @@ struct Native {
         obj.funcs.push(f)?;
     }
 
-    !void function(str hdr, str[] body) {
+    !void function(str hdr, FnItem[] body) {
         const auto asm = &obj.text;
         slot = Map<i64>::init(a);
         allocas = Map<i64>::init(a);
@@ -902,7 +911,14 @@ struct Native {
         fn_line = 0;
         auto cur_line = 0;
         auto dvars = List<str>::init(a);
-        for (auto ln : body) {
+        for (auto it : body) {
+            if (it.ins != null) {
+                const auto ins = it.ins;
+                ins.line = cur_line;
+                blocks.items[blocks.len - 1].ins.push(ins)?;
+                continue;
+            }
+            const auto ln = it.line;
             if (ln.len == 0) { continue; }
             if (str_starts_with(ln, "  ;@D ")) {
                 dvars.push(ln[6..])?;
@@ -2208,7 +2224,19 @@ struct Native {
     }
 }
 
-struct FnDef { str hdr; str[] body; }
+!void split_lines(str s, List<str>* out) {
+    auto st = 0;
+    for (auto [i, ch] : s) {
+        if (ch == '\n') {
+            out.push(s[st..i])?;
+            st = i + 1;
+        }
+    }
+    if (st < s.len) { out.push(s[st..])?; }
+}
+
+struct FnItem { str line; Ins* ins; }
+struct FnDef { str hdr; FnItem[] body; }
 
 struct Pool {
     Native* proto;
@@ -2279,9 +2307,9 @@ i64 f32_bits_of_hex(str s) {
 }
 
 /// compile a whole IR module to an ELF object file
-!void native_compile(Allocator a, str ir, str out_path, bool debug) {
+!void native_compile(Allocator a, str ir, Ins*[] funcs, str out_path, bool debug) {
     const auto n = new_native(a)?;
     n.debug = debug;
-    n.compile_module(ir)?;
+    n.compile_module(ir, funcs)?;
     n.obj.write(out_path)?;
 }
