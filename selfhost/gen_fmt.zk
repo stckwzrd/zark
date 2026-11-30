@@ -77,10 +77,10 @@ bool Gen::is_builtin(str name) {
         const auto v = this.gen_expr(args.get(0), null)?;
         if (v.ty.k != TK::ErrVal) { this.err(line); eprintln("__errname takes an error value"); return error.CompileFailed };
         const auto pp = this.tmp()?;
-        sprint(this.ins()?, "  {pp} = getelementptr ptr, ptr @__zark_errnames, i32 {v.v}\n")?;
+        this.e_gep(pp, false, "ptr", "@__zark_errnames", "i32", v.v, "")?;
         const auto sp = this.load(t_ptr_u8, pp)?;
         const auto lp = this.tmp()?;
-        sprint(this.ins()?, "  {lp} = getelementptr i64, ptr @__zark_errlens, i32 {v.v}\n")?;
+        this.e_gep(lp, false, "i64", "@__zark_errlens", "i32", v.v, "")?;
         const auto sl = this.load(t_i64, lp)?;
         const auto s1 = this.insert(t_str, "undef", sp, 0)?;
         return Value{ .ty = t_str, .v = this.insert(t_str, s1, sl, 1)? };
@@ -216,7 +216,7 @@ bool is_agg_type(Type* t) { return t.k == TK::Strct || t.k == TK::Array || t.k =
         const auto slot = this.alloca(arr, "fmtp")?;
         for (auto [i, pc] : pieces) {
             const auto ep = this.tmp()?;
-            sprint(this.ins()?, "  {ep} = getelementptr {this.llty(pt)?}, ptr {slot}, i64 {i}\n")?;
+            this.e_gep(ep, false, this.llty(pt)?, slot, "i64", this.txt("{i}")?, "")?;
             this.store(this.str_value(pc.lit)?, this.gep_field(pt, ep, 0)?)?;
             this.store(Value{ .ty = t_ptr_u8, .v = pc.ptr }, this.gep_field(pt, ep, 1)?)?;
             this.store(Value{ .ty = pt.si.fields.get(2).ty, .v = pc.thunk }, this.gep_field(pt, ep, 2)?)?;

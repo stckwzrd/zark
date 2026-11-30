@@ -620,9 +620,9 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
     if (bslot.len > 0) { base = this.load(t_ptr_u8, bslot)?.v; }
     const auto ep = this.tmp()?;
     if (a.ty.k == TK::Array) {
-        sprint(this.ins()?, "  {ep} = getelementptr {this.llty(a.ty)?}, ptr {base}, i64 0, i64 {cur.v}\n")?;
+        this.e_gep(ep, false, this.llty(a.ty)?, base, "i64", "0", cur.v)?;
     } else {
-        sprint(this.ins()?, "  {ep} = getelementptr {this.llty(elem)?}, ptr {base}, i64 {cur.v}\n")?;
+        this.e_gep(ep, false, this.llty(elem)?, base, "i64", cur.v, "")?;
     }
     const auto ev = this.load(elem, ep)?;
     const auto slot = this.alloca(elem, s.name)?;
@@ -901,8 +901,8 @@ bool Gen::match_covers(Value v, MatchArm[] arms) {
             const auto base = this.load(t_ptr_u8, z.base)?;
             const auto cur = this.load(t_i64, z.index)?;
             const auto ep = this.tmp()?;
-            if (z.collection.k == TK::Array) { sprint(this.ins()?, "  {ep} = getelementptr {this.llty(z.collection)?}, ptr {base.v}, i64 0, i64 {cur.v}\n")?; }
-            else { sprint(this.ins()?, "  {ep} = getelementptr {this.llty(z.elem)?}, ptr {base.v}, i64 {cur.v}\n")?; }
+            if (z.collection.k == TK::Array) { this.e_gep(ep, false, this.llty(z.collection)?, base.v, "i64", "0", cur.v)?; }
+            else { this.e_gep(ep, false, this.llty(z.elem)?, base.v, "i64", cur.v, "")?; }
             v = this.load(z.elem, ep)?;
         }
         this.zip_binding(clause.name, v, clause.line)?;

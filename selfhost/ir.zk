@@ -93,6 +93,12 @@ struct Block { str label; List<Ins*> ins; }
         if (x.a.len == 0) { w.append("ret void")?; } else { sprint(w, "ret {x.ts} {x.a}")?; }
     } else if (op == "unreachable") {
         w.append("unreachable")?;
+    } else if (op == "phi") {
+        sprint(w, "phi {x.ts} ")?;
+        for (auto [i, p] : x.phis) {
+            if (i > 0) { w.append(", ")?; }
+            sprint(w, "[ {p.v}, %{p.pred} ]")?;
+        }
     } else if (op == "alloca") {
         sprint(w, "alloca {x.ts}")?;
         if (x.n > 0) { sprint(w, ", align {x.n}")?; }

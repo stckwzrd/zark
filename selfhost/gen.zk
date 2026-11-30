@@ -545,6 +545,26 @@ struct Gen {
         return x;
     }
 
+    !void e_gep(str d, bool inb, str ty, str base, str it, str i0, str i1) {
+        const auto x = this.mk_ins("getelementptr", d)?;
+        x.inb = inb;
+        x.ts2 = ty;
+        x.a = base;
+        x.args = List<Arg>::init(a);
+        x.args.push(Arg{ .ts = it, .v = i0 })?;
+        if (i1.len > 0) { x.args.push(Arg{ .ts = it, .v = i1 })?; }
+        this.emit(x)?;
+    }
+
+    !void e_phi(str d, str ty, str v1, str l1, str v2, str l2) {
+        const auto x = this.mk_ins("phi", d)?;
+        x.ts = ty;
+        x.phis = List<PhiIn>::init(a);
+        x.phis.push(PhiIn{ .v = v1, .pred = l1 })?;
+        x.phis.push(PhiIn{ .v = v2, .pred = l2 })?;
+        this.emit(x)?;
+    }
+
     !Ins* mk_ins(str op, str dest) {
         const auto x = a.create<Ins>()?;
         x.op = op;
@@ -718,7 +738,7 @@ struct Gen {
         if (ty.k == TK::Array || ty.k == TK::Strct) {
             this.declare("llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)")?;
             const auto gp = this.tmp()?;
-            sprint(this.ins()?, "  {gp} = getelementptr {this.llty(ty)?}, ptr null, i32 1\n")?;
+            this.e_gep(gp, false, this.llty(ty)?, "null", "i32", "1", "")?;
             const auto sz = this.tmp()?;
             this.e_cast(sz, "ptrtoint", "ptr", gp, "i64")?;
             sprint(this.ins()?, "  call void @llvm.memset.p0.i64(ptr {ptr}, i8 0, i64 {sz}, i1 false)\n")?;
@@ -1177,7 +1197,7 @@ struct Gen {
         if (safety) { hdr.append(") #0 {{\n")?; } else { hdr.append(") {{\n")?; }
         for (auto [i, cap] : fi.caps) {
             const auto cp = this.tmp()?;
-            sprint(this.ins()?, "  {cp} = getelementptr ptr, ptr %ctx, i64 {i}\n")?;
+            this.e_gep(cp, false, "ptr", "%ctx", "i64", this.txt("{i}")?, "")?;
             const auto pv = this.load(t_ptr_u8, cp)?;
             this.declare_var(cap.name, Var{ .ptr = pv.v, .ty = cap.ty, .mutable = cap.mutable }, decl.line)?;
         }

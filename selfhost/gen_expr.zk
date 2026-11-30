@@ -522,7 +522,7 @@ bool has_defaults(Type* t) {
             this.move_use(cn, e.line)?;
             caps.push(CapInfo{ .name = cn, .ty = v.ty, .mutable = v.mutable })?;
             const auto slot = this.tmp()?;
-            sprint(this.ins()?, "  {slot} = getelementptr [{fd.captures.len} x ptr], ptr {ctx}, i64 0, i64 {i}\n")?;
+            this.e_gep(slot, false, this.txt("[{fd.captures.len} x ptr]")?, ctx, "i64", "0", this.txt("{i}")?)?;
             sprint(this.ins()?, "  store ptr {v.ptr}, ptr {slot}\n")?;
         }
     }
@@ -669,7 +669,7 @@ bool has_defaults(Type* t) {
     this.label(lend)?;
     if (vt.k == TK::Void || !err_reaches) { return okv; }
     const auto t = this.tmp()?;
-    sprint(this.ins()?, "  {t} = phi {this.llty(vt)?} [ {okv.v}, %{ok_lbl} ], [ {errv.v}, %{err_lbl} ]\n")?;
+    this.e_phi(t, this.llty(vt)?, okv.v, ok_lbl, errv.v, err_lbl)?;
     return Value{ .ty = vt, .v = t };
 }
 
@@ -751,7 +751,7 @@ bool has_defaults(Type* t) {
                 return error.CompileFailed;
             }
             const auto t = this.tmp()?;
-            sprint(this.ins()?, "  {t} = getelementptr {{ ptr, i64 }}, ptr {base.v}, i32 0, i32 {idx}\n")?;
+            this.e_gep(t, false, "{{ ptr, i64 }}", base.v, "i32", "0", this.txt("{idx}")?)?;
             return Addr{ .ty = ft, .v = t, .imm = base.imm };
         }
         if (base.ty.k == TK::Array) {
@@ -779,15 +779,15 @@ bool has_defaults(Type* t) {
         const auto iv = this.to_i64(this.gen_expr(e.args.get(0), t_i64)?, e.line)?;
         const auto t = this.tmp()?;
         if (ptr_elem != null) {
-            sprint(this.ins()?, "  {t} = getelementptr {this.llty(ptr_elem)?}, ptr {base.v}, i64 {iv.v}\n")?;
+            this.e_gep(t, false, this.llty(ptr_elem)?, base.v, "i64", iv.v, "")?;
             return Addr{ .ty = ptr_elem, .v = t, .imm = false };
         }
         if (base.ty.k == TK::Array) {
             this.bounds_check(iv.v, this.num(base.ty.len as i64)?, e.line)?;
             if (base.ty.vec) {
-                sprint(this.ins()?, "  {t} = getelementptr inbounds {this.llty(base.ty.elem)?}, ptr {base.v}, i64 {iv.v}\n")?;
+                this.e_gep(t, true, this.llty(base.ty.elem)?, base.v, "i64", iv.v, "")?;
             } else {
-                sprint(this.ins()?, "  {t} = getelementptr inbounds {this.llty(base.ty)?}, ptr {base.v}, i64 0, i64 {iv.v}\n")?;
+                this.e_gep(t, true, this.llty(base.ty)?, base.v, "i64", "0", iv.v)?;
             }
             return Addr{ .ty = base.ty.elem, .v = t, .imm = base.imm };
         }
@@ -796,7 +796,7 @@ bool has_defaults(Type* t) {
             const auto p = this.extract(sv, 0, t_ptr_u8)?;
             const auto l = this.extract(sv, 1, t_i64)?;
             this.bounds_check(iv.v, l.v, e.line)?;
-            sprint(this.ins()?, "  {t} = getelementptr inbounds {this.llty(base.ty.elem)?}, ptr {p.v}, i64 {iv.v}\n")?;
+            this.e_gep(t, true, this.llty(base.ty.elem)?, p.v, "i64", iv.v, "")?;
             return Addr{ .ty = base.ty.elem, .v = t, .imm = false };
         }
         this.err(e.line); eprintln("cannot index '{this.type_name(base.ty)?}'");
@@ -881,7 +881,7 @@ bool has_defaults(Type* t) {
         this.guard(cc, "__oobs", lead, e.line)?;
     }
     const auto np = this.tmp()?;
-    sprint(this.ins()?, "  {np} = getelementptr {this.llty(elem)?}, ptr {ptr}, i64 {lo}\n")?;
+    this.e_gep(np, false, this.llty(elem)?, ptr, "i64", this.txt("{lo}")?, "")?;
     const auto nl = this.tmp()?;
     this.e_bin(nl, "sub", "i64", hi, lo)?;
     const auto st = this.mk_elem(TK::Slice, elem)?;
@@ -931,7 +931,7 @@ str operator_name(Tag t) {
         const auto t = this.tmp()?;
         auto short = "true";
         if (op == Tag::andand) { short = "false"; }
-        sprint(this.ins()?, "  {t} = phi i1 [ {short}, %{l_lbl} ], [ {r.v}, %{r_lbl} ]\n")?;
+        this.e_phi(t, "i1", short, l_lbl, r.v, r_lbl)?;
         return Value{ .ty = t_bool, .v = t };
     }
     auto is_cmp = false;
@@ -982,7 +982,7 @@ str operator_name(Tag t) {
             off = Value{ .ty = t_i64, .v = n };
         }
         const auto t = this.tmp()?;
-        sprint(this.ins()?, "  {t} = getelementptr {this.llty(l.ty.elem)?}, ptr {l.v}, i64 {off.v}\n")?;
+        this.e_gep(t, false, this.llty(l.ty.elem)?, l.v, "i64", off.v, "")?;
         return Value{ .ty = l.ty, .v = t };
     }
     if (!type_eq(l.ty, r.ty)) {
@@ -1372,7 +1372,10 @@ Type* scalar_hint(Type* t) {
         if (op != Tag::eqeq && op != Tag::neq) { this.err(line); eprintln("strings support only == and !="); return error.CompileFailed; }
         if (!fns.has("__str_eq")) { this.err(line); eprintln("prelude missing __str_eq"); return error.CompileFailed; }
         const auto fi = this.inst_fn(fns.get("__str_eq")?, this.new_env()?, this.no_types())?;
-        sprint(this.ins()?, "  {t} = call i1 @{fi.llname}({{ ptr, i64 }} {l.v}, {{ ptr, i64 }} {r.v})\n")?;
+        auto sa = List<Arg>::init(a);
+        sa.push(Arg{ .ts = "{{ ptr, i64 }} ", .v = l.v })?;
+        sa.push(Arg{ .ts = "{{ ptr, i64 }} ", .v = r.v })?;
+        _ = this.e_call(t, "i1", this.txt("@{fi.llname}")?, sa)?;
         if (op == Tag::neq) {
             const auto t2 = this.tmp()?;
             this.e_bin(t2, "xor", "i1", t, "true")?;
