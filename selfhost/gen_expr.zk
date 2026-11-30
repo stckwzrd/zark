@@ -106,6 +106,12 @@ bool can_coerce(Type* from, Type* to) {
     edepth += 1;
     defer edepth -= 1;
     const auto v = this.gen_expr_at(e, expected)?;
+    if (sema_check && cur != null && cur.types.len > 0 && e.id >= cur.decl.first_id && e.id < cur.decl.end_id) {
+        const auto st = cur.types.get(e.id - cur.decl.first_id);
+        sema_all += 1;
+        if (st != null) { sema_n += 1; }
+        if (st != null && !type_eq(st, v.ty)) { eprintln("sema: {file}:{e.line}: {e.k} gen '{this.type_name(v.ty)?}' sema '{this.type_name(st)?}'"); }
+    }
     at_line = saved_line;
     at_off = saved_off;
     return v;

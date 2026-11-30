@@ -490,6 +490,7 @@ void restore_stack() {
     const auto can_native = vrt_native() != 0;
     g.freestanding = freestanding;
     g.self_path = osm::exe_path(a)?;
+    g.sema_check = (env("ZARK_SEMA_CHECK") catch "").len > 0;
     g.ct_extras = extras;
     for (auto j : 0..ct_opts.len / 2) {
         const auto k = ct_opts.get(j * 2);
@@ -519,6 +520,7 @@ void restore_stack() {
         if (e != error.CompileFailed) { eprintln("error: internal compiler error: {e}"); }
         return 1;
     };
+    if (g.sema_check) { eprintln("sema-stats: {g.sema_n} {g.sema_all}"); }
     if (!g.fns.has("main") && !is_test && !is_ir && !freestanding && sp.sources.len == 0) {
         eprintln("error: {src_file} has no 'main' function");
         return 1;

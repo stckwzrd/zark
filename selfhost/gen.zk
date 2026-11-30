@@ -64,6 +64,7 @@ struct FnInst {
     List<CapInfo> caps;
     bool busy;
     i64 cancel_slot;
+    List<Type*> types;
 }
 
 struct AsyncFn { Type* frame; Type* poll; Value cx; List<str> slots; List<str> resumes; str result; str canceled; }
@@ -77,6 +78,11 @@ struct Gen {
     bool wrapping;
     bool skip_ovf;
     bool needs_llvm;
+    bool sema_check;
+    List<Map<Type*>> sscopes;
+    i64 sconst;
+    i64 sema_n;
+    i64 sema_all;
     List<FnInst*> c_thunks;
     i64 rdepth;
     i64 cdepth;
@@ -987,6 +993,7 @@ struct Gen {
         cur = fi;
         const_this = fi.decl.is_const;
         env = fi.env;
+        if (sema_check) { this.sema_fn(fi)?; }
 
         this.push_scope()?;
         auto hdr = this.sb();
