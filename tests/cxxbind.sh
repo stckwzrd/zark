@@ -14,7 +14,7 @@ copy "$R/tests/cxxbind" tests/
 names="enums externc consts sysfilter free resolve broken shadow flat cexpr scope oper misc msgs layout value bits anon rec spec methods lifetime overload defaults ops clash inherit tmpl stdtypes dupkey escape minors dtor deleted init alias implicit skiprec redecl constpair abstract anonns packedenum inline cvspec fmt macros boxspec boxclash boxauto refalias userdef opsuf basedtor refval specuse arrarg"
 par() {
     if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 43 ]; then "$@"; return; fi
-    while [ "$(jobs -rp | wc -l)" -ge "$(nproc 2>/dev/null || echo 4)" ]; do wait -n; done
+    while [ "$(jobs -rp | wc -l)" -ge "${PAR_JOBS:-$(nproc 2>/dev/null || echo 4)}" ]; do wait -n; done
     local k
     k=$(echo "$*" | tr ' ' .)
     ( "$@" > "par.$k.log" 2>&1 || touch "par.$k.failed" ) &

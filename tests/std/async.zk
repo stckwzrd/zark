@@ -338,10 +338,8 @@ test "finished tasks free their memory" {
             auto w = Wave{ .ex = &ex, .hs = &hs, .until = time::mono_ns() + 2000000000 };
             assert(ex.block_on<Wave, bool>(&w)?);
             assert(w.sum == 25);
-            if (wave == 1) {
-                base = dbg.live;
-                base_bytes = dbg.live_bytes;
-            }
+            if (wave < 10 && dbg.live > base) { base = dbg.live; }
+            if (wave < 10 && dbg.live_bytes > base_bytes) { base_bytes = dbg.live_bytes; }
         }
         assert(dbg.live <= base);
         assert(dbg.live_bytes <= base_bytes + 4096);

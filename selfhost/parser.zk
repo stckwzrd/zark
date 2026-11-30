@@ -5,6 +5,7 @@ import "parser_new.zk";
 
 // Target selected by the driver, shared by builtin constants and comptime if.
 i64 cfg_arch = 0;
+i64 expr_ids = 0;
 bool cfg_macos = false;
 bool cfg_freestanding = false;
 bool cfg_safety = true;
@@ -101,6 +102,18 @@ struct Parser {
         }
         return false;
     }
+    !void fail_at(i64 off, Fmt msg) {
+        if (!quiet) {
+            auto line = 0;
+            for (auto t : toks) { if (t.off == off) { line = t.line; break; } }
+            u8[512] mb;
+            const auto text = bprint(mb[..], msg) catch "duplicate name";
+            eprintln("{file}:{line}: error: {text}");
+            show_source(file, line, off);
+        }
+        return error.ParseFailed;
+    }
+
     !void fail(str msg) {
         const auto t = this.peek();
         if (!quiet) {
@@ -145,6 +158,8 @@ struct Parser {
     // ---------------------------------------------------------------- node helpers
     !Expr* ex(EK k, Token t) {
         const auto e = a.create<Expr>()?;
+        expr_ids += 1;
+        e.id = expr_ids;
         e.k = k;
         e.line = t.line;
         e.off = t.off;
@@ -241,11 +256,12 @@ struct Parser {
             const auto ret = this.te(TEK::Errun)?;
             ret.elem = this.te_name("void")?;
             const auto f = a.create<FnDecl>()?;
+            const auto first = expr_ids + 1;
             const auto body = this.parse_block()?;
             *f = FnDecl{
                 .name = "test", .type_params = this.strs(), .params = List<Param>::init(a), .ret = ret,
                 .body = body, .line = t.line, .file = file, .receiver_params = this.strs(),
-                .is_test = true, .test_name = name, .name_off = t.off, .end_off = body.end_off
+                .is_test = true, .test_name = name, .name_off = t.off, .end_off = body.end_off, .first_id = first, .end_id = expr_ids + 1
             };
             out.push(Decl{ .k = DK::Func, .f = f, .line = t.line })?;
             return;
@@ -316,6 +332,9 @@ struct Parser {
                 }
                 _ = this.expect(Tag::rbrace)?;
                 const auto sd = a.create<StructDecl>()?;
+                for (auto [i, f] : fields) {
+                    for (auto j : 0..i) { if (fields.items[j].name == f.name) { this.fail_at(f.off, "'{f.name}' is declared twice in '{name}'")?; } }
+                }
                 *sd = StructDecl{ .name = name, .type_params = tps, .constraints = cons, .fields = fields, .line = t.line, .name_off = nt.off, .is_union = is_union, .packed = at_packed, .owned = at_owned, .align = at_align };
                 at_packed = false;
                 at_owned = false;
@@ -346,6 +365,9 @@ struct Parser {
                     this.skip_semis();
                 }
                 _ = this.expect(Tag::rbrace)?;
+                for (auto [i, v] : vs) {
+                    for (auto j : 0..i) { if (vs.items[j] == v) { this.fail_at(voffs.get(i), "'{v}' is declared twice in '{name}'")?; } }
+                }
                 const auto ed = a.create<EnumDecl>()?;
                 *ed = EnumDecl{ .name = name, .variants = vs, .variant_offs = voffs, .line = t.line, .name_off = nt.off };
                 d.k = DK::Enum;

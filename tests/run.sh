@@ -6,6 +6,7 @@ ZARK=${ZARK:-./build/zark}
 QUICK=0; [ "$1" = --quick ] && QUICK=1
 JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 43 ] && JOBS=1
+export PAR_JOBS=2
 command -v timeout >/dev/null || timeout() { shift; "$@"; }
 normstd() { sed -E 's#(<std>[^ :]*):[0-9]+#\1#g'; }
 work=$(mktemp -d)

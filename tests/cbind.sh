@@ -26,7 +26,7 @@ hostos=linux
 names="scalars structs params layout names consts clash shorten unions unionval fnptr flex ambig inline wrapfix align16 vars bits"
 par() {
     if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 43 ]; then "$@"; return; fi
-    while [ "$(jobs -rp | wc -l)" -ge "$(nproc 2>/dev/null || echo 4)" ]; do wait -n; done
+    while [ "$(jobs -rp | wc -l)" -ge "${PAR_JOBS:-$(nproc 2>/dev/null || echo 4)}" ]; do wait -n; done
     local k
     k=$(echo "$*" | tr ' ' .)
     ( "$@" > "par.$k.log" 2>&1 || touch "par.$k.failed" ) &
