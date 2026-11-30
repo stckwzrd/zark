@@ -283,7 +283,7 @@ void restore_stack() {
         in_project = !named;
     }
     if (arg_count() >= 2 && (arg(1) == "version" || arg(1) == "--version" || arg(1) == "-V")) {
-        println(VERSION);
+        println("{VERSION}");
         return 0;
     }
     if (arg_count() >= 2 && arg(1) == "fetch") { return pkg_fetch(a); }
@@ -382,11 +382,11 @@ void restore_stack() {
             const auto toks = tokenize(a, src, path) catch return 1;
             for (auto t : toks) {
                 u8[32] tn;
-                const auto name = bprint(tn[..], t.tag)?;
+                const auto name = bprint(tn[..], "{t.tag}")?;
                 sprint(&out, "{t.line} {name} {t.text}\n")?;
             }
         }
-        print(out.slice());
+        print("{out.slice()}");
         return 0;
     }
 
@@ -552,7 +552,7 @@ void restore_stack() {
     g.output(&ir)?;
     const auto t1 = now_ns();
     if (is_ir) {
-        print(ir.slice());
+        print("{ir.slice()}");
         return 0;
     }
 

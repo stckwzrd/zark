@@ -23,8 +23,8 @@ struct Point {
 
 void main() {
     const auto p = Point{ .x = 3, .y = 4 };
-    println(p.x, p.y);
-    println(p);
+    println("{p.x} {p.y}");
+    println("{p}");
 }
 ```
 
@@ -37,7 +37,7 @@ struct Small { u8 a; u8 b; u8 c; }
 struct Padded { u8 a; i64 b; u8 c; }
 
 void main() {
-    println(sizeof(Small), sizeof(Padded), alignof(Padded));
+    println("{sizeof(Small)} {sizeof(Padded)} {alignof(Padded)}");
 }
 ```
 
@@ -61,9 +61,9 @@ void main() {
     const auto a = Config{ .width = 800, .height = 600, .title = "окно", .visible = true };
     const auto b = Config{ .width = 100 };
     const auto c = Config{};
-    println(a);
-    println(b);
-    println(c.width, c.title.len);
+    println("{a}");
+    println("{b}");
+    println("{c.width} {c.title.len}");
 }
 ```
 
@@ -90,7 +90,7 @@ void main() {
     auto a = P{ .x = 1, .y = 2 };
     auto b = a;
     b.x = 99;
-    println(a.x, b.x);
+    println("{a.x} {b.x}");
 }
 ```
 
@@ -105,11 +105,11 @@ struct Poly { Point[3] pts; i64 n; }
 
 void main() {
     const auto l = Line{ .a = Point{ .x = 0, .y = 0 }, .b = Point{ .x = 3, .y = 4 } };
-    println(l.b.x, l);
+    println("{l.b.x} {l}");
     auto poly = Poly{};
     poly.pts[1].x = 5;
     poly.n = 2;
-    println(poly);
+    println("{poly}");
 }
 ```
 
@@ -126,7 +126,7 @@ struct Node {
 void main() {
     auto a = Node{ .val = 1, .next = null };
     auto b = Node{ .val = 2, .next = &a };
-    println(b.next.val, a.next == null);
+    println("{b.next.val} {a.next == null}");
 }
 ```
 
@@ -139,7 +139,7 @@ struct A { i64 x; }
 
 void main() {
     const auto a = A{ .x = 1 };
-    println(a == a);
+    println("{a == a}");
 }
 ```
 
@@ -155,11 +155,11 @@ struct Counter {
     }
 
     void inc() {
-        this->n += 1;
+        n += 1;
     }
 
     i64 get() {
-        return this->n;
+        return n;
     }
 }
 
@@ -167,10 +167,10 @@ void main() {
     auto c = Counter::new();
     c.inc();
     c.inc();
-    println(c.get());
+    println("{c.get()}");
     const auto p = &c;
     p.inc();
-    println(p.get(), c.n);
+    println("{p.get()} {c.n}");
 }
 ```
 
@@ -182,7 +182,7 @@ void main() {
 ```zark run
 struct V {
     i64 n;
-    void by_ptr() { this->n += 1; }
+    void by_ptr() { n += 1; }
     i64 by_copy() {
         auto c = *this;
         c.n += 100;
@@ -193,7 +193,7 @@ struct V {
 void main() {
     auto v = V{ .n = 1 };
     v.by_ptr();
-    println(v.by_copy(), v.n);
+    println("{v.by_copy()} {v.n}");
 }
 ```
 
@@ -207,9 +207,9 @@ void main() {
 enum Color { Red, Green, Blue }
 
 void main() {
-    const Color c = .Green;
-    println(c, Color::Blue, c == .Green, c != .Red);
-    println(Color::Blue as i64, 1 as Color);
+    const Color c = Color::Green;
+    println("{c} {Color::Blue} {c == Color::Green} {c != Color::Red}");
+    println("{Color::Blue as i64} {1 as Color}");
 }
 ```
 
@@ -225,7 +225,7 @@ enum Day { Mon, Tue, Wed }
 void main() {
     for (auto i : 0..3) {
         const auto d = i as Day;
-        println(i, d);
+        println("{i} {d}");
     }
 }
 ```
@@ -238,18 +238,18 @@ void main() {
 enum Dir { North, East, South, West }
 
 Dir turn(Dir d) {
-    return match d {
-        .North => .East,
-        .East => .South,
-        .South => .West,
-        .West => .North,
+    return match (d) {
+        Dir::North => Dir::East,
+        Dir::East => Dir::South,
+        Dir::South => Dir::West,
+        Dir::West => Dir::North,
     }
 }
 
 void main() {
-    Dir d = .North;
+    Dir d = Dir::North;
     for (auto i : 0..5) {
-        println(d);
+        println("{d}");
         d = turn(d);
     }
 }
@@ -264,23 +264,23 @@ enum Level {
     Low, High;
 
     str label() {
-        return match *this {
-            .Low => "низкий",
-            .High => "высокий",
+        return match (*this) {
+            Level::Low => "низкий",
+            Level::High => "высокий",
         };
     }
 
     Level flip() {
-        return match *this {
-            .Low => .High,
-            .High => .Low,
+        return match (*this) {
+            Level::Low => Level::High,
+            Level::High => Level::Low,
         };
     }
 }
 
 void main() {
-    const Level l = .Low;
-    println(l.label(), l.flip().label());
+    const Level l = Level::Low;
+    println("{l.label()} {l.flip().label()}");
 }
 ```
 
@@ -298,10 +298,10 @@ union Shape {
 }
 
 void main() {
-    const Shape a = .Circle(2.5);
+    const Shape a = Shape::Circle(2.5);
     const auto b = Shape::Rect(4);
-    const Shape c = .Empty;
-    println(a, b, c);
+    const Shape c = Shape::Empty;
+    println("{a} {b} {c}");
 }
 ```
 
@@ -311,7 +311,7 @@ void main() {
 union V { i64 I; f64 F; str S; N; }
 
 void main() {
-    println(sizeof(V));
+    println("{sizeof(V)}");
 }
 ```
 
@@ -327,15 +327,15 @@ union Shape {
 }
 
 f64 area(Shape s) {
-    return match s {
-        .Circle(r) => 3.14 * r * r,
-        .Rect(w) => w as f64 * w as f64,
-        .Empty => 0.0,
+    return match (s) {
+        Shape::Circle(r) => 3.14 * r * r,
+        Shape::Rect(w) => w as f64 * w as f64,
+        Shape::Empty => 0.0,
     }
 }
 
 void main() {
-    println(area(.Circle(1.0)), area(.Rect(3)), area(.Empty));
+    println("{area(Shape::Circle(1.0))} {area(Shape::Rect(3))} {area(Shape::Empty)}");
 }
 ```
 
@@ -345,8 +345,8 @@ void main() {
 union Msg { str Text; Quit; }
 
 void main() {
-    const Msg m = .Quit;
-    println(m is .Quit, m is .Text);
+    const Msg m = Msg::Quit;
+    println("{m is Msg::Quit} {m is Msg::Text}");
 }
 ```
 
@@ -363,11 +363,11 @@ union Token {
 }
 
 void show(Token t) {
-    match t {
-        .Num(n) => println("число {n}");
-        .Plus => println("+");
-        .Minus => println("-");
-        .End => println("конец");
+    match (t) {
+        Token::Num(n) => println("число {n}");
+        Token::Plus => println("+");
+        Token::Minus => println("-");
+        Token::End => println("конец");
     }
 }
 
@@ -388,16 +388,16 @@ union Shape {
     }
 
     f64 area() {
-        return match *this {
-            .Circle(r) => r * r * 3.0,
-            .Rect(w) => w as f64,
+        return match (*this) {
+            Shape::Circle(r) => r * r * 3.0,
+            Shape::Rect(w) => w as f64,
         }
     }
 }
 
 void main() {
     const auto s = Shape::circle(2.0);
-    println(s.area());
+    println("{s.area()}");
 }
 ```
 
@@ -433,11 +433,11 @@ struct Window {
 void main() {
     Config a;
     auto b = Config{ .width = 120 };
-    println(a.width, a.height, a.name, b.width, b.height);
+    println("{a.width} {a.height} {a.name} {b.width} {b.height}");
     const auto c = Circle(2.0);
-    println(c.r, c.area);
+    println("{c.r} {c.area}");
     const auto w = Window(7);
-    println(w.id, w.cfg.width);
+    println("{w.id} {w.cfg.width}");
 }
 ```
 
@@ -476,9 +476,9 @@ void main() {
     auto c = Circle{ .r = 2.0 };
     auto r = Rect{ .w = 3.0, .h = 4.0 };
     Shape[2] all = [&c, &r];
-    println(total(all[..]));
+    println("{total(all[..])}");
     all[0].scale(2.0);
-    println(total(all[..]), c.r);
+    println("{total(all[..])} {c.r}");
 }
 ```
 
@@ -506,7 +506,7 @@ void main() {
     const auto a = Vec2(1.0, 2.0);
     const auto b = a + a * 2.0;
     const auto n = -a;
-    println(b.x, b.y, n.x, a == b, a != b);
+    println("{b.x} {b.y} {n.x} {a == b} {a != b}");
 }
 ```
 
@@ -522,15 +522,15 @@ struct Pair<A, B> {
     B second;
 
     Pair<B, A> swap() {
-        return Pair<B, A>{ .first = this->second, .second = this->first };
+        return Pair<B, A>{ .first = second, .second = first };
     }
 }
 
 void main() {
     const auto p = Pair<i64, str>{ .first = 1, .second = "один" };
     const auto q = p.swap();
-    println(p);
-    println(q);
+    println("{p}");
+    println("{q}");
 }
 ```
 
@@ -544,12 +544,12 @@ struct Stack<T> {
     i64 n;
 
     void push(T v) {
-        this->items[this->n] = v;
-        this->n += 1;
+        items[n] = v;
+        n += 1;
     }
 
     T top() {
-        return this->items[this->n - 1];
+        return items[n - 1];
     }
 }
 
@@ -557,7 +557,7 @@ void main() {
     auto s = Stack<i64>{};
     s.push(3);
     s.push(4);
-    println(s.top(), s.n);
+    println("{s.top()} {s.n}");
 }
 ```
 

@@ -32,7 +32,7 @@ extern u64 strlen(u8* s);
 
 void main() {
     puts("привет из C");
-    println(atoi("41") + 1, strlen("abcd"));
+    println("{atoi("41") + 1} {strlen("abcd")}");
 }
 ```
 
@@ -96,10 +96,10 @@ void main() {
     const auto p = getenv("PATH");
     if (p != null) {
         const auto s = cstr(p);
-        println(s.len > 0);
+        println("{s.len > 0}");
     }
     const auto q = getenv("ЭТО_НЕ_ЗАДАНО");
-    println(q == null);
+    println("{q == null}");
 }
 ```
 
@@ -111,7 +111,7 @@ void main() {
 void main() {
     i64 x = 258;
     const auto p = &x as *u8;
-    println(p[0], p[1]);
+    println("{p[0]} {p[1]}");
 }
 ```
 
@@ -123,7 +123,7 @@ extern void* memset(void* dst, i32 c, u64 n);
 void main() {
     u8[8] buf;
     memset(buf[..].ptr as *void, 65, 4);
-    println(buf);
+    println("{buf}");
 }
 ```
 
@@ -170,9 +170,9 @@ extern void vec3_scale(Vec3* v, f64 k);
 void main() {
     auto a = Vec3{ .x = 1.0, .y = 2.0, .z = 3.0 };
     auto b = Vec3{ .x = 4.0, .y = 5.0, .z = 6.0 };
-    println(vec3_dot(&a, &b));
+    println("{vec3_dot(&a, &b)}");
     vec3_scale(&a, 10.0);
-    println(a);
+    println("{a}");
 }
 ```
 
@@ -194,8 +194,8 @@ extern Vector2 v2_add(Vector2 a, Vector2 b);
 extern Color fade(Color c, f32 k);
 
 void main() {
-    println(v2_add(Vector2{ .x = 1.0, .y = 2.0 }, Vector2{ .x = 3.0, .y = 4.0 }));
-    println(fade(Color{ .r = 255, .g = 128, .b = 0, .a = 200 }, 0.5));
+    println("{v2_add(Vector2{ .x = 1.0, .y = 2.0 }, Vector2{ .x = 3.0, .y = 4.0 })}");
+    println("{fade(Color{ .r = 255, .g = 128, .b = 0, .a = 200 }, 0.5)}");
 }
 ```
 
@@ -237,7 +237,7 @@ export i64 zark_square(i64 x) {
 }
 
 void main() {
-    println(c_sum_squares(10));
+    println("{c_sum_squares(10)}");
 }
 ```
 
@@ -261,7 +261,7 @@ i32 cmp(void* a, void* b) {
 void main() {
     auto xs = [5, 3, 9, 1, 7];
     qsort(xs[..] as *void, 5, 8, cmp);
-    println(xs);
+    println("{xs}");
 }
 ```
 
@@ -330,12 +330,12 @@ import "shapes.hpp" as sh;
 !void main() {
     const auto a = sh::shapes_Vec(1.0, 2.0);
     const auto b = a + sh::shapes_Vec(3.0, 4.0);
-    println(b.x, b.y, sh::shapes::dot(a, b), sh::shapes_Kind_Box);
-    println(sh::shapes::scale_f32_f32(1.5, 4.0), sh::shapes::scale_f32_f32_1(1.5));
+    println("{b.x} {b.y} {sh::shapes::dot(a, b)} {sh::shapes_Kind_Box}");
+    println("{sh::shapes::scale_f32_f32(1.5, 4.0)} {sh::shapes::scale_f32_f32_1(1.5)}");
 
     auto c = sh::shapes_Counter::create(c_allocator(), 10)?;
     defer c.deinit();
-    println(c.get().next(), c.get().next(), sh::shapes_Counter::alive());
+    println("{c.get().next()} {c.get().next()} {sh::shapes_Counter::alive()}");
 }
 ```
 
@@ -426,7 +426,7 @@ void main() {
     for (auto x : [5.0, 1.0, 9.0, 3.0, 7.0]) {
         engine_push(e, x);
     }
-    println(engine_median(e));
+    println("{engine_median(e)}");
 }
 ```
 

@@ -16,10 +16,10 @@ struct Countdown {
     void cancel() {}
 
     Poll<i64> poll(Context* cx) {
-        if (this->n == 0) { return .Ready(42); }
-        this->n -= 1;
+        if (n == 0) { return Poll::Ready(42); }
+        n -= 1;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -28,18 +28,18 @@ struct Countdown {
     defer ex.deinit();
     auto f = chain();
     auto r = ex.block_on(&f)?;
-    println(r);
+    println("{r}");
     auto c = Countdown{ .n = 3 };
     auto rc = ex.block_on(&c)?;
-    println(rc);
+    println("{rc}");
     auto h = ex.spawn(chain())?;
     auto hc = ex.spawn(Countdown{ .n = 2 })?;
     auto hn = ex.spawn(nothing())?;
     auto rh = ex.block_on(&h)?;
-    println(rh);
-    println(ex.block_on(&hc)?);
-    println(ex.block_on(&hn)?);
+    println("{rh}");
+    println("{ex.block_on(&hc)?}");
+    println("{ex.block_on(&hn)?}");
     async::JoinHandle<i64> ha = ex.spawn(add(4, 5))?;
     i64 ra = ex.block_on(&ha)?;
-    println(ra);
+    println("{ra}");
 }

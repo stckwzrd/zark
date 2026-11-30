@@ -4,10 +4,10 @@ struct Yield1 {
     bool done;
 
     Poll<bool> poll(Context* cx) {
-        if (this->done) { return .Ready(true); }
-        this->done = true;
+        if (done) { return Poll::Ready(true); }
+        done = true;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -28,5 +28,5 @@ async i64 body() {
     defer ex.deinit();
     auto t = body();
     i64 r = ex.block_on(&t)?;
-    println(r);
+    println("{r}");
 }

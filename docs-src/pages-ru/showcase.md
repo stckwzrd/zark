@@ -71,10 +71,10 @@ union Material {
     Vec3 Emissive;
 }
 
-match hit.mat {
-    .Emissive(c) => return c;
-    .Mirror(c) => { ... return shade(sc, bounce, depth + 1).mul(c); }
-    .Diffuse(c) => { ... return c * (0.12 + 0.88 * lit); }
+match (hit.mat) {
+    Material::Emissive(c) => return c;
+    Material::Mirror(c) => { ... return shade(sc, bounce, depth + 1).mul(c); }
+    Material::Diffuse(c) => { ... return c * (0.12 + 0.88 * lit); }
 }
 ```
 

@@ -21,55 +21,55 @@ struct LT {
     LT* elem;
 }
 
-bool is_agg(LT* t) { return t.k == .S || t.k == .A; }
-bool is_flt(LT* t) { return t.k == .F32 || t.k == .F64; }
+bool is_agg(LT* t) { return t.k == LK::S || t.k == LK::A; }
+bool is_flt(LT* t) { return t.k == LK::F32 || t.k == LK::F64; }
 
 // ------------------------------------------------------------------ line cursor
 struct Cur { str s; i64 i;
-    void ws() { while (this->i < this->s.len && this->s[this->i] == ' ') { this->i += 1; } }
+    void ws() { while (i < s.len && s[i] == ' ') { i += 1; } }
     u8 peek() {
-        if (this->i < this->s.len) { return this->s[this->i]; }
+        if (i < s.len) { return s[i]; }
         return 0;
     }
     bool eat(u8 c) {
-        this->ws();
-        if (this->peek() == c) {
-            this->i += 1;
+        this.ws();
+        if (this.peek() == c) {
+            i += 1;
             return true;
         }
         return false;
     }
     bool eat_word(str w) {
-        this->ws();
-        if (this->i + w.len <= this->s.len && this->s[this->i..this->i + w.len] == w) {
-            const auto after = this->i + w.len;
-            if (after == this->s.len || !(is_alnum(this->s[after]) || this->s[after] == '_' || this->s[after] == '.')) {
-                this->i = after;
+        this.ws();
+        if (i + w.len <= s.len && s[i..i + w.len] == w) {
+            const auto after = i + w.len;
+            if (after == s.len || !(is_alnum(s[after]) || s[after] == '_' || s[after] == '.')) {
+                i = after;
                 return true;
             }
         }
         return false;
     }
     str word() {
-        this->ws();
-        const auto st = this->i;
-        while (this->i < this->s.len) {
-            const auto c = this->s[this->i];
+        this.ws();
+        const auto st = i;
+        while (i < s.len) {
+            const auto c = s[i];
             if (c == ' ' || c == ',' || c == '(' || c == ')' || c == ']' || c == '}') { break; }
-            this->i += 1;
+            i += 1;
         }
-        return this->s[st..this->i];
+        return s[st..i];
     }
     /// operand text up to a top-level ',' ')' ']' or end
     str value() {
-        this->ws();
-        const auto st = this->i;
+        this.ws();
+        const auto st = i;
         auto d = 0;
-        while (this->i < this->s.len) {
-            const auto c = this->s[this->i];
+        while (i < s.len) {
+            const auto c = s[i];
             if (c == '"') {
-                this->i += 1;
-                while (this->i < this->s.len && this->s[this->i] != '"') { this->i += 1; }
+                i += 1;
+                while (i < s.len && s[i] != '"') { i += 1; }
             } else if (c == '{' || c == '[' || c == '(') {
                 d += 1;
             } else if (c == '}' || c == ']' || c == ')') {
@@ -78,18 +78,18 @@ struct Cur { str s; i64 i;
             } else if (c == ',' && d == 0) {
                 break;
             }
-            this->i += 1;
+            i += 1;
         }
-        auto e = this->i;
-        while (e > st && this->s[e - 1] == ' ') { e -= 1; }
-        return this->s[st..e];
+        auto e = i;
+        while (e > st && s[e - 1] == ' ') { e -= 1; }
+        return s[st..e];
     }
     str label() {
         // "label %name"
-        _ = this->eat_word("label");
-        this->ws();
-        if (this->peek() == '%') { this->i += 1; }
-        return this->word();
+        _ = this.eat_word("label");
+        this.ws();
+        if (this.peek() == '%') { i += 1; }
+        return this.word();
     }
 }
 
@@ -177,7 +177,7 @@ struct Native {
     List<Save> saved;
 
     !LT* basic(LK k, i64 size) {
-        const auto t = this->a.create<LT>()?;
+        const auto t = a.create<LT>()?;
         t.k = k;
         t.size = size;
         t.align = max(size, 1);
@@ -186,7 +186,7 @@ struct Native {
     !LT* int_t(i64 bits) {
         auto size = bits / 8;
         if (bits == 1) { size = 1; }
-        const auto t = this->basic(.I, size)?;
+        const auto t = this.basic(LK::I, size)?;
         t.bits = bits;
         return t;
     }
@@ -196,16 +196,16 @@ struct Native {
         const auto ch = c.peek();
         if (ch == '<') {
             c.i += 2;
-            const auto t = this->basic(.S, 0)?;
-            t.fields = List<LT*>::init(this->a);
-            t.offs = List<i64>::init(this->a);
+            const auto t = this.basic(LK::S, 0)?;
+            t.fields = List<LT*>::init(a);
+            t.offs = List<i64>::init(a);
             while (true) {
                 c.ws();
                 if (c.peek() == '}') {
                     c.i += 2;
                     break;
                 }
-                t.fields.push(this->ty(c)?)?;
+                t.fields.push(this.ty(c)?)?;
                 _ = c.eat(',');
             }
             auto off = 0;
@@ -219,19 +219,19 @@ struct Native {
         }
         if (ch == '{') {
             c.i += 1;
-            const auto t = this->basic(.S, 0)?;
-            t.fields = List<LT*>::init(this->a);
-            t.offs = List<i64>::init(this->a);
+            const auto t = this.basic(LK::S, 0)?;
+            t.fields = List<LT*>::init(a);
+            t.offs = List<i64>::init(a);
             while (true) {
                 c.ws();
                 if (c.peek() == '}') {
                     c.i += 1;
                     break;
                 }
-                t.fields.push(this->ty(c)?)?;
+                t.fields.push(this.ty(c)?)?;
                 _ = c.eat(',');
             }
-            this->layout(t);
+            this.layout(t);
             return t;
         }
         if (ch == '[') {
@@ -239,9 +239,9 @@ struct Native {
             c.ws();
             const auto n = parse_num(c.word());
             _ = c.eat_word("x");
-            const auto el = this->ty(c)?;
+            const auto el = this.ty(c)?;
             _ = c.eat(']');
-            const auto t = this->basic(.A, el.size * n)?;
+            const auto t = this.basic(LK::A, el.size * n)?;
             t.n = n;
             t.elem = el;
             t.align = el.align;
@@ -253,24 +253,24 @@ struct Native {
             while (c.peek() != '"') { c.i += 1; }
             const auto name = c.s[st..c.i];
             c.i += 1;
-            if (this->named.has(name)) { return this->named.get(name)?; }
-            const auto ln = this->pending.get(name) catch {
+            if (named.has(name)) { return named.get(name)?; }
+            const auto ln = pending.get(name) catch {
                 eprintln("native: unknown type %\"{name}\"");
                 return error.CompileFailed;
             };
-            return this->type_line(ln);
+            return this.type_line(ln);
         }
         const auto w = c.word();
-        match w {
-            "i1" => return this->t_i1;
-            "i8" => return this->t_i8;
-            "i16" => return this->int_t(16);
-            "i32" => return this->t_i32;
-            "i64" => return this->t_i64;
-            "ptr" => return this->t_ptr;
-            "void" => return this->t_void;
-            "float" => return this->t_f32;
-            "double" => return this->t_f64;
+        match (w) {
+            "i1" => return t_i1;
+            "i8" => return t_i8;
+            "i16" => return this.int_t(16);
+            "i32" => return t_i32;
+            "i64" => return t_i64;
+            "ptr" => return t_ptr;
+            "void" => return t_void;
+            "float" => return t_f32;
+            "double" => return t_f64;
         }
         eprintln("native: unknown type '{w}'");
         return error.CompileFailed;
@@ -291,11 +291,11 @@ struct Native {
 
     /// byte offset + type of aggregate element `idx`
     Arg elem_at(LT* t, i64 idx) {
-        if (t.k == .S) { return Arg{ .ty = t.fields.get(idx), .v = "", .id1 = 0 } }
+        if (t.k == LK::S) { return Arg{ .ty = t.fields.get(idx), .v = "", .id1 = 0 } }
         return Arg{ .ty = t.elem, .v = "", .id1 = 0 };
     }
     i64 elem_off(LT* t, i64 idx) {
-        if (t.k == .S) { return t.offs.get(idx); }
+        if (t.k == LK::S) { return t.offs.get(idx); }
         return t.elem.size * idx;
     }
 
@@ -303,16 +303,16 @@ struct Native {
     !Native* fork(Allocator wa) {
         const auto n = wa.create<Native>()?;
         n.a = wa;
-        n.debug = this->debug;
-        n.named = share_map(&this->named);
-        n.t_i1 = this->t_i1;
-        n.t_i8 = this->t_i8;
-        n.t_i32 = this->t_i32;
-        n.t_i64 = this->t_i64;
-        n.t_ptr = this->t_ptr;
-        n.t_void = this->t_void;
-        n.t_f32 = this->t_f32;
-        n.t_f64 = this->t_f64;
+        n.debug = debug;
+        n.named = share_map(&named);
+        n.t_i1 = t_i1;
+        n.t_i8 = t_i8;
+        n.t_i32 = t_i32;
+        n.t_i64 = t_i64;
+        n.t_ptr = t_ptr;
+        n.t_void = t_void;
+        n.t_f32 = t_f32;
+        n.t_f64 = t_f64;
         n.byn = List<i64>::init(wa);
         n.ivreg = List<i64>::init(wa);
         return n;
@@ -320,7 +320,7 @@ struct Native {
 
     !void compile_all(FnDef[] defs) {
         if (defs.len == 0) { return; }
-        auto pool = Pool{ .proto = this, .defs = defs, .objs = List<ObjFile>::init(this->a) };
+        auto pool = Pool{ .proto = this, .defs = defs, .objs = List<ObjFile>::init(a) };
         for (auto _k : 0..defs.len) { pool.objs.push(ObjFile{})?; }
         auto k = max(min(vrt_sysconf(84), 8), 1);
         const auto e = env("ZARK_JOBS") catch "";
@@ -328,12 +328,12 @@ struct Native {
         k = min(k, defs.len);
         thread::parallel_for(k, k, [&pool](i64 w) -> void { native_worker(&pool); })?;
         if (pool.errors.load() > 0) { return error.CompileFailed; }
-        for (auto i : 0..defs.len) { this->obj.absorb(&pool.objs.items[i])?; }
+        for (auto i : 0..defs.len) { obj.absorb(&pool.objs.items[i])?; }
     }
 
     !void compile_module(str ir) {
-        auto defs = List<FnDef>::init(this->a);
-        auto lines = List<str>::init(this->a);
+        auto defs = List<FnDef>::init(a);
+        auto lines = List<str>::init(a);
         auto st = 0;
         for (auto [i, ch] : ir) {
             if (ch == '\n') {
@@ -343,7 +343,7 @@ struct Native {
         }
         if (st < ir.len) { lines.push(ir[st..])?; }
         for (auto ln : lines.slice()) {
-            if (str_starts_with(ln, "%\"")) { this->pending.put(ln[2..str_find_byte(ln[2..], '"') + 2], ln)?; }
+            if (str_starts_with(ln, "%\"")) { pending.put(ln[2..str_find_byte(ln[2..], '"') + 2], ln)?; }
         }
         auto i = 0;
         while (i < lines.len) {
@@ -353,9 +353,9 @@ struct Native {
                 continue;
             }
             if (str_starts_with(ln, "%\"")) {
-                if (!this->named.has(ln[2..str_find_byte(ln[2..], '"') + 2])) { _ = this->type_line(ln)?; }
+                if (!named.has(ln[2..str_find_byte(ln[2..], '"') + 2])) { _ = this.type_line(ln)?; }
             } else if (ln[0] == '@') {
-                this->global(ln) catch |e| {
+                this.global(ln) catch |e| {
                     eprintln("native: cannot parse global: {ln}");
                     return e;
                 }
@@ -367,7 +367,7 @@ struct Native {
             }
             i += 1;
         }
-        this->compile_all(defs.slice())?;
+        this.compile_all(defs.slice())?;
     }
 
     !LT* type_line(str ln) {
@@ -375,8 +375,8 @@ struct Native {
         auto c = Cur{ .s = ln, .i = q + 1 };
         _ = c.eat('=');
         _ = c.eat_word("type");
-        const auto t = this->ty(&c)?;
-        this->named.put(ln[2..q], t)?;
+        const auto t = this.ty(&c)?;
+        named.put(ln[2..q], t)?;
         return t;
     }
 
@@ -389,7 +389,7 @@ struct Native {
         _ = c.eat_word("unnamed_addr");
         auto is_const = false;
         if (c.eat_word("constant")) { is_const = true; } else { _ = c.eat_word("global"); }
-        const auto t = this->ty(&c)?;
+        const auto t = this.ty(&c)?;
         c.ws();
         auto init = c.s[c.i..];
         auto al = t.align;
@@ -398,25 +398,25 @@ struct Native {
             al = max(al, (parse_int_radix(init[ai + 8..], 10) catch 1) as i64);
             init = init[0..ai];
         }
-        auto buf = &this->obj.data;
+        auto buf = &obj.data;
         auto sec = SEC_DATA;
         const auto has_ptrs = str_find_byte(init, '@') >= 0;
         if (is_const && !has_ptrs) {
-            buf = &this->obj.rodata;
+            buf = &obj.rodata;
             sec = SEC_RODATA;
         }
-        if (sec == SEC_DATA) { this->obj.data_align = max(this->obj.data_align, al); }
+        if (sec == SEC_DATA) { obj.data_align = max(obj.data_align, al); }
         align_buf(buf, al)?;
         const auto off = buf.len;
         for (auto _k : 0..t.size) { buf.push(0)?; }
-        this->const_bytes(t, init, buf, off, sec == SEC_DATA)?;
-        this->obj.define(name, sec, off, t.size, !private, false)?;
+        this.const_bytes(t, init, buf, off, sec == SEC_DATA)?;
+        obj.define(name, sec, off, t.size, !private, false)?;
     }
 
     /// write the constant `v` of type `t` into buf[off..]
     !void const_bytes(LT* t, str v, List<u8>*buf, i64 off, bool relocs) {
         if (v == "zeroinitializer" || v == "undef" || v == "null") { return; }
-        if (t.k == .A && v.len > 1 && v[0] == 'c' && v[1] == '"') {
+        if (t.k == LK::A && v.len > 1 && v[0] == 'c' && v[1] == '"') {
             auto i = 2;
             auto o = off;
             while (i < v.len && v[i] != '"') {
@@ -435,10 +435,10 @@ struct Native {
             // { T v, T v } or [T v, T v]
             auto c = Cur{ .s = v, .i = 1 };
             auto k = 0;
-            while (k < t.n || (t.k == .S && k < t.fields.len)) {
-                const auto et = this->ty(&c)?;
+            while (k < t.n || (t.k == LK::S && k < t.fields.len)) {
+                const auto et = this.ty(&c)?;
                 const auto ev = c.value();
-                this->const_bytes(et, ev, buf, off + this->elem_off(t, k), relocs)?;
+                this.const_bytes(et, ev, buf, off + this.elem_off(t, k), relocs)?;
                 _ = c.eat(',');
                 k += 1;
             }
@@ -446,32 +446,32 @@ struct Native {
         }
         if (v[0] == '@') {
             if (!relocs) { eprintln("native: pointer in read-only data"); return error.CompileFailed; }
-            this->obj.data_relocs.push(Reloc{ .off = off, .sym = v[1..], .kind = R_X86_64_64, .addend = 0 })?;
+            obj.data_relocs.push(Reloc{ .off = off, .sym = v[1..], .kind = R_X86_64_64, .addend = 0 })?;
             return;
         }
         auto bits = parse_num(v);
-        if (t.k == .F32) { bits = f32_bits_of_hex(v); }
+        if (t.k == LK::F32) { bits = f32_bits_of_hex(v); }
         for (auto k : 0..t.size) { buf.items[off + k] = ((bits >> (k * 8)) & 0xff) as u8; }
     }
 
     // ------------------------------------------------------------------ frame
     i64 new_slot(i64 size, i64 align) {
-        this->frame = align_up(this->frame + max(size, 1), max(align, 8));
-        return 0 - this->frame;
+        frame = align_up(frame + max(size, 1), max(align, 8));
+        return 0 - frame;
     }
 
     !void def_slot(str name, LT* t) {
-        this->slot.put(name, this->new_slot(align_up(t.size, 8), t.align))?;
+        slot.put(name, this.new_slot(align_up(t.size, 8), t.align))?;
     }
 
     i64 loc(str name) {
-        return this->slot.get(name) catch 0;
+        return slot.get(name) catch 0;
     }
 
     i64 reg_of(str name) {
-        const auto i = this->idx_get(&this->ivs, name);
+        const auto i = this.idx_get(&ivs, name);
         if (i < 0) { return -1; }
-        return this->rg(i + 1);
+        return this.rg(i + 1);
     }
 
     i64 idx_key(str name) {
@@ -491,58 +491,58 @@ struct Native {
     }
 
     !void idx_put(str name, i64 i) {
-        const auto k = this->idx_key(name);
+        const auto k = this.idx_key(name);
         if (k >= 0) {
-            while (this->byn.len <= k) { this->byn.push(-1)?; }
-            if (this->byn.items[k] < 0) {
-                this->byn.items[k] = i;
+            while (byn.len <= k) { byn.push(-1)?; }
+            if (byn.items[k] < 0) {
+                byn.items[k] = i;
                 return;
             }
         }
-        this->idxm.put(name, i)?;
+        idxm.put(name, i)?;
     }
 
     i64 idx_get(List<Iv>*ivs, str name) {
-        const auto k = this->idx_key(name);
-        if (k >= 0 && k < this->byn.len) {
-            const auto i = this->byn.items[k];
+        const auto k = this.idx_key(name);
+        if (k >= 0 && k < byn.len) {
+            const auto i = byn.items[k];
             if (i >= 0 && ivs.items[i].name == name) { return i; }
         }
-        return this->idxm.get(name) catch -1;
+        return idxm.get(name) catch -1;
     }
 
     i64 rg(i64 id1) {
         if (id1 == 0) { return -1; }
-        const auto r = this->ivreg.items[id1 - 1];
+        const auto r = ivreg.items[id1 - 1];
         if (r >= 64) { return -1; }
         return r;
     }
 
     i64 rgv(i64 id1) {
         if (id1 == 0) { return -1; }
-        const auto r = this->ivreg.items[id1 - 1];
+        const auto r = ivreg.items[id1 - 1];
         if (r >= 64) { return r - 64; }
         return -1;
     }
 
     i64 opreg(str v) {
-        const auto i = this->cur;
-        if (v.ptr == i.a.ptr) { return this->rg(i.ia1); }
-        if (v.ptr == i.b.ptr) { return this->rg(i.ib1); }
-        if (v.ptr == i.c.ptr) { return this->rg(i.ic1); }
-        if (v.ptr == i.callee.ptr) { return this->rg(i.cl1); }
+        const auto i = cur;
+        if (v.ptr == i.a.ptr) { return this.rg(i.ia1); }
+        if (v.ptr == i.b.ptr) { return this.rg(i.ib1); }
+        if (v.ptr == i.c.ptr) { return this.rg(i.ic1); }
+        if (v.ptr == i.callee.ptr) { return this.rg(i.cl1); }
         for (auto ar : i.args) {
-            if (v.ptr == ar.v.ptr) { return this->rg(ar.id1); }
+            if (v.ptr == ar.v.ptr) { return this.rg(ar.id1); }
         }
-        return this->reg_of(v);
+        return this.reg_of(v);
     }
 
     !i64 src_reg(i64 scratch, LT* t, str v, bool sign) {
         if (v[0] == '%') {
-            const auto r = this->opreg(v);
+            const auto r = this.opreg(v);
             if (r >= 0) { return r; }
         }
-        this->load_mem(scratch, t, v, sign)?;
+        this.load_mem(scratch, t, v, sign)?;
         return scratch;
     }
 
@@ -552,13 +552,13 @@ struct Native {
     }
 
     bool is_imm(LT* t, str v) {
-        if (t.size != 8 || t.k == .F64 || v.len == 0 || v[0] == '%' || v[0] == '@') { return false; }
+        if (t.size != 8 || t.k == LK::F64 || v.len == 0 || v[0] == '%' || v[0] == '@') { return false; }
         const auto n = parse_num(v);
         return n >= -2147483648 && n <= 2147483647;
     }
 
     i64 cc_of(str pred) {
-        match pred {
+        match (pred) {
             "eq" => return CC_E;
             "ne" => return CC_NE;
             "slt" => return CC_L;
@@ -574,27 +574,27 @@ struct Native {
     }
 
     !void cmp_ins(Ins* ins) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto signed = ins.pred[0] == 's';
-        const auto ra = this->src_reg(RAX, ins.ty2, ins.a, signed)?;
-        if (this->is_imm(ins.ty2, ins.b)) {
+        const auto ra = this.src_reg(RAX, ins.ty2, ins.a, signed)?;
+        if (this.is_imm(ins.ty2, ins.b)) {
             const auto c = parse_num(ins.b);
             // `cmp $0, r` and `test r, r` set the same flags; test is shorter
             // and needs no immediate.
             if (c == 0) { asm.test(ra, ra)?; } else { asm.alu_imm(7, ra, c)?; }
         } else {
-            const auto rb = this->src_reg(RCX, ins.ty2, ins.b, signed)?;
+            const auto rb = this.src_reg(RCX, ins.ty2, ins.b, signed)?;
             asm.cmp(ra, rb)?;
         }
     }
 
     !void cmp_br(Ins* ins, Ins* br, str from, Map<List<Ins*>>* phis_of) {
-        const auto asm = &this->obj.text;
-        auto cc = this->cc_of(ins.pred);
-        if (this->ovf_cc.has(ins.dest)) {
-            cc = this->ovf_cc.get(ins.dest)?;
+        const auto asm = &obj.text;
+        auto cc = this.cc_of(ins.pred);
+        if (ovf_cc.has(ins.dest)) {
+            cc = ovf_cc.get(ins.dest)?;
         } else {
-            this->cmp_ins(ins)?;
+            this.cmp_ins(ins)?;
         }
         const auto p1 = phis_of.has(br.l1);
         const auto p2 = phis_of.has(br.l2);
@@ -602,22 +602,22 @@ struct Native {
             // The cold edge (usually a guard) runs its phi moves on the
             // fallthrough; the common edge jumps over them.
             asm.jcc(cc ^ 1, br.l2)?;
-            this->phi_moves_to(from, br.l1, phis_of)?;
-            if (br.l1 != this->next) { asm.jmp(br.l1)?; }
+            this.phi_moves_to(from, br.l1, phis_of)?;
+            if (br.l1 != next) { asm.jmp(br.l1)?; }
             return;
         }
         if (!p1 && p2) {
             asm.jcc(cc, br.l1)?;
-            this->phi_moves_to(from, br.l2, phis_of)?;
-            if (br.l2 != this->next) { asm.jmp(br.l2)?; }
+            this.phi_moves_to(from, br.l2, phis_of)?;
+            if (br.l2 != next) { asm.jmp(br.l2)?; }
             return;
         }
-        this->phi_moves(from, br, phis_of)?;
-        if (br.l1 == this->next) {
+        this.phi_moves(from, br, phis_of)?;
+        if (br.l1 == next) {
             asm.jcc(cc ^ 1, br.l2)?;
         } else {
             asm.jcc(cc, br.l1)?;
-            if (br.l2 != this->next) { asm.jmp(br.l2)?; }
+            if (br.l2 != next) { asm.jmp(br.l2)?; }
         }
     }
 
@@ -629,7 +629,7 @@ struct Native {
 
     i64 note(List<Iv>*ivs, str name, i64 pos, i64 w, bool access) {
         if (name.len == 0 || name[0] != '%') { return 0; }
-        const auto i = this->idx_get(ivs, name);
+        const auto i = this.idx_get(ivs, name);
         if (i < 0) { return 0; }
         const auto iv = &ivs.items[i];
         if (iv.alloca && !access) { iv.bad = true; }
@@ -640,12 +640,12 @@ struct Native {
     }
 
     !void alloc_regs(List<Arg>* params, List<Block>* blocks) {
-        this->byn.len = 0;
-        this->idxm = Map<i64>::init(this->a);
-        this->saved = List<Save>::init(this->a);
-        auto bidx = Map<i64>::init(this->a);
-        auto bstart = List<i64>::init(this->a);
-        auto bend = List<i64>::init(this->a);
+        byn.len = 0;
+        idxm = Map<i64>::init(a);
+        saved = List<Save>::init(a);
+        auto bidx = Map<i64>::init(a);
+        auto bstart = List<i64>::init(a);
+        auto bend = List<i64>::init(a);
         auto total = 0;
         for (auto [bi, blk] : blocks) {
             bidx.put(blk.label, bi)?;
@@ -654,9 +654,9 @@ struct Native {
             bend.push(total - 1)?;
         }
 
-        auto cc = List<i64>::init(this->a);
+        auto cc = List<i64>::init(a);
         cc.push(0)?;
-        auto loops = List<LoopR>::init(this->a);
+        auto loops = List<LoopR>::init(a);
         for (auto [bi, blk] : blocks) {
             if (blk.ins.len == 0) { continue; }
             const auto t = blk.ins.get(blk.ins.len - 1);
@@ -669,7 +669,7 @@ struct Native {
                 loops.push(LoopR{ .s = bstart.get(ti), .e = bend.get(bi) })?;
             }
         }
-        auto depth = List<i64>::init(this->a);
+        auto depth = List<i64>::init(a);
         if (loops.len > 0) {
             for (auto _k : 0..total) { depth.push(0)?; }
             for (auto lp : loops) {
@@ -677,10 +677,10 @@ struct Native {
             }
         }
 
-        auto ivs = List<Iv>::init(this->a);
+        auto ivs = List<Iv>::init(a);
         for (auto p : params) {
             if (is_agg(p.ty) || p.ty.size != 8) { continue; }
-            this->idx_put(p.v, ivs.len)?;
+            this.idx_put(p.v, ivs.len)?;
             ivs.push(Iv{ .name = p.v, .start = -1, .end = -1, .w = 0, .reg = -1, .alloca = false, .bad = false, .alias = -1, .nocall = false })?;
         }
         auto pos = 0;
@@ -689,11 +689,11 @@ struct Native {
                 if (ins.dest.len > 0 && !is_agg(ins.ty) && ins.ty.size == 8) {
                     if (ins.op == "alloca") {
                         ins.id1 = ivs.len + 1;
-                        this->idx_put(ins.dest, ivs.len)?;
-                        ivs.push(Iv{ .name = ins.dest, .start = total + 1, .end = -2, .w = 0, .reg = -1, .alloca = true, .bad = this->debug, .alias = -1, .nocall = false })?;
+                        this.idx_put(ins.dest, ivs.len)?;
+                        ivs.push(Iv{ .name = ins.dest, .start = total + 1, .end = -2, .w = 0, .reg = -1, .alloca = true, .bad = debug, .alias = -1, .nocall = false })?;
                     } else if (ins.op != "phi" && ins.op != "insertvalue") {
                         ins.id1 = ivs.len + 1;
-                        this->idx_put(ins.dest, ivs.len)?;
+                        this.idx_put(ins.dest, ivs.len)?;
                         ivs.push(Iv{ .name = ins.dest, .start = pos, .end = pos, .w = 1, .reg = -1, .alloca = false, .bad = false, .alias = -1, .nocall = false })?;
                     }
                 }
@@ -715,24 +715,24 @@ struct Native {
                 auto access = false;
                 if (op == "load") { access = !is_agg(ins.ty) && ins.ty.size == 8; }
                 if (op == "store") { access = !is_agg(ins.ty2) && ins.ty2.size == 8; }
-                if (ins.a.len > 0) { ins.ia1 = this->note(&ivs, ins.a, pos, w, access && (op == "load" || op == "store")); }
-                if (ins.b.len > 0) { ins.ib1 = this->note(&ivs, ins.b, pos, w, false); }
-                if (ins.c.len > 0) { ins.ic1 = this->note(&ivs, ins.c, pos, w, false); }
-                if (ins.callee.len > 0) { ins.cl1 = this->note(&ivs, ins.callee, pos, w, false); }
+                if (ins.a.len > 0) { ins.ia1 = this.note(&ivs, ins.a, pos, w, access && (op == "load" || op == "store")); }
+                if (ins.b.len > 0) { ins.ib1 = this.note(&ivs, ins.b, pos, w, false); }
+                if (ins.c.len > 0) { ins.ic1 = this.note(&ivs, ins.c, pos, w, false); }
+                if (ins.callee.len > 0) { ins.cl1 = this.note(&ivs, ins.callee, pos, w, false); }
                 for (auto ai : 0..ins.args.len) {
                     const auto ar = &ins.args.items[ai];
-                    ar.id1 = this->note(&ivs, ar.v, pos, w, false);
+                    ar.id1 = this.note(&ivs, ar.v, pos, w, false);
                 }
                 for (auto pi : ins.phis) {
-                    if (bidx.has(pi.pred)) { _ = this->note(&ivs, pi.v, bend.get(bidx.get(pi.pred)?), w, false); }
+                    if (bidx.has(pi.pred)) { _ = this.note(&ivs, pi.v, bend.get(bidx.get(pi.pred)?), w, false); }
                 }
                 pos += 1;
             }
         }
 
         if (loops.len > 0) {
-            auto multi = List<i64>::init(this->a);
-            auto bof = List<i64>::init(this->a);
+            auto multi = List<i64>::init(a);
+            auto bof = List<i64>::init(a);
             for (auto [bi, blk] : blocks) {
                 for (auto _q : 0..blk.ins.len) { bof.push(bi)?; }
             }
@@ -784,29 +784,29 @@ struct Native {
             const auto iv = &ivs.items[k];
             if (iv.start >= 0 && iv.start <= iv.end) { iv.nocall = cc.get(iv.end + 1) - cc.get(iv.start + 1) == 0; }
         }
-        this->scan(&ivs, total)?;
+        this.scan(&ivs, total)?;
 
         auto seen = 0;
-        this->ivreg.len = 0;
+        ivreg.len = 0;
         for (auto k : 0..ivs.len) {
-            this->ivreg.push(-1)?;
+            ivreg.push(-1)?;
             const auto iv = &ivs.items[k];
             auto reg = iv.reg;
             if (iv.alias >= 0) { reg = ivs.items[iv.alias].reg; }
             if (reg < 0) { continue; }
-            if (iv.alloca) { this->ivreg.items[k] = reg + 64; } else { this->ivreg.items[k] = reg; }
+            if (iv.alloca) { ivreg.items[k] = reg + 64; } else { ivreg.items[k] = reg; }
             if (reg != R8 && reg != R9 && (seen & (1 << reg)) == 0) {
                 seen = seen | (1 << reg);
-                this->saved.push(Save{ .reg = reg, .off = this->new_slot(8, 8) })?;
+                saved.push(Save{ .reg = reg, .off = this.new_slot(8, 8) })?;
             }
         }
-        this->ivs = ivs;
+        this.ivs = ivs;
     }
 
     !void scan(List<Iv>*ivs, i64 total) {
-        auto head = List<i64>::init(this->a);
+        auto head = List<i64>::init(a);
         for (auto _k : 0..total + 2) { head.push(-1)?; }
-        auto nxt = List<i64>::init(this->a);
+        auto nxt = List<i64>::init(a);
         for (auto k : 0..ivs.len) {
             nxt.push(-1)?;
             const auto iv = &ivs.items[k];
@@ -817,7 +817,7 @@ struct Native {
         }
 
         const auto pool = [RBX, R12, R13, R14, R15, R8, R9];
-        auto active = List<i64>::init(this->a);
+        auto active = List<i64>::init(a);
         auto busy = 0;
         for (auto s : 0..total + 2) {
             auto k = head.get(s);
@@ -872,7 +872,7 @@ struct Native {
         auto fnn = fname;
         if (str_starts_with(fnn, "vb.")) { fnn = fnn[3..]; }
         if (str_ends_with(fnn, "$z") || str_ends_with(fnn, "$c")) { fnn = fnn[0..fnn.len - 2]; }
-        auto f = DbgFunc{ .name = fnn, .start = start, .end = end, .vars = List<DbgVar>::init(this->a) };
+        auto f = DbgFunc{ .name = fnn, .start = start, .end = end, .vars = List<DbgVar>::init(a) };
         for (auto d : dvars) {
             const auto s1 = str_find_byte(d, ' ');
             const auto rest = d[s1 + 1..];
@@ -880,49 +880,49 @@ struct Native {
             const auto vname = d[0..s1];
             const auto ptr = rest[0..s2];
             const auto desc = rest[s2 + 1..];
-            if (desc == "-" || !this->allocas.has(ptr)) { continue; }
-            f.vars.push(DbgVar{ .name = vname, .off = this->allocas.get(ptr)?, .ty = desc })?;
+            if (desc == "-" || !allocas.has(ptr)) { continue; }
+            f.vars.push(DbgVar{ .name = vname, .off = allocas.get(ptr)?, .ty = desc })?;
         }
-        this->obj.funcs.push(f)?;
+        obj.funcs.push(f)?;
     }
 
     !void function(str hdr, str[] body) {
-        const auto asm = &this->obj.text;
-        this->slot = Map<i64>::init(this->a);
-        this->allocas = Map<i64>::init(this->a);
-        this->frame = 0;
-        this->sret_slot = 0;
-        this->ret_ext = 0;
-        this->c_abi = false;
+        const auto asm = &obj.text;
+        slot = Map<i64>::init(a);
+        allocas = Map<i64>::init(a);
+        frame = 0;
+        sret_slot = 0;
+        ret_ext = 0;
+        c_abi = false;
         // header: define [internal ][ccc ][signext|zeroext ]RET @name(T %a.0, ...) {
         auto c = Cur{ .s = hdr, .i = 7 };
         const auto internal = c.eat_word("internal");
         c.ws();
-        if (c.eat_word("ccc")) { this->c_abi = true; }
+        if (c.eat_word("ccc")) { c_abi = true; }
         c.ws();
-        if (c.eat_word("signext")) { this->ret_ext = 1; } else if (c.eat_word("zeroext")) { this->ret_ext = 2; }
+        if (c.eat_word("signext")) { ret_ext = 1; } else if (c.eat_word("zeroext")) { ret_ext = 2; }
         c.ws();
-        const auto ret = this->ty(&c)?;
+        const auto ret = this.ty(&c)?;
         c.ws();
         c.i += 1; // @
         const auto st = c.i;
         while (c.peek() != '(') { c.i += 1; }
         const auto name = c.s[st..c.i];
-        this->fname = name;
+        fname = name;
         c.i += 1;
-        auto params = List<Arg>::init(this->a);
+        auto params = List<Arg>::init(a);
         while (!c.eat(')')) {
-            const auto pt = this->ty(&c)?;
+            const auto pt = this.ty(&c)?;
             LT* bv = null;
             auto ext = 0;
             auto al = 0;
             while (true) {
                 c.ws();
                 if (c.eat_word("byval(")) {
-                    bv = this->ty(&c)?;
+                    bv = this.ty(&c)?;
                     _ = c.eat(')');
                 } else if (c.eat_word("sret(")) {
-                    _ = this->ty(&c)?;
+                    _ = this.ty(&c)?;
                     _ = c.eat(')');
                 } else if (c.eat_word("align")) {
                     c.ws();
@@ -942,13 +942,13 @@ struct Native {
         }
 
         // pass 1: parse instructions, allocate slots
-        auto blocks = List<Block>::init(this->a);
-        auto phis_of = Map<List<Ins*>>::init(this->a);   // block label -> phis
-        if (is_agg(ret) && !(this->c_abi && ret.size <= 16)) { this->sret_slot = this->new_slot(8, 8); }
-        this->fn_file = 0;
-        this->fn_line = 0;
+        auto blocks = List<Block>::init(a);
+        auto phis_of = Map<List<Ins*>>::init(a);   // block label -> phis
+        if (is_agg(ret) && !(c_abi && ret.size <= 16)) { sret_slot = this.new_slot(8, 8); }
+        fn_file = 0;
+        fn_line = 0;
         auto cur_line = 0;
-        auto dvars = List<str>::init(this->a);
+        auto dvars = List<str>::init(a);
         for (auto ln : body) {
             if (ln.len == 0) { continue; }
             if (str_starts_with(ln, "  ;@D ")) {
@@ -956,19 +956,19 @@ struct Native {
                 continue;
             }
             if (str_starts_with(ln, "  ;@F ")) {
-                this->fn_file = this->obj.file_index(ln[6..])?;
+                fn_file = obj.file_index(ln[6..])?;
                 continue;
             }
             if (str_starts_with(ln, "  ;@L ")) {
                 cur_line = (parse_int_radix(ln[6..], 10) catch 0) as i64;
-                if (this->fn_line == 0) { this->fn_line = cur_line; }
+                if (fn_line == 0) { fn_line = cur_line; }
                 continue;
             }
             if (ln[0] != ' ') {
-                blocks.push(Block{ .label = ln[0..ln.len - 1], .ins = List<Ins*>::init(this->a) })?;
+                blocks.push(Block{ .label = ln[0..ln.len - 1], .ins = List<Ins*>::init(a) })?;
                 continue;
             }
-            const auto ins = this->parse_ins(ln) catch |e| {
+            const auto ins = this.parse_ins(ln) catch |e| {
                 eprintln("native: cannot parse in {name}: {ln}");
                 return e;
             };
@@ -976,25 +976,25 @@ struct Native {
             blocks.items[blocks.len - 1].ins.push(ins)?;
             if (ins.op == "phi") {
                 const auto bl = blocks.at(blocks.len - 1).label;
-                if (!phis_of.has(bl)) { phis_of.put(bl, List<Ins*>::init(this->a))?; }
+                if (!phis_of.has(bl)) { phis_of.put(bl, List<Ins*>::init(a))?; }
                 const auto e = &phis_of.entries[phis_of.__find(bl)];
                 e.value.push(ins)?;
             }
         }
 
-        this->prune_blocks(&blocks)?;
-        this->alloc_regs(&params, &blocks)?;
+        this.prune_blocks(&blocks)?;
+        this.alloc_regs(&params, &blocks)?;
         for (auto p : params) {
-            if (this->reg_of(p.v) < 0) { this->def_slot(p.v, p.ty)?; }
+            if (this.reg_of(p.v) < 0) { this.def_slot(p.v, p.ty)?; }
         }
         for (auto blk : blocks) {
             for (auto ins : blk.ins) {
                 ins.ra = -1;
                 if (ins.op == "alloca") {
-                    ins.rd = this->rgv(ins.id1);
+                    ins.rd = this.rgv(ins.id1);
                 } else {
-                    ins.rd = this->rg(ins.id1);
-                    if (ins.op == "load" || ins.op == "store") { ins.ra = this->rgv(ins.ia1); }
+                    ins.rd = this.rg(ins.id1);
+                    if (ins.op == "load" || ins.op == "store") { ins.ra = this.rgv(ins.ia1); }
                 }
                 if (ins.rd >= 0) { continue; }
                 if (ins.op == "alloca") {
@@ -1002,17 +1002,17 @@ struct Native {
                         eprintln("native: a local variable needs alignment {ins.n}, the native backend supports 16; build with --llvm");
                         return error.CompileFailed;
                     }
-                    this->allocas.put(ins.dest, this->new_slot(ins.ty.size, max(ins.ty.align, ins.n)))?;
+                    allocas.put(ins.dest, this.new_slot(ins.ty.size, max(ins.ty.align, ins.n)))?;
                 } else if (ins.dest.len > 0) {
-                    this->def_slot(ins.dest, ins.ty)?;
+                    this.def_slot(ins.dest, ins.ty)?;
                 }
             }
         }
 
         // prologue
         const auto start = asm.pos();
-        if (this->fn_line > 0) { this->obj.add_row(start, this->fn_line, this->fn_file)?; }
-        auto row_line = this->fn_line;
+        if (fn_line > 0) { obj.add_row(start, fn_line, fn_file)?; }
+        auto row_line = fn_line;
         asm.b(0x55)?;                         // push rbp
         asm.mov_rr(RBP, RSP)?;                // mov rbp, rsp
         asm.rex(true, 0, RSP, false)?;        // sub rsp, imm32 (patched)
@@ -1020,19 +1020,19 @@ struct Native {
         asm.b(0xEC)?;
         const auto frame_patch = asm.pos();
         asm.d32(0)?;
-        for (auto sv : this->saved) { asm.st(sv.reg, RBP, sv.off, 8)?; }
-        this->prologue(params, ret)?;
+        for (auto sv : saved) { asm.st(sv.reg, RBP, sv.off, 8)?; }
+        this.prologue(params, ret)?;
 
-        this->fused = Map<i64>::init(this->a);
-        this->lazy = Map<i64>::init(this->a);
-        this->ovf_cc = Map<i64>::init(this->a);
-        this->ovf_skip = Map<i64>::init(this->a);
-        this->ovf_px = Map<str>::init(this->a);
-        this->ovf_py = Map<str>::init(this->a);
-        this->ovf_pz = Map<str>::init(this->a);
-        auto cmps = Map<i64>::init(this->a);
-        auto runs = Map<i64>::init(this->a);
-        auto lsrc = Map<i64>::init(this->a);
+        fused = Map<i64>::init(a);
+        lazy = Map<i64>::init(a);
+        ovf_cc = Map<i64>::init(a);
+        ovf_skip = Map<i64>::init(a);
+        ovf_px = Map<str>::init(a);
+        ovf_py = Map<str>::init(a);
+        ovf_pz = Map<str>::init(a);
+        auto cmps = Map<i64>::init(a);
+        auto runs = Map<i64>::init(a);
+        auto lsrc = Map<i64>::init(a);
         for (auto blk : blocks) {
             for (auto [k, ins] : blk.ins) {
                 if (k + 1 >= blk.ins.len) { continue; }
@@ -1058,7 +1058,7 @@ struct Native {
                                 // Only 64-bit arithmetic runs in the 64-bit registers
                                 // the flag belongs to; narrower types are extended
                                 // and their overflow must stay with the sign trick.
-                                auto ok = (s.op == "add" || s.op == "sub") && s.ty != null && s.ty.k == .I && s.ty.bits == 64;
+                                auto ok = (s.op == "add" || s.op == "sub") && s.ty != null && s.ty.k == LK::I && s.ty.bits == 64;
                                 ok = ok && x.op == "xor" && y.op == "xor" && z.op == "and";
                                 ok = ok && ins.a == z.dest && z.a == x.dest && z.b == y.dest;
                                 if (ok && s.op == "add") {
@@ -1067,20 +1067,20 @@ struct Native {
                                     ok = x.a == s.a && x.b == s.b && y.a == s.a && y.b == s.dest;
                                 }
                                 if (ok) {
-                                    this->ovf_px.put(ins.dest, x.dest)?;
-                                    this->ovf_py.put(ins.dest, y.dest)?;
-                                    this->ovf_pz.put(ins.dest, z.dest)?;
+                                    ovf_px.put(ins.dest, x.dest)?;
+                                    ovf_py.put(ins.dest, y.dest)?;
+                                    ovf_pz.put(ins.dest, z.dest)?;
                                 }
                             }
                         }
                     }
-                } else if (ins.op == "load" && is_agg(ins.ty) && this->allocas.has(ins.a)) {
+                } else if (ins.op == "load" && is_agg(ins.ty) && allocas.has(ins.a)) {
                     auto j = k + 1;
                     while (j < blk.ins.len && blk.ins.get(j).op == "extractvalue" && blk.ins.get(j).a == ins.dest) { j += 1; }
                     if (j > k + 1) {
                         cmps.put(ins.dest, 0)?;
                         runs.put(ins.dest, j - k - 1)?;
-                        lsrc.put(ins.dest, this->allocas.get(ins.a)?)?;
+                        lsrc.put(ins.dest, allocas.get(ins.a)?)?;
                     }
                 }
             }
@@ -1088,45 +1088,45 @@ struct Native {
         if (cmps.len > 0) {
             for (auto blk : blocks) {
                 for (auto ins : blk.ins) {
-                    this->bump(&cmps, ins.a);
-                    this->bump(&cmps, ins.b);
-                    this->bump(&cmps, ins.c);
-                    this->bump(&cmps, ins.callee);
-                    for (auto ar : ins.args) { this->bump(&cmps, ar.v); }
-                    for (auto pi : ins.phis) { this->bump(&cmps, pi.v); }
+                    this.bump(&cmps, ins.a);
+                    this.bump(&cmps, ins.b);
+                    this.bump(&cmps, ins.c);
+                    this.bump(&cmps, ins.callee);
+                    for (auto ar : ins.args) { this.bump(&cmps, ar.v); }
+                    for (auto pi : ins.phis) { this.bump(&cmps, pi.v); }
                 }
             }
             for (auto e : cmps.entries) {
                 if (!e.used) { continue; }
                 if (runs.has(e.key)) {
-                    if (e.value == runs.get(e.key)?) { this->lazy.put(e.key, lsrc.get(e.key)?)?; }
+                    if (e.value == runs.get(e.key)?) { lazy.put(e.key, lsrc.get(e.key)?)?; }
                 } else if (e.value == 1) {
-                    this->fused.put(e.key, 1)?;
-                    if (this->ovf_px.has(e.key)) {
-                        this->ovf_cc.put(e.key, CC_O)?;
-                        this->ovf_skip.put(this->ovf_px.get(e.key)?, 1)?;
-                        this->ovf_skip.put(this->ovf_py.get(e.key)?, 1)?;
-                        this->ovf_skip.put(this->ovf_pz.get(e.key)?, 1)?;
+                    fused.put(e.key, 1)?;
+                    if (ovf_px.has(e.key)) {
+                        ovf_cc.put(e.key, CC_O)?;
+                        ovf_skip.put(ovf_px.get(e.key)?, 1)?;
+                        ovf_skip.put(ovf_py.get(e.key)?, 1)?;
+                        ovf_skip.put(ovf_pz.get(e.key)?, 1)?;
                     }
                 }
             }
             // The three temps are dropped from the code, so each may be read
             // exactly once (by the next instruction of the chain). Anything
             // else and the whole function keeps the explicit check.
-            if (this->ovf_skip.len > 0) {
-                auto cnt = Map<i64>::init(this->a);
-                for (auto e : this->ovf_skip.entries) {
+            if (ovf_skip.len > 0) {
+                auto cnt = Map<i64>::init(a);
+                for (auto e : ovf_skip.entries) {
                     if (!e.used || e.key.len == 0) { continue; }
                     cnt.put(e.key, 0)?;
                 }
                 for (auto blk : blocks) {
                     for (auto ins : blk.ins) {
-                        this->bump(&cnt, ins.a);
-                        this->bump(&cnt, ins.b);
-                        this->bump(&cnt, ins.c);
-                        this->bump(&cnt, ins.callee);
-                        for (auto ar : ins.args) { this->bump(&cnt, ar.v); }
-                        for (auto pi : ins.phis) { this->bump(&cnt, pi.v); }
+                        this.bump(&cnt, ins.a);
+                        this.bump(&cnt, ins.b);
+                        this.bump(&cnt, ins.c);
+                        this.bump(&cnt, ins.callee);
+                        for (auto ar : ins.args) { this.bump(&cnt, ar.v); }
+                        for (auto pi : ins.phis) { this.bump(&cnt, pi.v); }
                     }
                 }
                 auto bad = false;
@@ -1135,8 +1135,8 @@ struct Native {
                     if (e.value != 1) { bad = true; }
                 }
                 if (bad) {
-                    this->ovf_cc = Map<i64>::init(this->a);
-                    this->ovf_skip = Map<i64>::init(this->a);
+                    ovf_cc = Map<i64>::init(a);
+                    ovf_skip = Map<i64>::init(a);
                 }
             }
         }
@@ -1144,52 +1144,52 @@ struct Native {
         // pass 2: code
         for (auto [bi, blk] : blocks) {
             asm.bind(blk.label)?;
-            this->next = "";
-            if (bi + 1 < blocks.len) { this->next = blocks.at(bi + 1).label; }
+            next = "";
+            if (bi + 1 < blocks.len) { next = blocks.at(bi + 1).label; }
             auto k = 0;
             while (k < blk.ins.len) {
                 const auto ins = blk.ins.get(k);
-                if (this->ovf_skip.has(ins.dest)) { k += 1; continue; }
-                this->cur = ins;
+                if (ovf_skip.has(ins.dest)) { k += 1; continue; }
+                cur = ins;
                 if (ins.line > 0 && ins.line != row_line) {
-                    this->obj.add_row(asm.pos(), ins.line, this->fn_file)?;
+                    obj.add_row(asm.pos(), ins.line, fn_file)?;
                     row_line = ins.line;
                 }
-                if (ins.op == "icmp" && this->fused.has(ins.dest) && k + 1 < blk.ins.len) {
-                    this->cmp_br(ins, blk.ins.get(k + 1), blk.label, &phis_of)?;
+                if (ins.op == "icmp" && fused.has(ins.dest) && k + 1 < blk.ins.len) {
+                    this.cmp_br(ins, blk.ins.get(k + 1), blk.label, &phis_of)?;
                     break;
                 }
                 const auto is_term = ins.op == "br" || ins.op == "ret" || ins.op == "unreachable";
-                if (ins.op == "br") { this->phi_moves(blk.label, ins, &phis_of)?; }
-                this->emit_ins(ins, ret)?;
+                if (ins.op == "br") { this.phi_moves(blk.label, ins, &phis_of)?; }
+                this.emit_ins(ins, ret)?;
                 if (is_term) { break; }
                 k += 1;
             }
         }
-        patch_u32(&asm.code, frame_patch, align_up(this->frame, 16));
+        patch_u32(&asm.code, frame_patch, align_up(frame, 16));
         asm.resolve_fixups()?;
-        if (this->fn_line > 0) {
-            this->obj.add_row(asm.pos(), 0, this->fn_file)?;
-            if (this->debug) { this->record_vars(name, start, asm.pos(), dvars)?; }
+        if (fn_line > 0) {
+            obj.add_row(asm.pos(), 0, fn_file)?;
+            if (debug) { this.record_vars(name, start, asm.pos(), dvars)?; }
         }
-        this->obj.define(name, SEC_TEXT, start, asm.pos() - start, !internal, true)?;
+        obj.define(name, SEC_TEXT, start, asm.pos() - start, !internal, true)?;
     }
 
     !void prologue(List<Arg> params, LT* ret) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto iregs = [RDI, RSI, RDX, RCX, R8, R9];
         auto ni = 0;
         auto nf = 0;
         auto nstack = 0;
-        if (is_agg(ret) && !(this->c_abi && ret.size <= 16)) {
-            asm.st(RDI, RBP, this->sret_slot, 8)?;
+        if (is_agg(ret) && !(c_abi && ret.size <= 16)) {
+            asm.st(RDI, RBP, sret_slot, 8)?;
             ni = 1;
         }
         // phase A: spill registers (aggregate params arrive as pointers)
-        auto agg_in = List<AggIn>::init(this->a);
+        auto agg_in = List<AggIn>::init(a);
         for (auto p : params) {
-            const auto off = this->loc(p.v);
-            const auto pr = this->reg_of(p.v);
+            const auto off = this.loc(p.v);
+            const auto pr = this.reg_of(p.v);
             if (p.byval != null) {
                 if (p.al > 8 && nstack % 2 == 1) { nstack += 1; }
                 const auto soff = 16 + 8 * nstack;
@@ -1210,7 +1210,7 @@ struct Native {
                 if (pr >= 0) {
                     asm.mov_rr(pr, iregs[ni])?;
                 } else if (is_agg(p.ty)) {
-                    const auto tmp = this->new_slot(8, 8);
+                    const auto tmp = this.new_slot(8, 8);
                     asm.st(iregs[ni], RBP, tmp, 8)?;
                     agg_in.push(AggIn{ .ty = p.ty, .dst = off, .ptr = tmp })?;
                 } else {
@@ -1223,7 +1223,7 @@ struct Native {
                 nstack += 1;
                 if (is_agg(p.ty)) {
                     asm.ld(R11, RBP, soff, 8, false)?;
-                    this->copy(RBP, off, R11, 0, p.ty.size)?;
+                    this.copy(RBP, off, R11, 0, p.ty.size)?;
                 } else if (pr >= 0) {
                     asm.ld(pr, RBP, soff, 8, false)?;
                 } else {
@@ -1235,20 +1235,20 @@ struct Native {
         // phase B: copy aggregates from their incoming pointers
         for (auto x : agg_in) {
             asm.ld(R11, RBP, x.ptr, 8, false)?;
-            this->copy(RBP, x.dst, R11, 0, x.ty.size)?;
+            this.copy(RBP, x.dst, R11, 0, x.ty.size)?;
         }
     }
 
     // ------------------------------------------------------------------ parsing one instruction
     !Ins* new_ins() {
-        const auto i = this->a.create<Ins>()?;
-        i.args = List<Arg>::init(this->a);
-        i.phis = List<PhiIn>::init(this->a);
+        const auto i = a.create<Ins>()?;
+        i.args = List<Arg>::init(a);
+        i.phis = List<PhiIn>::init(a);
         return i;
     }
 
     !Ins* parse_ins(str ln) {
-        const auto ins = this->new_ins()?;
+        const auto ins = this.new_ins()?;
         auto c = Cur{ .s = ln, .i = 0 };
         c.ws();
         if (c.peek() == '%') {
@@ -1264,69 +1264,69 @@ struct Native {
         _ = c.eat_word("fast");
         const auto op = ins.op;
         if (op == "alloca") {
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             if (c.eat(',') && c.eat_word("align")) {
                 c.ws();
                 ins.n = parse_num(c.s[c.i..]);
             }
         } else if (op == "load") {
             _ = c.eat_word("volatile");
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             _ = c.eat(',');
-            _ = this->ty(&c)?;
+            _ = this.ty(&c)?;
             ins.a = c.value();
         } else if (op == "store") {
             _ = c.eat_word("volatile");
-            ins.ty2 = this->ty(&c)?;
+            ins.ty2 = this.ty(&c)?;
             ins.b = c.value();
             _ = c.eat(',');
-            _ = this->ty(&c)?;
+            _ = this.ty(&c)?;
             ins.a = c.value();
         } else if (op == "getelementptr") {
-            ins.ty2 = this->ty(&c)?;
+            ins.ty2 = this.ty(&c)?;
             _ = c.eat(',');
-            _ = this->ty(&c)?;
+            _ = this.ty(&c)?;
             ins.a = c.value();
             while (c.eat(',')) {
-                const auto it = this->ty(&c)?;
+                const auto it = this.ty(&c)?;
                 ins.args.push(Arg{ .ty = it, .v = c.value(), .id1 = 0 })?;
             }
-            ins.ty = this->t_ptr;
+            ins.ty = t_ptr;
         } else if (op == "icmp" || op == "fcmp") {
             ins.pred = c.word();
-            ins.ty2 = this->ty(&c)?;
+            ins.ty2 = this.ty(&c)?;
             ins.a = c.value();
             _ = c.eat(',');
             ins.b = c.value();
-            ins.ty = this->t_i1;
+            ins.ty = t_i1;
         } else if (op == "fneg") {
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             ins.a = c.value();
         } else if (op == "select") {
-            _ = this->ty(&c)?;
+            _ = this.ty(&c)?;
             ins.c = c.value();
             _ = c.eat(',');
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             ins.a = c.value();
             _ = c.eat(',');
-            _ = this->ty(&c)?;
+            _ = this.ty(&c)?;
             ins.b = c.value();
         } else if (op == "extractvalue") {
-            ins.ty2 = this->ty(&c)?;
+            ins.ty2 = this.ty(&c)?;
             ins.a = c.value();
             _ = c.eat(',');
             ins.n = parse_num(c.value());
-            ins.ty = this->elem_at(ins.ty2, ins.n).ty;
+            ins.ty = this.elem_at(ins.ty2, ins.n).ty;
         } else if (op == "insertvalue") {
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             ins.a = c.value();
             _ = c.eat(',');
-            ins.tb = this->ty(&c)?;
+            ins.tb = this.ty(&c)?;
             ins.b = c.value();
             _ = c.eat(',');
             ins.n = parse_num(c.value());
         } else if (op == "phi") {
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             while (c.eat('[')) {
                 const auto v = c.value();
                 _ = c.eat(',');
@@ -1342,7 +1342,7 @@ struct Native {
             if (c.eat_word("ccc")) { ins.cabi = true; }
             c.ws();
             if (!c.eat_word("signext")) { _ = c.eat_word("zeroext"); }
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             c.ws();
             if (c.peek() == '(') {
                 c.i += 1;
@@ -1351,7 +1351,7 @@ struct Native {
                     if (c.eat_word("...")) {
                         ins.variadic = true;
                     } else {
-                        _ = this->ty(&c)?;
+                        _ = this.ty(&c)?;
                         nf += 1;
                     }
                     _ = c.eat(',');
@@ -1368,7 +1368,7 @@ struct Native {
             ins.callee = c.s[st..c.i];
             c.i += 1;
             while (!c.eat(')')) {
-                const auto at = this->ty(&c)?;
+                const auto at = this.ty(&c)?;
                 // C ABI attributes: byval(T) (copied onto the stack), sret(T), align N
                 LT* bv = null;
                 auto ext = 0;
@@ -1376,10 +1376,10 @@ struct Native {
                 while (true) {
                     c.ws();
                     if (c.eat_word("byval(")) {
-                        bv = this->ty(&c)?;
+                        bv = this.ty(&c)?;
                         _ = c.eat(')');
                     } else if (c.eat_word("sret(")) {
-                        _ = this->ty(&c)?;
+                        _ = this.ty(&c)?;
                         _ = c.eat(')');
                     } else if (c.eat_word("align")) {
                         c.ws();
@@ -1395,7 +1395,7 @@ struct Native {
                 ins.args.push(Arg{ .ty = at, .v = c.value(), .id1 = 0, .byval = bv, .ext = ext, .al = al })?;
                 _ = c.eat(',');
             }
-            if (ins.ty.k == .V) { ins.dest = ""; }
+            if (ins.ty.k == LK::V) { ins.dest = ""; }
         } else if (op == "br") {
             c.ws();
             if (c.eat_word("label")) {
@@ -1403,7 +1403,7 @@ struct Native {
                 c.i += 1;
                 ins.l1 = c.word();
             } else {
-                _ = this->ty(&c)?;
+                _ = this.ty(&c)?;
                 ins.c = c.value();
                 _ = c.eat(',');
                 ins.l1 = c.label();
@@ -1411,17 +1411,17 @@ struct Native {
                 ins.l2 = c.label();
             }
         } else if (op == "ret") {
-            ins.ty = this->ty(&c)?;
-            if (ins.ty.k != .V) { ins.a = c.value(); }
+            ins.ty = this.ty(&c)?;
+            if (ins.ty.k != LK::V) { ins.a = c.value(); }
         } else if (op == "unreachable") {
         } else if (op == "trunc" || op == "zext" || op == "sext" || op == "sitofp" || op == "uitofp" || op == "fptosi" || op == "fptoui" || op == "fpext" || op == "fptrunc" || op == "ptrtoint" || op == "inttoptr" || op == "bitcast") {
-            ins.ty2 = this->ty(&c)?;
+            ins.ty2 = this.ty(&c)?;
             ins.a = c.word();
             _ = c.eat_word("to");
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
         } else {
             // binary: op T a, b
-            ins.ty = this->ty(&c)?;
+            ins.ty = this.ty(&c)?;
             ins.a = c.value();
             _ = c.eat(',');
             ins.b = c.value();
@@ -1433,28 +1433,28 @@ struct Native {
     /// load a scalar operand into `reg` (sign-extended if `sign`)
     !void load_op(i64 reg, LT* t, str v, bool sign) {
         if (v[0] == '%') {
-            const auto vr = this->opreg(v);
+            const auto vr = this.opreg(v);
             if (vr >= 0) {
-                if (vr != reg) { this->obj.text.mov_rr(reg, vr)?; }
+                if (vr != reg) { obj.text.mov_rr(reg, vr)?; }
                 return;
             }
         }
-        this->load_mem(reg, t, v, sign)?;
+        this.load_mem(reg, t, v, sign)?;
     }
 
     !void load_mem(i64 reg, LT* t, str v, bool sign) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto c0 = v[0];
         if (c0 == '%') {
-            const auto so = this->slot.get(v) catch 1;
+            const auto so = slot.get(v) catch 1;
             if (so != 1) {
                 auto size = t.size;
-                if (t.k == .P || is_agg(t)) { size = 8; }
-                asm.ld(reg, RBP, so, max(size, 1), sign && t.k == .I)?;
+                if (t.k == LK::P || is_agg(t)) { size = 8; }
+                asm.ld(reg, RBP, so, max(size, 1), sign && t.k == LK::I)?;
                 return;
             }
-            const auto ao = this->allocas.get(v) catch 1;
-            if (ao == 1) { eprintln("native: unknown value {v} in {this->fname}"); return error.CompileFailed; }
+            const auto ao = allocas.get(v) catch 1;
+            if (ao == 1) { eprintln("native: unknown value {v} in {fname}"); return error.CompileFailed; }
             asm.lea(reg, RBP, ao)?;
             return;
         }
@@ -1463,16 +1463,16 @@ struct Native {
             return;
         }
         auto bits = parse_num(v);
-        if (t.k == .F32 && v.len > 2 && v[1] == 'x') { bits = f32_bits_of_hex(v); }
-        if (t.k == .I && sign && t.bits < 64 && t.bits > 1) {
+        if (t.k == LK::F32 && v.len > 2 && v[1] == 'x') { bits = f32_bits_of_hex(v); }
+        if (t.k == LK::I && sign && t.bits < 64 && t.bits > 1) {
             const auto sh = 64 - t.bits;
             bits = (bits << sh) >> sh;
-        } else if (t.k == .I && !sign && t.bits < 64 && t.bits > 0) {
+        } else if (t.k == LK::I && !sign && t.bits < 64 && t.bits > 0) {
             bits = bits & (((1 as i64) << t.bits) - 1);
         }
         // `xor r, r` is the shortest way to zero a register and it does not
         // depend on the old value.
-        if (bits == 0 && (t.k == .I || t.k == .P)) {
+        if (bits == 0 && (t.k == LK::I || t.k == LK::P)) {
             asm.xor_(reg, reg)?;
         } else {
             asm.mov_imm(reg, bits)?;
@@ -1481,44 +1481,44 @@ struct Native {
 
     /// memory location of an aggregate operand (materializing constants into a scratch slot)
     !i64 agg_loc(LT* t, str v) {
-        if (this->lazy.len > 0 && v[0] == '%' && this->lazy.has(v)) { return this->lazy.get(v)?; }
-        if (v[0] == '%' && this->slot.has(v)) { return this->slot.get(v); }
-        const auto tmp = this->new_slot(align_up(t.size, 8), t.align);
-        this->put(t, v, RBP, tmp)?;
+        if (lazy.len > 0 && v[0] == '%' && lazy.has(v)) { return lazy.get(v)?; }
+        if (v[0] == '%' && slot.has(v)) { return slot.get(v); }
+        const auto tmp = this.new_slot(align_up(t.size, 8), t.align);
+        this.put(t, v, RBP, tmp)?;
         return tmp;
     }
 
     /// write operand `v` of type `t` to [base+disp] (base must not be r10/rsi/rdi/rcx)
     !void put(LT* t, str v, i64 base, i64 disp) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         if (!is_agg(t)) {
-            const auto r = this->src_reg(R10, t, v, false)?;
+            const auto r = this.src_reg(R10, t, v, false)?;
             asm.st(r, base, disp, max(t.size, 1))?;
             return;
         }
         if (v == "undef" || v == "poison") { return; }
         if (v == "zeroinitializer") {
-            this->zero(base, disp, t.size)?;
+            this.zero(base, disp, t.size)?;
             return;
         }
         if (v[0] == '%') {
-            this->copy(base, disp, RBP, this->loc(v), t.size)?;
+            this.copy(base, disp, RBP, this.loc(v), t.size)?;
             return;
         }
         // constant aggregate: { T v, T v } / [T v, ...]
         auto c = Cur{ .s = v, .i = 1 };
         auto k = 0;
-        while (k < t.n || (t.k == .S && k < t.fields.len)) {
-            const auto et = this->ty(&c)?;
+        while (k < t.n || (t.k == LK::S && k < t.fields.len)) {
+            const auto et = this.ty(&c)?;
             const auto ev = c.value();
-            this->put(et, ev, base, disp + this->elem_off(t, k))?;
+            this.put(et, ev, base, disp + this.elem_off(t, k))?;
             _ = c.eat(',');
             k += 1;
         }
     }
 
     !void zero(i64 base, i64 disp, i64 size) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         asm.xor_(R10, R10)?;
         auto o = 0;
         while (o + 8 <= size) {
@@ -1533,7 +1533,7 @@ struct Native {
 
     /// memcpy [db+dd] <- [sb+sd], n bytes (clobbers r10; rsi/rdi/rcx for large copies)
     !void copy(i64 db, i64 dd, i64 sb, i64 sd, i64 n) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         if (n > 64) {
             asm.lea(RSI, sb, sd)?;
             asm.lea(RDI, db, dd)?;
@@ -1555,10 +1555,10 @@ struct Native {
     !void store_res(Ins* ins, i64 reg) {
         const auto dr = ins.rd;
         if (dr >= 0) {
-            if (dr != reg) { this->obj.text.mov_rr(dr, reg)?; }
+            if (dr != reg) { obj.text.mov_rr(dr, reg)?; }
             return;
         }
-        this->obj.text.st(reg, RBP, this->loc(ins.dest), max(ins.ty.size, 1))?;
+        obj.text.st(reg, RBP, this.loc(ins.dest), max(ins.ty.size, 1))?;
     }
 
     // ------------------------------------------------------------------ dead blocks
@@ -1567,15 +1567,15 @@ struct Native {
     /// it shrinks the function and keeps later passes from looking at paths
     /// that do not exist.
     !void prune_blocks(List<Block>* blocks) {
-        if (this->debug) { return; }
+        if (debug) { return; }
         const auto n = blocks.len;
         if (n < 2) { return; }
-        auto index = Map<i64>::init(this->a);
+        auto index = Map<i64>::init(a);
         for (auto [bi, blk] : *blocks) { index.put(blk.label, bi)?; }
         if (index.len != n) { return; }
-        auto reach = List<i64>::init(this->a);
+        auto reach = List<i64>::init(a);
         for (auto _b : 0..n) { reach.push(0)?; }
-        auto work = List<i64>::init(this->a);
+        auto work = List<i64>::init(a);
         reach.items[0] = 1;
         work.push(0)?;
         while (work.len > 0) {
@@ -1594,7 +1594,7 @@ struct Native {
                 if (reach.items[ti] == 0) { reach.items[ti] = 1; work.push(ti)?; }
             }
         }
-        auto keep = List<Block>::init(this->a);
+        auto keep = List<Block>::init(a);
         auto dropped = false;
         for (auto bi : 0..n) {
             if (reach.items[bi] == 0) { dropped = true; continue; }
@@ -1605,8 +1605,8 @@ struct Native {
 
     // ------------------------------------------------------------------ phis
     !void phi_moves(str from, Ins* br, Map<List<Ins*>> *phis_of) {
-        this->phi_moves_to(from, br.l1, phis_of)?;
-        if (br.l2.len > 0 && br.l2 != br.l1) { this->phi_moves_to(from, br.l2, phis_of)?; }
+        this.phi_moves_to(from, br.l1, phis_of)?;
+        if (br.l2.len > 0 && br.l2 != br.l1) { this.phi_moves_to(from, br.l2, phis_of)?; }
     }
 
     !void phi_moves_to(str from, str to, Map<List<Ins*>> *phis_of) {
@@ -1614,25 +1614,25 @@ struct Native {
         const auto list = phis_of.get_ptr(to);
         for (auto p : list.slice()) {
             for (auto inc : p.phis) {
-                if (inc.pred == from) { this->put(p.ty, inc.v, RBP, this->loc(p.dest))?; }
+                if (inc.pred == from) { this.put(p.ty, inc.v, RBP, this.loc(p.dest))?; }
             }
         }
     }
 
     // ------------------------------------------------------------------ instruction selection
     !void emit_ins(Ins* ins, LT* ret) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto op = ins.op;
         if (op == "alloca" || op == "phi") { return; }
         if (op == "load") {
-            if (this->lazy.len > 0 && is_agg(ins.ty) && this->lazy.has(ins.dest)) { return; }
+            if (lazy.len > 0 && is_agg(ins.ty) && lazy.has(ins.dest)) { return; }
             const auto rd = ins.rd;
             const auto ra = ins.ra;
             auto ao = 1;
-            if (ra < 0 && ins.a[0] == '%') { ao = this->allocas.get(ins.a) catch 1; }
+            if (ra < 0 && ins.a[0] == '%') { ao = allocas.get(ins.a) catch 1; }
             if (ra >= 0) {
                 if (rd < 0) {
-                    asm.st(ra, RBP, this->loc(ins.dest), 8)?;
+                    asm.st(ra, RBP, this.loc(ins.dest), 8)?;
                 } else if (rd != ra) {
                     asm.mov_rr(rd, ra)?;
                 }
@@ -1640,14 +1640,14 @@ struct Native {
                 if (rd >= 0) {
                     asm.ld(rd, RBP, ao, 8, false)?;
                 } else {
-                    this->copy(RBP, this->loc(ins.dest), RBP, ao, ins.ty.size)?;
+                    this.copy(RBP, this.loc(ins.dest), RBP, ao, ins.ty.size)?;
                 }
             } else {
-                const auto pb = this->src_reg(R11, this->t_ptr, ins.a, false)?;
+                const auto pb = this.src_reg(R11, t_ptr, ins.a, false)?;
                 if (rd >= 0) {
                     asm.ld(rd, pb, 0, 8, false)?;
                 } else {
-                    this->copy(RBP, this->loc(ins.dest), pb, 0, ins.ty.size)?;
+                    this.copy(RBP, this.loc(ins.dest), pb, 0, ins.ty.size)?;
                 }
             }
             return;
@@ -1655,25 +1655,25 @@ struct Native {
         if (op == "store") {
             const auto ra = ins.ra;
             auto ao = 1;
-            if (ra < 0 && ins.a[0] == '%') { ao = this->allocas.get(ins.a) catch 1; }
+            if (ra < 0 && ins.a[0] == '%') { ao = allocas.get(ins.a) catch 1; }
             if (ra >= 0) {
-                this->load_op(ra, ins.ty2, ins.b, false)?;
+                this.load_op(ra, ins.ty2, ins.b, false)?;
             } else if (ao != 1) {
-                this->put(ins.ty2, ins.b, RBP, ao)?;
+                this.put(ins.ty2, ins.b, RBP, ao)?;
             } else {
-                const auto pb = this->src_reg(R11, this->t_ptr, ins.a, false)?;
-                this->put(ins.ty2, ins.b, pb, 0)?;
+                const auto pb = this.src_reg(R11, t_ptr, ins.a, false)?;
+                this.put(ins.ty2, ins.b, pb, 0)?;
             }
             return;
         }
         if (op == "getelementptr") {
-            const auto acc = this->dreg(ins);
-            this->load_op(acc, this->t_ptr, ins.a, false)?;
+            const auto acc = this.dreg(ins);
+            this.load_op(acc, t_ptr, ins.a, false)?;
             auto t = ins.ty2;
             for (auto [k, ix] : ins.args) {
                 const auto isconst = ix.v[0] != '%';
                 auto esz = t.size;
-                if (k > 0 && t.k == .S) {
+                if (k > 0 && t.k == LK::S) {
                     const auto fi = parse_num(ix.v);
                     const auto o = t.offs.get(fi);
                     if (o != 0) { asm.add_imm(acc, o)?; }
@@ -1688,7 +1688,7 @@ struct Native {
                     const auto n = parse_num(ix.v);
                     if (n != 0) { asm.add_imm(acc, n * esz)?; }
                 } else {
-                    const auto ri = this->src_reg(RCX, ix.ty, ix.v, true)?;
+                    const auto ri = this.src_reg(RCX, ix.ty, ix.v, true)?;
                     if (esz == 1) {
                         asm.add(acc, ri)?;
                     } else {
@@ -1697,34 +1697,34 @@ struct Native {
                     }
                 }
             }
-            this->store_res(ins, acc)?;
+            this.store_res(ins, acc)?;
             return;
         }
         if (op == "extractvalue") {
-            const auto src = this->agg_loc(ins.ty2, ins.a)? + this->elem_off(ins.ty2, ins.n);
+            const auto src = this.agg_loc(ins.ty2, ins.a)? + this.elem_off(ins.ty2, ins.n);
             if (ins.rd >= 0) {
                 asm.ld(ins.rd, RBP, src, 8, false)?;
             } else {
-                this->copy(RBP, this->loc(ins.dest), RBP, src, ins.ty.size)?;
+                this.copy(RBP, this.loc(ins.dest), RBP, src, ins.ty.size)?;
             }
             return;
         }
         if (op == "insertvalue") {
-            const auto d = this->loc(ins.dest);
-            this->put(ins.ty, ins.a, RBP, d)?;
-            this->put(ins.tb, ins.b, RBP, d + this->elem_off(ins.ty, ins.n))?;
+            const auto d = this.loc(ins.dest);
+            this.put(ins.ty, ins.a, RBP, d)?;
+            this.put(ins.tb, ins.b, RBP, d + this.elem_off(ins.ty, ins.n))?;
             return;
         }
         if (op == "icmp") {
-            this->cmp_ins(ins)?;
-            asm.setcc(this->cc_of(ins.pred), RAX)?;
-            this->store_res(ins, RAX)?;
+            this.cmp_ins(ins)?;
+            asm.setcc(this.cc_of(ins.pred), RAX)?;
+            this.store_res(ins, RAX)?;
             return;
         }
         if (op == "fcmp") {
-            const auto dbl = ins.ty2.k == .F64;
-            asm.movq_x_r(0, this->src_reg(RAX, ins.ty2, ins.a, false)?, dbl)?;
-            asm.movq_x_r(1, this->src_reg(RAX, ins.ty2, ins.b, false)?, dbl)?;
+            const auto dbl = ins.ty2.k == LK::F64;
+            asm.movq_x_r(0, this.src_reg(RAX, ins.ty2, ins.a, false)?, dbl)?;
+            asm.movq_x_r(1, this.src_reg(RAX, ins.ty2, ins.b, false)?, dbl)?;
             auto p = -1;
             if (dbl) { p = 0x66; }
             const auto pr = ins.pred;
@@ -1747,42 +1747,42 @@ struct Native {
                     asm.setcc(CC_AE, RAX)?;
                 }
             }
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
             return;
         }
         if (op == "br") {
             if (ins.c.len == 0) {
-                if (ins.l1 != this->next) { asm.jmp(ins.l1)?; }
+                if (ins.l1 != next) { asm.jmp(ins.l1)?; }
                 return;
             }
-            this->load_op(RAX, this->t_i1, ins.c, false)?;
+            this.load_op(RAX, t_i1, ins.c, false)?;
             asm.test(RAX, RAX)?;
-            if (ins.l1 == this->next) {
+            if (ins.l1 == next) {
                 asm.jcc(CC_E, ins.l2)?;
             } else {
                 asm.jcc(CC_NE, ins.l1)?;
-                if (ins.l2 != this->next) { asm.jmp(ins.l2)?; }
+                if (ins.l2 != next) { asm.jmp(ins.l2)?; }
             }
             return;
         }
         if (op == "ret") {
-            if (ins.ty.k != .V) {
+            if (ins.ty.k != LK::V) {
                 if (is_agg(ins.ty)) {
-                    if (this->c_abi && ins.ty.size <= 16) {
+                    if (c_abi && ins.ty.size <= 16) {
                         for (auto wt : ins.ty.fields) {
                             if (wt.size != 8) {
                                 eprintln("native: a C aggregate return must consist of 8-byte words");
                                 return error.CompileFailed;
                             }
                         }
-                        const auto base = this->agg_loc(ins.ty, ins.a)?;
+                        const auto base = this.agg_loc(ins.ty, ins.a)?;
                         auto gi = 0;
                         auto fi = 0;
                         for (auto [i, ft] : ins.ty.fields) {
                             const auto off = base + ins.ty.offs.get(i);
                             asm.ld(R10, RBP, off, 8, false)?;
                             if (is_flt(ft)) {
-                                asm.movq_x_r(fi, R10, ft.k == .F64)?;
+                                asm.movq_x_r(fi, R10, ft.k == LK::F64)?;
                                 fi += 1;
                             } else if (gi == 0) {
                                 asm.mov_rr(RAX, R10)?;
@@ -1793,20 +1793,20 @@ struct Native {
                             }
                         }
                     } else {
-                        asm.ld(R11, RBP, this->sret_slot, 8, false)?;
-                        this->put(ins.ty, ins.a, R11, 0)?;
+                        asm.ld(R11, RBP, sret_slot, 8, false)?;
+                        this.put(ins.ty, ins.a, R11, 0)?;
                         asm.mov_rr(RAX, R11)?;
                     }
                 } else if (is_flt(ins.ty)) {
-                    this->load_op(RAX, ins.ty, ins.a, false)?;
-                    asm.movq_x_r(0, RAX, ins.ty.k == .F64)?;
+                    this.load_op(RAX, ins.ty, ins.a, false)?;
+                    asm.movq_x_r(0, RAX, ins.ty.k == LK::F64)?;
                 } else {
                     auto sgn = false;
-                    if (this->ret_ext == 1) { sgn = true; }
-                    this->load_op(RAX, ins.ty, ins.a, sgn)?;
+                    if (ret_ext == 1) { sgn = true; }
+                    this.load_op(RAX, ins.ty, ins.a, sgn)?;
                 }
             }
-            for (auto sv : this->saved) { asm.ld(sv.reg, RBP, sv.off, 8, false)?; }
+            for (auto sv : saved) { asm.ld(sv.reg, RBP, sv.off, 8, false)?; }
             asm.mov_rr(RSP, RBP)?;
             asm.b(0x5D)?;   // pop rbp
             asm.b(0xC3)?;   // ret
@@ -1817,50 +1817,50 @@ struct Native {
             asm.b(0x0B)?;
             return;
         }
-        if (op == "call") { return this->emit_call(ins); }
+        if (op == "call") { return this.emit_call(ins); }
         if (op == "select") {
-            this->load_op(RAX, ins.ty, ins.a, false)?;
-            this->load_op(RCX, ins.ty, ins.b, false)?;
-            this->load_op(RDX, this->t_i1, ins.c, false)?;
+            this.load_op(RAX, ins.ty, ins.a, false)?;
+            this.load_op(RCX, ins.ty, ins.b, false)?;
+            this.load_op(RDX, t_i1, ins.c, false)?;
             asm.test(RDX, RDX)?;
             asm.cmov(CC_E, RAX, RCX)?;
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
             return;
         }
         if (op == "fneg") {
-            this->load_op(RAX, ins.ty, ins.a, false)?;
-            if (ins.ty.k == .F64) { asm.mov_imm(RCX, 0 - 0x7fffffffffffffff - 1)?; } else { asm.mov_imm(RCX, 0x80000000)?; }
+            this.load_op(RAX, ins.ty, ins.a, false)?;
+            if (ins.ty.k == LK::F64) { asm.mov_imm(RCX, 0 - 0x7fffffffffffffff - 1)?; } else { asm.mov_imm(RCX, 0x80000000)?; }
             asm.xor_(RAX, RCX)?;
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
             return;
         }
-        if (this->emit_cast(ins)?) { return; }
-        this->emit_binop(ins)?;
+        if (this.emit_cast(ins)?) { return; }
+        this.emit_binop(ins)?;
     }
 
     !bool emit_cast(Ins* ins) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto op = ins.op;
         if (op == "trunc" || op == "zext" || op == "ptrtoint" || op == "inttoptr" || op == "bitcast") {
-            const auto acc = this->dreg(ins);
-            this->load_op(acc, ins.ty2, ins.a, false)?;
-            if (ins.ty.k == .I && ins.ty.bits == 1) { asm.alu_imm(4, acc, 1)?; }
-            this->store_res(ins, acc)?;
+            const auto acc = this.dreg(ins);
+            this.load_op(acc, ins.ty2, ins.a, false)?;
+            if (ins.ty.k == LK::I && ins.ty.bits == 1) { asm.alu_imm(4, acc, 1)?; }
+            this.store_res(ins, acc)?;
             return true;
         }
         if (op == "sext") {
-            const auto acc = this->dreg(ins);
-            this->load_op(acc, ins.ty2, ins.a, true)?;
-            this->store_res(ins, acc)?;
+            const auto acc = this.dreg(ins);
+            this.load_op(acc, ins.ty2, ins.a, true)?;
+            this.store_res(ins, acc)?;
             return true;
         }
         if (op == "sitofp" || op == "uitofp") {
-            const auto dbl = ins.ty.k == .F64;
-            this->load_op(RAX, ins.ty2, ins.a, op == "sitofp")?;
+            const auto dbl = ins.ty.k == LK::F64;
+            this.load_op(RAX, ins.ty2, ins.a, op == "sitofp")?;
             if (op == "uitofp" && ins.ty2.bits == 64) {
                 // values >= 2^63: halve (keeping the low bit), convert, double
-                const auto lbig = this->local_label()?;
-                const auto ldone = this->local_label()?;
+                const auto lbig = this.local_label()?;
+                const auto ldone = this.local_label()?;
                 asm.test(RAX, RAX)?;
                 asm.jcc(CC_S, lbig)?;
                 asm.cvtsi2f(dbl, 0, RAX)?;
@@ -1881,16 +1881,16 @@ struct Native {
                 asm.cvtsi2f(dbl, 0, RAX)?;
             }
             asm.movq_r_x(RAX, 0, dbl)?;
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
             return true;
         }
         if (op == "fptosi" || op == "fptoui") {
-            const auto dbl = ins.ty2.k == .F64;
-            this->load_op(RAX, ins.ty2, ins.a, false)?;
+            const auto dbl = ins.ty2.k == LK::F64;
+            this.load_op(RAX, ins.ty2, ins.a, false)?;
             asm.movq_x_r(0, RAX, dbl)?;
             if (op == "fptoui" && ins.ty.bits == 64) {
-                const auto lbig = this->local_label()?;
-                const auto ldone = this->local_label()?;
+                const auto lbig = this.local_label()?;
+                const auto ldone = this.local_label()?;
                 if (dbl) { asm.mov_imm(RCX, 0x43E0000000000000)?; } else { asm.mov_imm(RCX, 0x5F000000)?; }
                 asm.movq_x_r(1, RCX, dbl)?;
                 auto pc = -1;
@@ -1910,64 +1910,64 @@ struct Native {
             } else {
                 asm.cvttf2si(dbl, RAX, 0)?;
             }
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
             return true;
         }
         if (op == "fpext" || op == "fptrunc") {
-            const auto from_dbl = ins.ty2.k == .F64;
-            this->load_op(RAX, ins.ty2, ins.a, false)?;
+            const auto from_dbl = ins.ty2.k == LK::F64;
+            this.load_op(RAX, ins.ty2, ins.a, false)?;
             asm.movq_x_r(0, RAX, from_dbl)?;
             if (op == "fpext") { asm.sse(0xF3, 0x0F5A, 0, 0)?; } else { asm.sse(0xF2, 0x0F5A, 0, 0)?; }
             asm.movq_r_x(RAX, 0, !from_dbl)?;
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
             return true;
         }
         return false;
     }
 
     !str local_label() {
-        this->nlocal += 1;
-        auto b = List<u8>::init(this->a);
-        sprint(&b, ".L{this->nlocal}")?;
+        nlocal += 1;
+        auto b = List<u8>::init(a);
+        sprint(&b, ".L{nlocal}")?;
         return b.slice();
     }
 
     !void emit_binop(Ins* ins) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto op = ins.op;
         const auto t = ins.ty;
         if (is_flt(t)) {
-            const auto dbl = t.k == .F64;
+            const auto dbl = t.k == LK::F64;
             if (op == "frem") {
-                asm.movq_x_r(0, this->src_reg(RAX, t, ins.a, false)?, dbl)?;
-                asm.movq_x_r(1, this->src_reg(RAX, t, ins.b, false)?, dbl)?;
+                asm.movq_x_r(0, this.src_reg(RAX, t, ins.a, false)?, dbl)?;
+                asm.movq_x_r(1, this.src_reg(RAX, t, ins.b, false)?, dbl)?;
                 if (dbl) { asm.call_sym("fmod")?; } else { asm.call_sym("fmodf")?; }
                 asm.movq_r_x(RAX, 0, dbl)?;
-                this->store_res(ins, RAX)?;
+                this.store_res(ins, RAX)?;
                 return;
             }
             auto sop = 0;
-            match op {
+            match (op) {
                 "fadd" => sop = 0x0F58;
                 "fmul" => sop = 0x0F59;
                 "fsub" => sop = 0x0F5C;
                 "fdiv" => sop = 0x0F5E;
             }
             if (sop == 0) { eprintln("native: unsupported float op '{op}'"); return error.CompileFailed; }
-            asm.movq_x_r(0, this->src_reg(RAX, t, ins.a, false)?, dbl)?;
-            asm.movq_x_r(1, this->src_reg(RAX, t, ins.b, false)?, dbl)?;
+            asm.movq_x_r(0, this.src_reg(RAX, t, ins.a, false)?, dbl)?;
+            asm.movq_x_r(1, this.src_reg(RAX, t, ins.b, false)?, dbl)?;
             auto p = 0xF3;
             if (dbl) { p = 0xF2; }
             asm.sse(p, sop, 0, 1)?;
-            const auto acc = this->dreg(ins);
+            const auto acc = this.dreg(ins);
             asm.movq_r_x(acc, 0, dbl)?;
-            this->store_res(ins, acc)?;
+            this.store_res(ins, acc)?;
             return;
         }
         const auto signed = op == "sdiv" || op == "srem" || op == "ashr";
-        const auto acc = this->dreg(ins);
+        const auto acc = this.dreg(ins);
         auto alu = -1;
-        match op {
+        match (op) {
             "add" => alu = 0;
             "or" => alu = 1;
             "and" => alu = 4;
@@ -1975,12 +1975,12 @@ struct Native {
             "xor" => alu = 6;
         }
         if (alu >= 0 || op == "mul") {
-            this->load_op(acc, t, ins.a, false)?;
-            if (this->is_imm(t, ins.b)) {
+            this.load_op(acc, t, ins.a, false)?;
+            if (this.is_imm(t, ins.b)) {
                 if (op == "mul") { asm.imul_rri(acc, acc, parse_num(ins.b))?; } else { asm.alu_imm(alu, acc, parse_num(ins.b))?; }
             } else {
-                const auto rb = this->src_reg(RCX, t, ins.b, false)?;
-                match op {
+                const auto rb = this.src_reg(RCX, t, ins.b, false)?;
+                match (op) {
                     "add" => asm.add(acc, rb)?;
                     "sub" => asm.sub(acc, rb)?;
                     "mul" => asm.imul(acc, rb)?;
@@ -1989,24 +1989,24 @@ struct Native {
                     _ => asm.xor_(acc, rb)?;
                 }
             }
-            this->store_res(ins, acc)?;
+            this.store_res(ins, acc)?;
             return;
         }
-        if ((op == "shl" || op == "lshr" || op == "ashr") && this->is_imm(t, ins.b)) {
-            this->load_op(acc, t, ins.a, signed)?;
+        if ((op == "shl" || op == "lshr" || op == "ashr") && this.is_imm(t, ins.b)) {
+            this.load_op(acc, t, ins.a, signed)?;
             auto n = 4;
             if (op == "lshr") { n = 5; }
             if (op == "ashr") { n = 7; }
             asm.shift_imm(n, acc, parse_num(ins.b) & 63)?;
-            this->store_res(ins, acc)?;
+            this.store_res(ins, acc)?;
             return;
         }
-        if ((op == "sdiv" || op == "srem" || op == "udiv" || op == "urem") && this->is_imm(t, ins.b)) {
+        if ((op == "sdiv" || op == "srem" || op == "udiv" || op == "urem") && this.is_imm(t, ins.b)) {
             const auto c = parse_num(ins.b);
             if (c > 1 && c <= 0x40000000 && (c & (c - 1)) == 0) {
                 auto k = 0;
                 while ((1 << k) < c) { k += 1; }
-                this->load_op(acc, t, ins.a, signed)?;
+                this.load_op(acc, t, ins.a, signed)?;
                 if (op == "udiv") {
                     asm.shift_imm(5, acc, k)?;
                 } else if (op == "urem") {
@@ -2025,14 +2025,14 @@ struct Native {
                     asm.alu_imm(4, RDX, 0 - c)?;
                     asm.sub(acc, RDX)?;
                 }
-                this->store_res(ins, acc)?;
+                this.store_res(ins, acc)?;
                 return;
             }
         }
-        this->load_op(RAX, t, ins.a, signed)?;
-        const auto rb = this->src_reg(RCX, t, ins.b, signed)?;
+        this.load_op(RAX, t, ins.a, signed)?;
+        const auto rb = this.src_reg(RCX, t, ins.b, signed)?;
         if (rb != RCX && (op == "shl" || op == "lshr" || op == "ashr")) { asm.mov_rr(RCX, rb)?; }
-        match op {
+        match (op) {
             "shl" => asm.shift_cl(4, RAX)?;
             "lshr" => asm.shift_cl(5, RAX)?;
             "ashr" => asm.shift_cl(7, RAX)?;
@@ -2051,13 +2051,13 @@ struct Native {
                 return error.CompileFailed;
             }
         }
-        this->store_res(ins, RAX)?;
+        this.store_res(ins, RAX)?;
     }
 
     // ------------------------------------------------------------------ calls
     /// inline asm templates the native backend can encode itself; operands arrive in the C argument registers
     !void emit_asm(str callee, i64 nargs) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         const auto q1 = str_find_byte(callee, '"');
         const auto rest = callee[q1 + 1..];
         const auto q2 = str_find_byte(rest, '"');
@@ -2124,7 +2124,7 @@ struct Native {
     }
 
     !void emit_call(Ins* ins) {
-        const auto asm = &this->obj.text;
+        const auto asm = &obj.text;
         auto callee = ins.callee;
         auto nargs = ins.args.len;
         if (callee == "@llvm.memset.p0.i64") {
@@ -2135,8 +2135,8 @@ struct Native {
         const auto cregs = ins.cabi && is_agg(ins.ty) && ins.ty.size <= 16;
         const auto sret = is_agg(ins.ty) && !cregs;
         // classify
-        auto kind = List<i64>::init(this->a);   // 0 = int reg, 1 = sse reg, 2 = stack
-        auto regno = List<i64>::init(this->a);
+        auto kind = List<i64>::init(a);   // 0 = int reg, 1 = sse reg, 2 = stack
+        auto regno = List<i64>::init(a);
         auto ni = 0;
         if (sret) { ni = 1; }
         auto nf = 0;
@@ -2165,10 +2165,10 @@ struct Native {
             }
         }
         // aggregate constants need memory before we start filling registers
-        auto locs = List<i64>::init(this->a);
+        auto locs = List<i64>::init(a);
         for (auto k : 0..nargs) {
             const auto ar = ins.args.get(k);
-            if (is_agg(ar.ty)) { locs.push(this->agg_loc(ar.ty, ar.v)?)?; } else { locs.push(0)?; }
+            if (is_agg(ar.ty)) { locs.push(this.agg_loc(ar.ty, ar.v)?)?; } else { locs.push(0)?; }
         }
         const auto stack_bytes = align_up(nstack * 8, 16);
         if (stack_bytes > 0) {
@@ -2178,7 +2178,7 @@ struct Native {
         for (auto k : 0..nargs) {
             if (kind.get(k) != 3) { continue; }
             const auto ar = ins.args.get(k);
-            this->load_op(R10, ar.ty, ar.v, false)?;
+            this.load_op(R10, ar.ty, ar.v, false)?;
             for (auto w : 0..(ar.byval.size + 7) / 8) {
                 asm.ld(R11, R10, 8 * w, 8, false)?;
                 asm.st(R11, RSP, 8 * (regno.get(k) + w), 8)?;
@@ -2190,32 +2190,32 @@ struct Native {
             if (is_agg(ar.ty)) {
                 asm.lea(R10, RBP, locs.get(k))?;
             } else {
-                auto sgn = ar.ty.k == .I;
+                auto sgn = ar.ty.k == LK::I;
                 if (ar.ext == 1) { sgn = true; } else if (ar.ext == 2) { sgn = false; }
-                this->load_op(R10, ar.ty, ar.v, sgn)?;
+                this.load_op(R10, ar.ty, ar.v, sgn)?;
             }
             asm.st(R10, RSP, 8 * regno.get(k), 8)?;
         }
         for (auto k : 0..nargs) {
             const auto ar = ins.args.get(k);
             if (kind.get(k) == 1) {
-                this->load_op(R10, ar.ty, ar.v, false)?;
-                asm.movq_x_r(regno.get(k), R10, ar.ty.k == .F64)?;
+                this.load_op(R10, ar.ty, ar.v, false)?;
+                asm.movq_x_r(regno.get(k), R10, ar.ty.k == LK::F64)?;
             } else if (kind.get(k) == 0) {
                 if (is_agg(ar.ty)) {
                     asm.lea(regno.get(k), RBP, locs.get(k))?;
                 } else {
-                    auto sgn = ar.ty.k == .I && ar.ty.bits > 1;
+                    auto sgn = ar.ty.k == LK::I && ar.ty.bits > 1;
                     if (ar.ext == 1) { sgn = true; } else if (ar.ext == 2) { sgn = false; }
-                    this->load_op(regno.get(k), ar.ty, ar.v, sgn)?;
+                    this.load_op(regno.get(k), ar.ty, ar.v, sgn)?;
                 }
             }
         }
-        if (sret) { asm.lea(RDI, RBP, this->loc(ins.dest))?; }
+        if (sret) { asm.lea(RDI, RBP, this.loc(ins.dest))?; }
         if (str_starts_with(callee, "asm ")) {
-            this->emit_asm(callee, nargs)?;
+            this.emit_asm(callee, nargs)?;
         } else if (callee[0] == '%') {
-            this->load_op(R11, this->t_ptr, callee, false)?;
+            this.load_op(R11, t_ptr, callee, false)?;
             if (ins.variadic) { asm.mov_imm(RAX, nf)?; }
             asm.call_reg(R11)?;
         } else {
@@ -2230,7 +2230,7 @@ struct Native {
             // C returns a small struct in RAX/RDX and XMM0/XMM1, one register per eightbyte
             auto gi = 0;
             auto fi = 0;
-            const auto base = this->loc(ins.dest);
+            const auto base = this.loc(ins.dest);
             for (auto [w, ft] : ins.ty.fields) {
                 if (is_flt(ft)) {
                     asm.movq_r_x(R10, fi, true)?;
@@ -2248,9 +2248,9 @@ struct Native {
         }
         if (ins.dest.len > 0 && !sret) {
             if (is_flt(ins.ty)) {
-                asm.movq_r_x(RAX, 0, ins.ty.k == .F64)?;
+                asm.movq_r_x(RAX, 0, ins.ty.k == LK::F64)?;
             }
-            this->store_res(ins, RAX)?;
+            this.store_res(ins, RAX)?;
         }
     }
 }
@@ -2291,10 +2291,10 @@ void native_worker(Pool* p) {
     n.t_i64 = n.int_t(64)?;
     n.byn = List<i64>::init(a);
     n.ivreg = List<i64>::init(a);
-    n.t_ptr = n.basic(.P, 8)?;
-    n.t_void = n.basic(.V, 0)?;
-    n.t_f32 = n.basic(.F32, 4)?;
-    n.t_f64 = n.basic(.F64, 8)?;
+    n.t_ptr = n.basic(LK::P, 8)?;
+    n.t_void = n.basic(LK::V, 0)?;
+    n.t_f32 = n.basic(LK::F32, 4)?;
+    n.t_f64 = n.basic(LK::F64, 8)?;
     return n;
 }
 
@@ -2320,9 +2320,9 @@ i64 f32_bits_of_hex(str s) {
 
 !void Asm::shift_cl_imm1(i64 r) {
     // shr r, 1
-    this->rex(true, 0, r, false)?;
-    this->b(0xD1)?;
-    this->b(0xE8 | (r & 7))?;
+    this.rex(true, 0, r, false)?;
+    this.b(0xD1)?;
+    this.b(0xE8 | (r & 7))?;
 }
 
 /// compile a whole IR module to an ELF object file

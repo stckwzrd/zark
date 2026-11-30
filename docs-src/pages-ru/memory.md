@@ -15,7 +15,7 @@ description: Стек и куча, явный Allocator, c_allocator, FixedBuf, 
 void main() {
     i64[4] local;
     local[0] = 1;
-    println(local, sizeof(u8[256]));
+    println("{local} {sizeof(u8[256])}");
 }
 ```
 
@@ -61,10 +61,10 @@ struct Allocator {
     const auto a = c_allocator();
     const auto xs = a.alloc<i64>(4)?;
     defer a.free(xs);
-    println(xs, xs.len);
+    println("{xs} {xs.len}");
     xs[0] = 10;
     xs[3] = 40;
-    println(xs);
+    println("{xs}");
 }
 ```
 
@@ -91,7 +91,7 @@ struct Node {
     n1.val = 1;
     n1.next = n2;
     n2.val = 2;
-    println(n1.val, n1.next.val, n2.next == null);
+    println("{n1.val} {n1.next.val} {n2.next == null}");
 }
 ```
 
@@ -104,7 +104,7 @@ struct Node {
     const auto copy = a.dup(src[..])?;
     defer a.free(copy);
     src[0] = 72;
-    println(copy, src[..]);
+    println("{copy} {src[..]}");
 }
 ```
 
@@ -117,14 +117,14 @@ void main() {
     u8[64] mem;
     auto fb = FixedBuf::init(mem[..]);
     const auto a = fb.allocator();
-    println(fb.remaining());
+    println("{fb.remaining()}");
     const auto first = a.alloc<u8>(40) catch return;
-    println(first.len, fb.remaining());
+    println("{first.len} {fb.remaining()}");
     const auto second = a.alloc<u8>(40) catch |e| {
         println("не хватило: {e}");
         return;
     };
-    println(second.len);
+    println("{second.len}");
 }
 ```
 
@@ -140,10 +140,10 @@ void main() {
 
     auto list = List<i64>::init(a);
     for (auto i : 0..5) { list.push(i * i)?; }
-    println(list.slice(), fb.remaining());
+    println("{list.slice()} {fb.remaining()}");
 
     fb.reset();
-    println(fb.remaining());
+    println("{fb.remaining()}");
 }
 ```
 
@@ -166,7 +166,7 @@ void main() {
     const auto w2 = a.dup("beta")?;
     words.push(w1)?;
     words.push(w2)?;
-    println(words.slice());
+    println("{words.slice()}");
 
     for (auto i : 0..1000) {
         _ = a.alloc<i64>(100)?;
@@ -195,7 +195,7 @@ struct Config {
     auto arena = Arena::init(c_allocator());
     defer arena.deinit();
     const auto cfg = load(arena.allocator())?;
-    println(cfg.name, cfg.values.slice());
+    println("{cfg.name} {cfg.values.slice()}");
 }
 ```
 
@@ -231,7 +231,7 @@ void count_free(void* ctx, void* p, u64 size) {
     auto list = List<i64>::init(a);
     defer list.deinit();
     for (auto i : 0..20) { list.push(i)?; }
-    println(list.len, stats.count, stats.bytes);
+    println("{list.len} {stats.count} {stats.bytes}");
 }
 ```
 
@@ -249,7 +249,7 @@ i64* bad() {
     return &x;
 }
 
-void main() { println(*bad()); }
+void main() { println("{*bad()}"); }
 ```
 
 После выхода из `bad` стек перезаписывается, и указатель «висел» бы, поэтому компилятор такой код отклоняет. То же с срезом локального массива и с потоком, замыкание которого захватило локальную переменную (см. [указатели, пережившие свою память](#указатели-пережившие-свою-память)). Замыкание, которое вы возвращаете вручную, остаётся на вашей ответственности (см. [замыкания](functions.md#замыкания)).
@@ -264,7 +264,7 @@ void fill(i64[] out) {
 void main() {
     i64[5] buf;
     fill(buf[..]);
-    println(buf);
+    println("{buf}");
 }
 ```
 
@@ -278,7 +278,7 @@ void main() {
     auto p = a.create<i64>() catch return;
     *p = 7;
     a.destroy(p);
-    println(*p);
+    println("{*p}");
 }
 ```
 
@@ -301,7 +301,7 @@ void main() {
     auto buf = a.alloc<u8>(16) catch return;
     a.free(buf);
     buf = a.alloc<u8>(32) catch return;
-    println(buf.len);
+    println("{buf.len}");
     a.free(buf);
 }
 ```
@@ -311,10 +311,10 @@ void main() {
 ```zark run
 struct Conn {
     i64 fd;
-    void close() move { println("closed {this->fd}"); }
+    void close() move { println("closed {fd}"); }
 }
 
-void finish(move Conn* c) { c->close(); }
+void finish(move Conn* c) { c.close(); }
 
 void main() {
     auto c = Conn{ .fd = 7 };
@@ -335,7 +335,7 @@ i64* first_of() {
     return p;
 }
 
-void main() { println(*first_of()); }
+void main() { println("{*first_of()}"); }
 ```
 
 ```zark error
@@ -343,7 +343,7 @@ struct Slot { i64* p; }
 
 void put(Slot* out) {
     i64 x = 1;
-    out->p = &x;
+    out.p = &x;
 }
 
 void main() {
@@ -361,7 +361,7 @@ void main() {
     l.push(1) catch return;
     auto p = l.at(0);
     l.push(2) catch return;
-    println(*p);
+    println("{*p}");
 }
 ```
 
@@ -377,7 +377,7 @@ void main() {
     l.push(2) catch return;
     p = l.at(1);
     *p = 20;
-    println(l.get(0), l.get(1));
+    println("{l.get(0)} {l.get(1)}");
 }
 ```
 

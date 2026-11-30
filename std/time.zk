@@ -38,11 +38,11 @@ struct Stopwatch {
     i64 t0;
 
     static Stopwatch start() { return Stopwatch{ .t0 = mono_ns() }; }
-    void restart() { this->t0 = mono_ns(); }
-    i64 ns() const { return mono_ns() - this->t0; }
-    i64 us() const { return this->ns() / 1000; }
-    i64 ms() const { return this->ns() / 1000000; }
-    f64 seconds() const { return this->ns() as f64 / 1000000000.0; }
+    void restart() { t0 = mono_ns(); }
+    i64 ns() const { return mono_ns() - t0; }
+    i64 us() const { return this.ns() / 1000; }
+    i64 ms() const { return this.ns() / 1000000; }
+    f64 seconds() const { return this.ns() as f64 / 1000000000.0; }
 }
 
 enum Weekday { Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday }
@@ -60,29 +60,29 @@ struct DateTime {
 
     /// seconds since 1970-01-01 UTC
     i64 to_unix() const {
-        return days_from_civil(this->year, this->month, this->day) * 86400 + this->hour * 3600 + this->minute * 60 + this->second - this->offset;
+        return days_from_civil(year, month, day) * 86400 + hour * 3600 + minute * 60 + second - offset;
     }
 
     Weekday weekday() const {
-        const auto d = days_from_civil(this->year, this->month, this->day);
+        const auto d = days_from_civil(year, month, day);
         return ((d % 7 + 11) % 7) as Weekday;
     }
 
     /// 1..366
-    i64 day_of_year() const { return days_from_civil(this->year, this->month, this->day) - days_from_civil(this->year, 1, 1) + 1; }
+    i64 day_of_year() const { return days_from_civil(year, month, day) - days_from_civil(year, 1, 1) + 1; }
 
-    DateTime add_seconds(i64 s) const { return from_unix(this->to_unix() + s, this->offset); }
-    DateTime add_days(i64 d) const { return this->add_seconds(d * 86400); }
+    DateTime add_seconds(i64 s) const { return from_unix(this.to_unix() + s, offset); }
+    DateTime add_days(i64 d) const { return this.add_seconds(d * 86400); }
 
     /// ISO 8601: 2026-11-20T09:43:05Z or ...+01:00; spec "d" prints only the date
     !void fmt(Writer* w, str spec) {
         u8[64] b;
         if (spec == "d") {
-            return w.write(bprint(b[..], "{this->year:04}-{this->month:02}-{this->day:02}")?);
+            return w.write(bprint(b[..], "{year:04}-{month:02}-{day:02}")?);
         }
-        w.write(bprint(b[..], "{this->year:04}-{this->month:02}-{this->day:02}T{this->hour:02}:{this->minute:02}:{this->second:02}")?)?;
-        if (this->offset == 0) { return w.write("Z"); }
-        auto off = this->offset;
+        w.write(bprint(b[..], "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")?)?;
+        if (offset == 0) { return w.write("Z"); }
+        auto off = offset;
         auto sign = "+";
         if (off < 0) { sign = "-"; off = -off; }
         return w.write(bprint(b[..], "{sign}{off / 3600:02}:{off % 3600 / 60:02}")?);
@@ -154,7 +154,7 @@ DateTime now_local() {
 bool is_leap(i64 y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }
 
 i64 days_in_month(i64 y, i64 m) {
-    match m {
+    match (m) {
         2 => { if (is_leap(y)) { return 29; } return 28; }
         4, 6, 9, 11 => return 30;
     }

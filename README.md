@@ -140,9 +140,9 @@ or manually: `cd editors/vscode && npm ci && python3 pack.py && code --install-e
 **Control flow:** `if/else`, `while`, `for (auto i : 0..n)`, `for (auto x : slice)`, `for (auto [i, x] : list)`, `break/continue`, and `match`:
 
 ```zark
-match dir {
-    .North => println("up");
-    .East, .West => println("sideways");
+match (dir) {
+    Dir::North => println("up");
+    Dir::East, Dir::West => println("sideways");
     _ => {}
 }
 ```
@@ -259,7 +259,7 @@ import "std/binary" as binary;
     u8[4] bytes;
     if (f.read(bytes[..])? != 4) { return error.UnexpectedEnd; }
     auto reader = binary::Reader::init(bytes[..]);
-    println("value = {reader.read_uint(4, .Big)?}");
+    println("value = {reader.read_uint(4, binary::Endian::Big)?}");
 }
 ```
 
@@ -290,11 +290,11 @@ import "std/smart" as smart;
     values.push_back(2)?;
     values.push_front(1)?;
     auto it = values.iter();
-    while (it.next()) { println(*it.value()); }
+    while (it.next()) { println("{*it.value()}"); }
 
     auto boxed = smart::Box<i64>::init(a, 42, null)?;
     defer boxed.deinit();
-    println(*boxed.get());
+    println("{*boxed.get()}");
 }
 ```
 

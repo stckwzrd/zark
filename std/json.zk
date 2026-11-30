@@ -22,97 +22,97 @@ struct Value {
     List<Value*> arr;
     List<Member> obj;
 
-    bool is_null() const { return this->kind is .Null; }
-    bool is_object() const { return this->kind is .Object; }
-    bool is_array() const { return this->kind is .Array; }
+    bool is_null() const { return kind is Kind::Null; }
+    bool is_object() const { return kind is Kind::Object; }
+    bool is_array() const { return kind is Kind::Array; }
 
     /// a member of an object, or the null value
     Value* get(str key) {
-        if (this->kind is .Object) {
-            for (auto m : this->obj) { if (m.key == key) { return m.value; } }
+        if (kind is Kind::Object) {
+            for (auto m : obj) { if (m.key == key) { return m.value; } }
         }
         return &NULL_VALUE;
     }
 
     bool has(str key) {
-        if (this->kind is .Object) {
-            for (auto m : this->obj) { if (m.key == key) { return true; } }
+        if (kind is Kind::Object) {
+            for (auto m : obj) { if (m.key == key) { return true; } }
         }
         return false;
     }
 
     /// an element of an array, or the null value
     Value* at(i64 i) {
-        if (this->kind is .Array && i >= 0 && i < this->arr.len) { return this->arr.get(i); }
+        if (kind is Kind::Array && i >= 0 && i < arr.len) { return arr.get(i); }
         return &NULL_VALUE;
     }
 
     /// elements of an array or members' count of an object
     i64 len() {
-        if (this->kind is .Array) { return this->arr.len; }
-        if (this->kind is .Object) { return this->obj.len; }
+        if (kind is Kind::Array) { return arr.len; }
+        if (kind is Kind::Object) { return obj.len; }
         return 0;
     }
 
     /// the elements of an array (empty for anything else)
     Value*[] items() {
-        if (this->kind is .Array) { return this->arr.slice(); }
-        return this->arr.items[0..0];
+        if (kind is Kind::Array) { return arr.slice(); }
+        return arr.items[0..0];
     }
 
     /// the members of an object, in input order (empty for anything else)
     Member[] members() {
-        if (this->kind is .Object) { return this->obj.slice(); }
-        return this->obj.items[0..0];
+        if (kind is Kind::Object) { return obj.slice(); }
+        return obj.items[0..0];
     }
 
     !str as_str() {
-        if (this->kind is .String) { return this->text; }
+        if (kind is Kind::String) { return text; }
         return error.NotAString;
     }
 
     !f64 as_f64() {
-        if (this->kind is .Number) { return this->num; }
+        if (kind is Kind::Number) { return num; }
         return error.NotANumber;
     }
 
     /// integers are read from the literal, so values above 2^53 stay exact
     !i64 as_i64() {
-        if (!(this->kind is .Number)) { return error.NotANumber; }
-        return parse_int(this->text) catch {
-            const auto f = this->num;
+        if (!(kind is Kind::Number)) { return error.NotANumber; }
+        return parse_int(text) catch {
+            const auto f = num;
             if (f != floor(f)) { return error.NotAnInteger; }
             return f as i64;
         };
     }
 
     !bool as_bool() {
-        if (this->kind is .Bool) { return this->b; }
+        if (kind is Kind::Bool) { return b; }
         return error.NotABool;
     }
 
-    str str_or(str d) { return this->as_str() catch d; }
-    i64 int_or(i64 d) { return this->as_i64() catch d; }
-    f64 f64_or(f64 d) { return this->as_f64() catch d; }
-    bool bool_or(bool d) { return this->as_bool() catch d; }
+    str str_or(str d) { return this.as_str() catch d; }
+    i64 int_or(i64 d) { return this.as_i64() catch d; }
+    f64 f64_or(f64 d) { return this.as_f64() catch d; }
+    bool bool_or(bool d) { return this.as_bool() catch d; }
 
     // ---- building ----
 
     /// sets or replaces a member of an object
     !void set(str key, Value* v) {
-        if (!(this->kind is .Object)) { return error.NotAnObject; }
-        for (auto i : 0..this->obj.len) {
-            if (this->obj.items[i].key == key) {
-                this->obj.items[i].value = v;
+        if (!(kind is Kind::Object)) { return error.NotAnObject; }
+        for (auto i : 0..obj.len) {
+            if (obj.items[i].key == key) {
+                obj.items[i].value = v;
                 return;
             }
         }
-        this->obj.push(Member{ .key = key, .value = v })?;
+        obj.push(Member{ .key = key, .value = v })?;
     }
 
     !void push(Value* v) {
-        if (!(this->kind is .Array)) { return error.NotAnArray; }
-        this->arr.push(v)?;
+        if (!(kind is Kind::Array)) { return error.NotAnArray; }
+        arr.push(v)?;
     }
 
     /// println(*v) prints compact JSON, "{*v:p}" prints it indented
@@ -169,7 +169,7 @@ struct ParseError {
 
     !void fmt(Writer* w, str spec) {
         u8[160] b;
-        return w.write(bprint(b[..], "{this->line}:{this->col}: {this->msg}")?);
+        return w.write(bprint(b[..], "{line}:{col}: {msg}")?);
     }
 }
 
@@ -183,167 +183,167 @@ struct JsonParser {
     !void fail(str msg) {
         auto line = 1;
         auto col = 1;
-        for (auto c : this->s[0..min(this->i, this->s.len)]) {
+        for (auto c : s[0..min(i, s.len)]) {
             if (c == '\n') { line += 1; col = 1; } else { col += 1; }
         }
-        if (this->err != null) { *this->err = ParseError{ .line = line, .col = col, .msg = msg }; }
+        if (err != null) { *err = ParseError{ .line = line, .col = col, .msg = msg }; }
         return error.InvalidJson;
     }
 
     void ws() {
-        while (this->i < this->s.len) {
-            const auto c = this->s[this->i];
+        while (i < s.len) {
+            const auto c = s[i];
             if (c != ' ' && c != '\n' && c != '\t' && c != '\r') { return; }
-            this->i += 1;
+            i += 1;
         }
     }
 
     bool lit(str word) {
-        if (this->i + word.len <= this->s.len && this->s[this->i..this->i + word.len] == word) {
-            this->i += word.len;
+        if (i + word.len <= s.len && s[i..i + word.len] == word) {
+            i += word.len;
             return true;
         }
         return false;
     }
 
     !Value* value() {
-        this->ws();
-        if (this->i >= this->s.len) { this->fail("unexpected end of input")?; }
-        const auto c = this->s[this->i];
-        if (c == '{') { return this->object(); }
-        if (c == '[') { return this->array(); }
+        this.ws();
+        if (i >= s.len) { this.fail("unexpected end of input")?; }
+        const auto c = s[i];
+        if (c == '{') { return this.object(); }
+        if (c == '[') { return this.array(); }
         if (c == '"') {
-            const auto v = make(this->a, Kind::String)?;
-            v.text = this->string()?;
+            const auto v = make(a, Kind::String)?;
+            v.text = this.string()?;
             return v;
         }
-        if (c == '-' || is_digit(c)) { return this->number(); }
-        if (this->lit("true")) { return boolean(this->a, true); }
-        if (this->lit("false")) { return boolean(this->a, false); }
-        if (this->lit("null")) { return make(this->a, Kind::Null); }
-        this->fail("unexpected character")?;
+        if (c == '-' || is_digit(c)) { return this.number(); }
+        if (this.lit("true")) { return boolean(a, true); }
+        if (this.lit("false")) { return boolean(a, false); }
+        if (this.lit("null")) { return make(a, Kind::Null); }
+        this.fail("unexpected character")?;
         return error.InvalidJson;
     }
 
     !Value* object() {
-        this->depth += 1;
-        if (this->depth > 512) { this->fail("nesting is too deep")?; }
-        this->i += 1;
-        const auto v = make(this->a, Kind::Object)?;
-        this->ws();
-        if (this->i < this->s.len && this->s[this->i] == '}') {
-            this->i += 1;
-            this->depth -= 1;
+        depth += 1;
+        if (depth > 512) { this.fail("nesting is too deep")?; }
+        i += 1;
+        const auto v = make(a, Kind::Object)?;
+        this.ws();
+        if (i < s.len && s[i] == '}') {
+            i += 1;
+            depth -= 1;
             return v;
         }
         while (true) {
-            this->ws();
-            if (this->i >= this->s.len || this->s[this->i] != '"') { this->fail("expected a string key")?; }
-            const auto key = this->string()?;
-            this->ws();
-            if (this->i >= this->s.len || this->s[this->i] != ':') { this->fail("expected ':'")?; }
-            this->i += 1;
-            const auto item = this->value()?;
+            this.ws();
+            if (i >= s.len || s[i] != '"') { this.fail("expected a string key")?; }
+            const auto key = this.string()?;
+            this.ws();
+            if (i >= s.len || s[i] != ':') { this.fail("expected ':'")?; }
+            i += 1;
+            const auto item = this.value()?;
             v.obj.push(Member{ .key = key, .value = item })?;
-            this->ws();
-            if (this->i < this->s.len && this->s[this->i] == ',') { this->i += 1; continue; }
-            if (this->i < this->s.len && this->s[this->i] == '}') { this->i += 1; break; }
-            this->fail("expected ',' or '}'")?;
+            this.ws();
+            if (i < s.len && s[i] == ',') { i += 1; continue; }
+            if (i < s.len && s[i] == '}') { i += 1; break; }
+            this.fail("expected ',' or '}'")?;
         }
-        this->depth -= 1;
+        depth -= 1;
         return v;
     }
 
     !Value* array() {
-        this->depth += 1;
-        if (this->depth > 512) { this->fail("nesting is too deep")?; }
-        this->i += 1;
-        const auto v = make(this->a, Kind::Array)?;
-        this->ws();
-        if (this->i < this->s.len && this->s[this->i] == ']') {
-            this->i += 1;
-            this->depth -= 1;
+        depth += 1;
+        if (depth > 512) { this.fail("nesting is too deep")?; }
+        i += 1;
+        const auto v = make(a, Kind::Array)?;
+        this.ws();
+        if (i < s.len && s[i] == ']') {
+            i += 1;
+            depth -= 1;
             return v;
         }
         while (true) {
-            v.arr.push(this->value()?)?;
-            this->ws();
-            if (this->i < this->s.len && this->s[this->i] == ',') { this->i += 1; continue; }
-            if (this->i < this->s.len && this->s[this->i] == ']') { this->i += 1; break; }
-            this->fail("expected ',' or ']'")?;
+            v.arr.push(this.value()?)?;
+            this.ws();
+            if (i < s.len && s[i] == ',') { i += 1; continue; }
+            if (i < s.len && s[i] == ']') { i += 1; break; }
+            this.fail("expected ',' or ']'")?;
         }
-        this->depth -= 1;
+        depth -= 1;
         return v;
     }
 
     !Value* number() {
-        const auto start = this->i;
-        if (this->s[this->i] == '-') { this->i += 1; }
-        if (this->i >= this->s.len || !is_digit(this->s[this->i])) { this->fail("invalid number")?; }
-        if (this->s[this->i] == '0' && this->i + 1 < this->s.len && is_digit(this->s[this->i + 1])) { this->fail("leading zeros are not allowed")?; }
-        while (this->i < this->s.len && is_digit(this->s[this->i])) { this->i += 1; }
-        if (this->i < this->s.len && this->s[this->i] == '.') {
-            this->i += 1;
-            if (this->i >= this->s.len || !is_digit(this->s[this->i])) { this->fail("digits expected after '.'")?; }
-            while (this->i < this->s.len && is_digit(this->s[this->i])) { this->i += 1; }
+        const auto start = i;
+        if (s[i] == '-') { i += 1; }
+        if (i >= s.len || !is_digit(s[i])) { this.fail("invalid number")?; }
+        if (s[i] == '0' && i + 1 < s.len && is_digit(s[i + 1])) { this.fail("leading zeros are not allowed")?; }
+        while (i < s.len && is_digit(s[i])) { i += 1; }
+        if (i < s.len && s[i] == '.') {
+            i += 1;
+            if (i >= s.len || !is_digit(s[i])) { this.fail("digits expected after '.'")?; }
+            while (i < s.len && is_digit(s[i])) { i += 1; }
         }
-        if (this->i < this->s.len && (this->s[this->i] == 'e' || this->s[this->i] == 'E')) {
-            this->i += 1;
-            if (this->i < this->s.len && (this->s[this->i] == '+' || this->s[this->i] == '-')) { this->i += 1; }
-            if (this->i >= this->s.len || !is_digit(this->s[this->i])) { this->fail("digits expected in the exponent")?; }
-            while (this->i < this->s.len && is_digit(this->s[this->i])) { this->i += 1; }
+        if (i < s.len && (s[i] == 'e' || s[i] == 'E')) {
+            i += 1;
+            if (i < s.len && (s[i] == '+' || s[i] == '-')) { i += 1; }
+            if (i >= s.len || !is_digit(s[i])) { this.fail("digits expected in the exponent")?; }
+            while (i < s.len && is_digit(s[i])) { i += 1; }
         }
-        const auto v = make(this->a, Kind::Number)?;
-        v.text = this->s[start..this->i];
+        const auto v = make(a, Kind::Number)?;
+        v.text = s[start..i];
         v.num = parse_float(v.text) catch 0.0;
         return v;
     }
 
     !u32 hex4() {
-        if (this->i + 4 > this->s.len) { this->fail("bad \\u escape")?; }
+        if (i + 4 > s.len) { this.fail("bad \\u escape")?; }
         auto v = 0 as u32;
-        for (auto c : this->s[this->i..this->i + 4]) {
+        for (auto c : s[i..i + 4]) {
             v = v << 4;
             if (is_digit(c)) { v |= (c - '0') as u32; }
             else if (c >= 'a' && c <= 'f') { v |= (c - 'a' + 10) as u32; }
             else if (c >= 'A' && c <= 'F') { v |= (c - 'A' + 10) as u32; }
-            else { this->fail("bad \\u escape")?; }
+            else { this.fail("bad \\u escape")?; }
         }
-        this->i += 4;
+        i += 4;
         return v;
     }
 
     /// a string starting at the opening quote; no copy when it has no escapes
     !str string() {
-        this->i += 1;
-        const auto start = this->i;
-        while (this->i < this->s.len) {
-            const auto c = this->s[this->i];
+        i += 1;
+        const auto start = i;
+        while (i < s.len) {
+            const auto c = s[i];
             if (c == '"') {
-                this->i += 1;
-                return this->s[start..this->i - 1];
+                i += 1;
+                return s[start..i - 1];
             }
             if (c == '\\') { break; }
-            if (c < 0x20) { this->fail("control character in string")?; }
-            this->i += 1;
+            if (c < 0x20) { this.fail("control character in string")?; }
+            i += 1;
         }
-        auto out = List<u8>::init(this->a);
+        auto out = List<u8>::init(a);
         errdefer out.deinit();
-        out.append(this->s[start..this->i])?;
+        out.append(s[start..i])?;
         while (true) {
-            if (this->i >= this->s.len) { this->fail("unterminated string")?; }
-            const auto c = this->s[this->i];
-            this->i += 1;
+            if (i >= s.len) { this.fail("unterminated string")?; }
+            const auto c = s[i];
+            i += 1;
             if (c == '"') { break; }
-            if (c < 0x20) { this->fail("control character in string")?; }
+            if (c < 0x20) { this.fail("control character in string")?; }
             if (c != '\\') {
                 out.push(c)?;
                 continue;
             }
-            if (this->i >= this->s.len) { this->fail("unterminated string")?; }
-            const auto e = this->s[this->i];
-            this->i += 1;
-            match e {
+            if (i >= s.len) { this.fail("unterminated string")?; }
+            const auto e = s[i];
+            i += 1;
+            match (e) {
                 '"' => out.push('"')?;
                 '\\' => out.push('\\')?;
                 '/' => out.push('/')?;
@@ -353,19 +353,19 @@ struct JsonParser {
                 'r' => out.push('\r')?;
                 't' => out.push('\t')?;
                 'u' => {
-                    auto cp = this->hex4()?;
+                    auto cp = this.hex4()?;
                     if (cp >= 0xd800 && cp <= 0xdbff) {
-                        if (!this->lit("\\u")) { this->fail("lone surrogate")?; }
-                        const auto lo = this->hex4()?;
-                        if (lo < 0xdc00 || lo > 0xdfff) { this->fail("bad surrogate pair")?; }
+                        if (!this.lit("\\u")) { this.fail("lone surrogate")?; }
+                        const auto lo = this.hex4()?;
+                        if (lo < 0xdc00 || lo > 0xdfff) { this.fail("bad surrogate pair")?; }
                         cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
                     } else if (cp >= 0xdc00 && cp <= 0xdfff) {
-                        this->fail("lone surrogate")?;
+                        this.fail("lone surrogate")?;
                     }
                     u8[4] b;
                     out.append(utf8_encode(b[..], cp)?)?;
                 }
-                _ => this->fail("unknown escape")?;
+                _ => this.fail("unknown escape")?;
             }
         }
         return out.take();
@@ -424,12 +424,12 @@ struct JsonParser {
 }
 
 !void write_value(Writer* w, Value* v, bool pretty, i64 depth) {
-    match v.kind {
-        .Null => return w.write("null");
-        .Bool => { if (v.b) { return w.write("true"); } return w.write("false"); }
-        .Number => return write_number(w, v);
-        .String => return write_string(w, v.text);
-        .Array => {
+    match (v.kind) {
+        Kind::Null => return w.write("null");
+        Kind::Bool => { if (v.b) { return w.write("true"); } return w.write("false"); }
+        Kind::Number => return write_number(w, v);
+        Kind::String => return write_string(w, v.text);
+        Kind::Array => {
             if (v.arr.len == 0) { return w.write("[]"); }
             w.write("[")?;
             for (auto [i, x] : v.arr) {
@@ -440,7 +440,7 @@ struct JsonParser {
             if (pretty) { indent(w, depth)?; }
             return w.write("]");
         }
-        .Object => {
+        Kind::Object => {
             if (v.obj.len == 0) { return w.write("{{}"); }
             w.write("{{")?;
             for (auto [i, m] : v.obj) {
@@ -483,40 +483,40 @@ struct Builder {
     }
 
     !void sep() {
-        if (this->after_key) {
-            this->after_key = false;
+        if (after_key) {
+            after_key = false;
             return;
         }
-        if (this->first[this->depth] == 0) { this->out.push(',')?; }
-        this->first[this->depth] = 0;
+        if (first[depth] == 0) { out.push(',')?; }
+        first[depth] = 0;
     }
 
     !void open(u8 c) {
-        this->sep()?;
-        this->out.push(c)?;
-        if (this->depth >= 63) { return error.TooDeep; }
-        this->depth += 1;
-        this->first[this->depth] = 1;
+        this.sep()?;
+        out.push(c)?;
+        if (depth >= 63) { return error.TooDeep; }
+        depth += 1;
+        first[depth] = 1;
     }
 
-    !void begin_object() { return this->open('{'); }
-    !void begin_array() { return this->open('['); }
+    !void begin_object() { return this.open('{'); }
+    !void begin_array() { return this.open('['); }
 
-    !void end_object() { return this->end(); }
-    !void end_array() { return this->end(); }
+    !void end_object() { return this.end(); }
+    !void end_array() { return this.end(); }
 
     /// closes the innermost object or array
     !void end() {
-        if (this->depth == 0) { return error.NothingOpen; }
-        this->depth -= 1;
+        if (depth == 0) { return error.NothingOpen; }
+        depth -= 1;
         auto opener = '{';
-        auto i = this->out.len - 1;
+        auto i = out.len - 1;
         auto level = 0;
         // find what we are closing: scan back for the matching unclosed bracket
         auto in_str = false;
         while (i >= 0) {
-            const auto c = this->out.items[i];
-            if (c == '"' && (i == 0 || this->out.items[i - 1] != '\\')) { in_str = !in_str; }
+            const auto c = out.items[i];
+            if (c == '"' && (i == 0 || out.items[i - 1] != '\\')) { in_str = !in_str; }
             if (!in_str) {
                 if (c == '}' || c == ']') { level += 1; }
                 if (c == '{' || c == '[') {
@@ -526,51 +526,51 @@ struct Builder {
             }
             i -= 1;
         }
-        if (opener == '{') { return this->out.push('}'); }
-        return this->out.push(']');
+        if (opener == '{') { return out.push('}'); }
+        return out.push(']');
     }
 
     !void key(str k) {
-        this->sep()?;
-        auto w = Writer{ .ctx = this->out as *void, .write_fn = list_write };
+        this.sep()?;
+        auto w = Writer{ .ctx = out as *void, .write_fn = list_write };
         write_string(&w, k)?;
-        this->out.push(':')?;
-        this->after_key = true;
+        out.push(':')?;
+        after_key = true;
     }
 
     !void string(str s) {
-        this->sep()?;
-        auto w = Writer{ .ctx = this->out as *void, .write_fn = list_write };
+        this.sep()?;
+        auto w = Writer{ .ctx = out as *void, .write_fn = list_write };
         return write_string(&w, s);
     }
 
     !void integer(i64 n) {
-        this->sep()?;
-        return sprint(this->out, "{n}");
+        this.sep()?;
+        return sprint(out, "{n}");
     }
 
     !void number(f64 f) {
-        this->sep()?;
+        this.sep()?;
         auto v = Value{ .kind = Kind::Number, .num = f };
-        auto w = Writer{ .ctx = this->out as *void, .write_fn = list_write };
+        auto w = Writer{ .ctx = out as *void, .write_fn = list_write };
         return write_number(&w, &v);
     }
 
     !void boolean(bool x) {
-        this->sep()?;
-        if (x) { return this->out.append("true"); }
-        return this->out.append("false");
+        this.sep()?;
+        if (x) { return out.append("true"); }
+        return out.append("false");
     }
 
     !void null_value() {
-        this->sep()?;
-        return this->out.append("null");
+        this.sep()?;
+        return out.append("null");
     }
 
     /// a tree as one value
     !void value(Value* v) {
-        this->sep()?;
-        auto w = Writer{ .ctx = this->out as *void, .write_fn = list_write };
+        this.sep()?;
+        auto w = Writer{ .ctx = out as *void, .write_fn = list_write };
         return write_value(&w, v, false, 0);
     }
 }

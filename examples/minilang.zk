@@ -20,101 +20,101 @@ struct P {
     Allocator a;
 
     void skip_ws() {
-        while (this->i < this->src.len && (this->src[this->i] == ' ' || this->src[this->i] == '\n')) { this->i += 1; }
+        while (i < src.len && (src[i] == ' ' || src[i] == '\n')) { i += 1; }
     }
     u8 peek() {
-        this->skip_ws();
-        if (this->i < this->src.len) { return this->src[this->i]; }
+        this.skip_ws();
+        if (i < src.len) { return src[i]; }
         return 0;
     }
     bool eat(u8 c) {
-        if (this->peek() == c) { this->i += 1; return true; }
+        if (this.peek() == c) { i += 1; return true; }
         return false;
     }
     !void expect(u8 c) {
-        if (!this->eat(c)) {
-            eprintln("parse error at {this->i}: expected '{c as i64}'");
+        if (!this.eat(c)) {
+            eprintln("parse error at {i}: expected '{c as i64}'");
             return error.Parse;
         }
     }
     !str ident() {
-        this->skip_ws();
-        const auto start = this->i;
-        while (this->i < this->src.len && (is_alnum(this->src[this->i]) || this->src[this->i] == '_')) { this->i += 1; }
-        if (start == this->i) { return error.Parse; }
-        return this->src[start..this->i];
+        this.skip_ws();
+        const auto start = i;
+        while (i < src.len && (is_alnum(src[i]) || src[i] == '_')) { i += 1; }
+        if (start == i) { return error.Parse; }
+        return src[start..i];
     }
     bool keyword(str kw) {
-        this->skip_ws();
-        if (str_starts_with(this->src[this->i..], kw)) {
-            this->i += kw.len;
+        this.skip_ws();
+        if (str_starts_with(src[i..], kw)) {
+            i += kw.len;
             return true;
         }
         return false;
     }
     !Node* node(Node n) {
-        const auto p = this->a.create<Node>()?;
+        const auto p = a.create<Node>()?;
         *p = n;
         return p;
     }
 
     !Node* primary() {
-        const auto c = this->peek();
+        const auto c = this.peek();
         if (c == '(') {
-            this->i += 1;
-            const auto e = this->expr()?;
-            this->expect(')')?;
+            i += 1;
+            const auto e = this.expr()?;
+            this.expect(')')?;
             return e;
         }
         if (is_digit(c)) {
             auto v = 0;
-            while (this->i < this->src.len && is_digit(this->src[this->i])) {
-                v = v * 10 + (this->src[this->i] - '0') as i64;
-                this->i += 1;
+            while (i < src.len && is_digit(src[i])) {
+                v = v * 10 + (src[i] - '0') as i64;
+                i += 1;
             }
-            return this->node(.Num(v));
+            return this.node(Node::Num(v));
         }
-        if (this->keyword("if ")) {
-            const auto cond = this->expr()?;
-            if (!this->keyword("then")) { return error.Parse; }
-            const auto t = this->expr()?;
-            if (!this->keyword("else")) { return error.Parse; }
-            const auto e = this->expr()?;
-            return this->node(.If(IfNode{ .cond = cond, .then = t, .els = e }));
+        if (this.keyword("if ")) {
+            const auto cond = this.expr()?;
+            if (!this.keyword("then")) { return error.Parse; }
+            const auto t = this.expr()?;
+            if (!this.keyword("else")) { return error.Parse; }
+            const auto e = this.expr()?;
+            return this.node(Node::If(IfNode{ .cond = cond, .then = t, .els = e }));
         }
-        const auto name = this->ident()?;
-        if (this->eat('(')) {
-            auto args = List<Node*>::init(this->a);
-            if (!this->eat(')')) {
+        const auto name = this.ident()?;
+        if (this.eat('(')) {
+            auto args = List<Node*>::init(a);
+            if (!this.eat(')')) {
                 while (true) {
-                    args.push(this->expr()?)?;
-                    if (this->eat(')')) { break; }
-                    this->expect(',')?;
+                    args.push(this.expr()?)?;
+                    if (this.eat(')')) { break; }
+                    this.expect(',')?;
                 }
             }
-            return this->node(.Call(CallNode{ .name = name, .args = args }));
+            return this.node(Node::Call(CallNode{ .name = name, .args = args }));
         }
-        return this->node(.Var(name));
+        return this.node(Node::Var(name));
     }
 
     !Node* term() {
-        auto l = this->primary()?;
-        while (this->peek() == '*' || this->peek() == '/') {
-            const auto op = this->src[this->i];
-            this->i += 1;
-            const auto r = this->primary()?;
-            l = this->node(.Bin(BinOp{ .op = op, .l = l, .r = r }))?;
+        auto l = this.primary()?;
+        while (this.peek() == '*' || this.peek() == '/') {
+            const auto op = src[i];
+            i += 1;
+            const auto r = this.primary()?;
+            l = this.node(Node::Bin(BinOp{ .op = op, .l = l, .r = r }))?;
         }
         return l;
     }
 
     !Node* expr() {
-        auto l = this->term()?;
-        while (this->peek() == '+' || this->peek() == '-' || this->peek() == '<') {
-            const auto op = this->src[this->i];
-            this->i += 1;
-            const auto r = this->term()?;
-            l = this->node(.Bin(BinOp{ .op = op, .l = l, .r = r }))?;
+        auto l = this.term()?;
+        while (this.peek() == '+' || this.peek() == '-' || this.peek() == '<') {
+            const auto op = src[i];
+            i += 1;
+            const auto r = this.term()?;
+            l = this.node(Node::Bin(BinOp{ .op = op, .l = l, .r = r }))?;
         }
         return l;
     }
@@ -126,19 +126,19 @@ struct Interp {
     Allocator a;
 
     !i64 eval(Node* n, Map<i64>*env) {
-        match *n {
-            .Num(v) => return v;
-            .Var(name) => {
+        match (*n) {
+            Node::Num(v) => return v;
+            Node::Var(name) => {
                 if (env.has(name)) { return env.get(name); }
-                return this->globals.get(name) catch |e| {
+                return globals.get(name) catch |e| {
                     eprintln("undefined variable '{name}'");
                     return e;
                 }
             }
-            .Bin(b) => {
-                const auto x = this->eval(b.l, env)?;
-                const auto y = this->eval(b.r, env)?;
-                match b.op {
+            Node::Bin(b) => {
+                const auto x = this.eval(b.l, env)?;
+                const auto y = this.eval(b.r, env)?;
+                match (b.op) {
                     '+' => return x + y;
                     '-' => return x - y;
                     '*' => return x * y;
@@ -150,39 +150,39 @@ struct Interp {
                 }
                 return error.BadOp;
             }
-            .If(f) => {
-                if (this->eval(f.cond, env)? != 0) { return this->eval(f.then, env); }
-                return this->eval(f.els, env);
+            Node::If(f) => {
+                if (this.eval(f.cond, env)? != 0) { return this.eval(f.then, env); }
+                return this.eval(f.els, env);
             }
-            .Call(c) => {
-                const auto def = this->fns.get(c.name)?;
+            Node::Call(c) => {
+                const auto def = fns.get(c.name)?;
                 if (def.params.len != c.args.len) { return error.Arity; }
-                auto local = Map<i64>::init(this->a);
+                auto local = Map<i64>::init(a);
                 defer local.deinit();
-                for (auto [i, p] : def.params) { local.put(p, this->eval(c.args.get(i), env)?)?; }
-                return this->eval(def.body, &local);
+                for (auto [i, p] : def.params) { local.put(p, this.eval(c.args.get(i), env)?)?; }
+                return this.eval(def.body, &local);
             }
         }
         return error.Unreachable;
     }
 
     !void run(str src) {
-        auto p = P{ .src = src, .i = 0, .a = this->a };
-        auto empty = Map<i64>::init(this->a);
+        auto p = P{ .src = src, .i = 0, .a = a };
+        auto empty = Map<i64>::init(a);
         while (p.peek() != 0) {
             if (p.keyword("let ")) {
                 const auto name = p.ident()?;
                 p.expect('=')?;
                 const auto e = p.expr()?;
-                this->globals.put(name, this->eval(e, &empty)?)?;
+                globals.put(name, this.eval(e, &empty)?)?;
             } else if (p.keyword("print ")) {
                 const auto e = p.expr()?;
-                println(this->eval(e, &empty)?);
+                println("{this.eval(e, &empty)?}");
             } else if (p.keyword("fn ")) {
                 const auto name = p.ident()?;
                 p.expect('(')?;
-                const auto def = this->a.create<FnDef>()?;
-                def.params = List<str>::init(this->a);
+                const auto def = a.create<FnDef>()?;
+                def.params = List<str>::init(a);
                 if (!p.eat(')')) {
                     while (true) {
                         def.params.push(p.ident()?)?;
@@ -192,7 +192,7 @@ struct Interp {
                 }
                 p.expect('=')?;
                 def.body = p.expr()?;
-                this->fns.put(name, def)?;
+                fns.put(name, def)?;
             } else {
                 eprintln("unknown statement at {p.i}");
                 return error.Parse;

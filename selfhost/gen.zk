@@ -184,49 +184,49 @@ struct Gen {
     Type* t_null;
     Type* t_ptr_u8;
 
-    List<u8> sb() { return List<u8>::init(this->a); }
+    List<u8> sb() { return List<u8>::init(a); }
 
     !Env new_env() {
-        const auto m = this->a.create<Map<Type*>> ()?;
-        *m = Map<Type*>::init(this->a);
+        const auto m = a.create<Map<Type*>> ()?;
+        *m = Map<Type*>::init(a);
         return m;
     }
 
     !Env copy_env(Env e) {
-        const auto m = this->new_env()?;
+        const auto m = this.new_env()?;
         for (auto en : e.entries) { if (en.used) { m.put(en.key, en.value)?; } }
         return m;
     }
 
     !Type* mk(TK k) {
-        const auto t = this->a.create<Type>()?;
+        const auto t = a.create<Type>()?;
         t.k = k;
         return t;
     }
     !Type* mk_int(i64 bits, bool signed) {
-        const auto t = this->mk(.Int)?;
+        const auto t = this.mk(TK::Int)?;
         t.bits = bits;
         t.signed = signed;
         return t;
     }
     !Type* mk_elem(TK k, Type* elem) {
-        const auto t = this->mk(k)?;
+        const auto t = this.mk(k)?;
         t.elem = elem;
         return t;
     }
 
     void err(i64 line) {
-        eprint("{this->file}:{line}: error: ");
-        this->pend_file = this->file;
-        this->pend_line = line;
-        this->pend_off = -1;
-        if (line == this->at_line) { this->pend_off = this->at_off; }
-        this->has_pend = true;
+        eprint("{file}:{line}: error: ");
+        pend_file = file;
+        pend_line = line;
+        pend_off = -1;
+        if (line == at_line) { pend_off = at_off; }
+        has_pend = true;
     }
 
     List<str> method_names(str rname) {
-        auto out = List<str>::init(this->a);
-        for (auto e : this->methods.entries) {
+        auto out = List<str>::init(a);
+        for (auto e : methods.entries) {
             if (!e.used) { continue; }
             const auto f = e.value;
             if (f.receiver == rname) { out.push(f.name) catch return out; }
@@ -237,120 +237,120 @@ struct Gen {
     str hint(str name, List<str> cands) {
         const auto c = closest(name, cands);
         if (c.len == 0) { return ""; }
-        auto b = this->sb();
+        auto b = this.sb();
         sprint(&b, " (did you mean '{c}'?)") catch return "";
         return b.slice();
     }
 
     List<str> visible_names() {
-        auto out = List<str>::init(this->a);
-        for (auto sc : this->scopes) {
+        auto out = List<str>::init(a);
+        for (auto sc : scopes) {
             for (auto e : sc.vars.entries) { if (e.used) { out.push(e.key) catch return out; } }
         }
-        for (auto e : this->globals.entries) { if (e.used) { out.push(e.key) catch return out; } }
-        for (auto e : this->fns.entries) { if (e.used) { out.push(e.key) catch return out; } }
-        for (auto e : this->consts.entries) { if (e.used) { out.push(e.key) catch return out; } }
+        for (auto e : globals.entries) { if (e.used) { out.push(e.key) catch return out; } }
+        for (auto e : fns.entries) { if (e.used) { out.push(e.key) catch return out; } }
+        for (auto e : consts.entries) { if (e.used) { out.push(e.key) catch return out; } }
         return out;
     }
 
     List<str> var_names() {
-        auto out = List<str>::init(this->a);
-        for (auto sc : this->scopes) {
+        auto out = List<str>::init(a);
+        for (auto sc : scopes) {
             for (auto e : sc.vars.entries) { if (e.used) { out.push(e.key) catch return out; } }
         }
-        for (auto e : this->globals.entries) { if (e.used) { out.push(e.key) catch return out; } }
+        for (auto e : globals.entries) { if (e.used) { out.push(e.key) catch return out; } }
         return out;
     }
 
     List<str> field_names(StructInst* si) {
-        auto out = List<str>::init(this->a);
+        auto out = List<str>::init(a);
         for (auto f : si.fields) { out.push(f.name) catch return out; }
         return out;
     }
 
     void flush_diag() {
-        if (!this->has_pend) { return; }
-        this->has_pend = false;
-        show_source(this->pend_file, this->pend_line, this->pend_off);
-        if (this->cur == null) { return; }
-        const auto generic = this->cur.decl.type_params.len > 0 || (this->cur.decl.file.len > 0 && this->cur.decl.file[0] == '<');
+        if (!has_pend) { return; }
+        has_pend = false;
+        show_source(pend_file, pend_line, pend_off);
+        if (cur == null) { return; }
+        const auto generic = cur.decl.type_params.len > 0 || (cur.decl.file.len > 0 && cur.decl.file[0] == '<');
         if (!generic) { return; }
-        if (this->cur.decl.receiver.len > 0) {
-            eprintln("note: this is inside '{this->cur.decl.receiver}.{this->cur.decl.name}', a generic or prelude function; the error is reported at its definition, and the element types come from the call site");
+        if (cur.decl.receiver.len > 0) {
+            eprintln("note: this is inside '{cur.decl.receiver}.{cur.decl.name}', a generic or prelude function; the error is reported at its definition, and the element types come from the call site");
         } else {
-            eprintln("note: this is inside '{this->cur.decl.name}', a generic or prelude function; the error is reported at its definition, and the element types come from the call site");
+            eprintln("note: this is inside '{cur.decl.name}', a generic or prelude function; the error is reported at its definition, and the element types come from the call site");
         }
     }
 
     // ------------------------------------------------------------------ registration
     !void add_decls(List<Decl> decls, str file) {
-        this->file = file;
+        this.file = file;
         for (auto d : decls) {
-            match d.k {
-                .Func => {
+            match (d.k) {
+                DK::Func => {
                     const auto f = d.f;
                     if (f.is_test) {
-                        if (file == this->test_root) {
-                            auto nb = this->sb();
-                            sprint(&nb, "__test_{this->tests.len}")?;
+                        if (file == test_root) {
+                            auto nb = this.sb();
+                            sprint(&nb, "__test_{tests.len}")?;
                             f.name = nb.slice();
-                            this->tests.push(f)?;
+                            tests.push(f)?;
                         }
                         continue;
                     }
-                    this->check_constraint_names(f.name, f.constraints.slice(), f.line)?;
-                    this->check_generic_body(f)?;
+                    this.check_constraint_names(f.name, f.constraints.slice(), f.line)?;
+                    this.check_generic_body(f)?;
                     if (f.receiver.len > 0) {
-                        auto kb = this->sb();
+                        auto kb = this.sb();
                         sprint(&kb, "{f.receiver}.{f.name}")?;
                         const auto key = kb.slice();
-                        if (this->methods.has(key)) { this->err(f.line); eprintln("duplicate method '{key}'"); return error.CompileFailed; }
-                        this->methods.put(key, f)?;
+                        if (methods.has(key)) { this.err(f.line); eprintln("duplicate method '{key}'"); return error.CompileFailed; }
+                        methods.put(key, f)?;
                     } else {
-                        if (this->fns.has(f.name)) {
-                            const auto old = this->fns.get(f.name)?;
+                        if (fns.has(f.name)) {
+                            const auto old = fns.get(f.name)?;
                             if (old.is_extern && f.is_extern) { continue; }
                             if (old.is_extern && f.is_export && f.body != null) {
-                                this->fns.put(f.name, f)?;
-                                this->fn_order.push(f)?;
+                                fns.put(f.name, f)?;
+                                fn_order.push(f)?;
                                 continue;
                             }
-                            this->err(f.line); eprintln("duplicate function '{f.name}'"); return error.CompileFailed;
+                            this.err(f.line); eprintln("duplicate function '{f.name}'"); return error.CompileFailed;
                         }
-                        this->fns.put(f.name, f)?;
-                        this->fn_order.push(f)?;
+                        fns.put(f.name, f)?;
+                        fn_order.push(f)?;
                     }
                 }
-                .Struct => {
-                    this->check_constraint_names(d.s.name, d.s.constraints.slice(), d.s.line)?;
-                    if (this->structs.has(d.s.name)) { this->err(d.s.line); eprintln("duplicate struct '{d.s.name}'"); return error.CompileFailed; }
-                    this->structs.put(d.s.name, d.s)?;
+                DK::Struct => {
+                    this.check_constraint_names(d.s.name, d.s.constraints.slice(), d.s.line)?;
+                    if (structs.has(d.s.name)) { this.err(d.s.line); eprintln("duplicate struct '{d.s.name}'"); return error.CompileFailed; }
+                    structs.put(d.s.name, d.s)?;
                 }
-                .Enum => {
+                DK::Enum => {
                     const auto e = d.en;
-                    const auto info = this->a.create<EnumInfo>()?;
-                    auto nb = this->sb();
+                    const auto info = a.create<EnumInfo>()?;
+                    auto nb = this.sb();
                     sprint(&nb, "@enum.{e.name}.names")?;
                     info.decl = e;
                     info.names_global = nb.slice();
-                    this->enums.put(e.name, info)?;
-                    auto refs = this->sb();
+                    enums.put(e.name, info)?;
+                    auto refs = this.sb();
                     for (auto [i, v] : e.variants) {
-                        const auto s = this->str_global(v)?;
+                        const auto s = this.str_global(v)?;
                         if (i > 0) { refs.append(", ")?; }
                         sprint(&refs, "ptr {s}")?;
                     }
-                    sprint(&this->globals_out, "{info.names_global} = private constant [{e.variants.len} x ptr] [{refs.slice()}]\n")?;
+                    sprint(&globals_out, "{info.names_global} = private constant [{e.variants.len} x ptr] [{refs.slice()}]\n")?;
                 }
-                .Const => {
-                    this->consts.put(d.c.name, d.c)?;
-                    this->const_order.push(d.c)?;
+                DK::Const => {
+                    consts.put(d.c.name, d.c)?;
+                    const_order.push(d.c)?;
                 }
-                .Alias => {
-                    if (this->aliases.has(d.path) || this->structs.has(d.path)) { this->err(d.line); eprintln("duplicate type name '{d.path}'"); return error.CompileFailed; }
-                    this->aliases.put(d.path, d.ty)?;
+                DK::Alias => {
+                    if (aliases.has(d.path) || structs.has(d.path)) { this.err(d.line); eprintln("duplicate type name '{d.path}'"); return error.CompileFailed; }
+                    aliases.put(d.path, d.ty)?;
                 }
-                .Import => {}
+                DK::Import => {}
                 _ => {}
             }
         }
@@ -359,59 +359,59 @@ struct Gen {
     !void emit_global_var(ConstDecl* c) {
         Type* ty = null;
         if (c.ty != null) {
-            ty = this->resolve_type(c.ty, this->env)?;
-        } else if (c.value.k == .FloatLit) {
-            ty = this->t_f64;
-        } else if (c.value.k == .BoolLit) {
-            ty = this->t_bool;
-        } else if (c.value.k == .StrLit) {
-            ty = this->t_str;
+            ty = this.resolve_type(c.ty, env)?;
+        } else if (c.value.k == EK::FloatLit) {
+            ty = t_f64;
+        } else if (c.value.k == EK::BoolLit) {
+            ty = t_bool;
+        } else if (c.value.k == EK::StrLit) {
+            ty = t_str;
         } else {
-            ty = this->t_i64;
+            ty = t_i64;
         }
         auto init = "zeroinitializer";
-        if (c.value != null && c.value.k == .StrLit && is_str(ty)) {
-            const auto gs = this->str_global(c.value.name)?;
-            auto ib = this->sb();
+        if (c.value != null && c.value.k == EK::StrLit && is_str(ty)) {
+            const auto gs = this.str_global(c.value.name)?;
+            auto ib = this.sb();
             sprint(&ib, "{{ ptr {gs}, i64 {c.value.name.len} }}")?;
             init = ib.slice();
-        } else if (c.value != null && c.value.k == .StrLit) {
-            this->err(c.line); eprintln("a string literal cannot initialize a global of type '{this->type_name(ty)?}'");
+        } else if (c.value != null && c.value.k == EK::StrLit) {
+            this.err(c.line); eprintln("a string literal cannot initialize a global of type '{this.type_name(ty)?}'");
             return error.CompileFailed;
-        } else if (ty.k == .Int) {
-            auto b = this->sb();
-            sprint(&b, "{this->eval_const(c.value)?}")?;
+        } else if (ty.k == TK::Int) {
+            auto b = this.sb();
+            sprint(&b, "{this.eval_const(c.value)?}")?;
             init = b.slice();
-        } else if (ty.k == .Bool) {
+        } else if (ty.k == TK::Bool) {
             init = "false";
-            if (c.value.k == .BoolLit && c.value.bval) { init = "true"; }
-        } else if (ty.k == .Float) {
+            if (c.value.k == EK::BoolLit && c.value.bval) { init = "true"; }
+        } else if (ty.k == TK::Float) {
             auto f = 0.0;
-            if (c.value.k == .FloatLit) { f = c.value.fval } else { f = this->eval_const(c.value)? as f64; }
-            init = this->float_const(f, ty.bits)?;
+            if (c.value.k == EK::FloatLit) { f = c.value.fval } else { f = this.eval_const(c.value)? as f64; }
+            init = this.float_const(f, ty.bits)?;
         }
-        auto nb = this->sb();
+        auto nb = this.sb();
         sprint(&nb, "@g.{c.name}")?;
         const auto name = nb.slice();
         auto want = c.align as u64;
-        const auto gal = this->align_of(ty)?;
-        if (gal > this->ll_align(ty)? || gal > 8) { want = max(want, gal); }
+        const auto gal = this.align_of(ty)?;
+        if (gal > this.ll_align(ty)? || gal > 8) { want = max(want, gal); }
         if (want > 0) {
-            sprint(&this->globals_out, "{name} = global {this->llty(ty)?} {init}, align {want}\n")?;
+            sprint(&globals_out, "{name} = global {this.llty(ty)?} {init}, align {want}\n")?;
         } else {
-            sprint(&this->globals_out, "{name} = global {this->llty(ty)?} {init}\n")?;
+            sprint(&globals_out, "{name} = global {this.llty(ty)?} {init}\n")?;
         }
-        this->globals.put(c.name, Var{ .ptr = name, .ty = ty, .mutable = true })?;
+        globals.put(c.name, Var{ .ptr = name, .ty = ty, .mutable = true })?;
     }
 
     // ------------------------------------------------------------------ emission helpers
     !str str_global(str bytes) {
-        this->nstr += 1;
-        auto nb = this->sb();
-        sprint(&nb, "@.str.{this->nstr}")?;
+        nstr += 1;
+        auto nb = this.sb();
+        sprint(&nb, "@.str.{nstr}")?;
         const auto name = nb.slice();
-        sprint(&this->globals_out, "{name} = private unnamed_addr constant [{bytes.len + 1} x i8] c\"")?;
-        const auto w = &this->globals_out;
+        sprint(&globals_out, "{name} = private unnamed_addr constant [{bytes.len + 1} x i8] c\"")?;
+        const auto w = &globals_out;
         for (auto c : bytes) {
             if (c >= 0x20 && c < 0x7f && c != '"' && c != '\\') { w.push(c)?; } else { sprint(w, "\\{c:02X}")?; }
         }
@@ -422,49 +422,49 @@ struct Gen {
     !str float_const(f64 f, i64 bits) {
         auto v = f;
         if (bits == 32) { v = (f as f32) as f64; }
-        auto b = this->sb();
+        auto b = this.sb();
         sprint(&b, "0x{bits_f64(v):016X}")?;
         return b.slice();
     }
 
     !str tmp() {
-        this->ntmp += 1;
-        auto b = this->sb();
-        sprint(&b, "%t{this->ntmp}")?;
+        ntmp += 1;
+        auto b = this.sb();
+        sprint(&b, "%t{ntmp}")?;
         return b.slice();
     }
 
     !str new_label(str base) {
-        this->nlbl += 1;
-        auto b = this->sb();
-        sprint(&b, "{base}{this->nlbl}")?;
+        nlbl += 1;
+        auto b = this.sb();
+        sprint(&b, "{base}{nlbl}")?;
         return b.slice();
     }
 
     /// the body buffer, opening a fresh (dead) block if the current one is terminated
     !List<u8>*ins() {
-        if (this->terminated) {
-            const auto l = this->new_label("dead")?;
-            this->label(l)?;
+        if (terminated) {
+            const auto l = this.new_label("dead")?;
+            this.label(l)?;
         }
-        return &this->body;
+        return &body;
     }
 
     !void label(str name) {
-        if (!this->terminated) { sprint(&this->body, "  br label %{name}\n")?; }
-        sprint(&this->body, "{name}:\n")?;
-        this->last_line = 0;
-        this->cur_label = name;
-        this->terminated = false;
+        if (!terminated) { sprint(&body, "  br label %{name}\n")?; }
+        sprint(&body, "{name}:\n")?;
+        last_line = 0;
+        cur_label = name;
+        terminated = false;
     }
 
     !void br(str l) {
-        sprint(this->ins()?, "  br label %{l}\n")?;
-        this->terminated = true;
+        sprint(this.ins()?, "  br label %{l}\n")?;
+        terminated = true;
     }
 
     !str clean(str s) {
-        auto b = this->sb();
+        auto b = this.sb();
         for (auto c : s) {
             if (c == ' ' || c == ',' || c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == '@' || c == '=') { b.push('_')?; } else { b.push(c)?; }
         }
@@ -472,30 +472,30 @@ struct Gen {
     }
 
     !str type_desc(Type* t) {
-        auto b = this->sb();
-        match t.k {
-            .Int => {
+        auto b = this.sb();
+        match (t.k) {
+            TK::Int => {
                 if (t.signed) { sprint(&b, "i{t.bits}")?; } else { sprint(&b, "u{t.bits}")?; }
             }
-            .Float => sprint(&b, "f{t.bits}")?;
-            .Bool => b.append("bool")?;
-            .Ptr, .Func => b.append("ptr")?;
-            .Enm => b.append("u32")?;
-            .Array => sprint(&b, "A{t.len}[{this->type_desc(t.elem)?}]")?;
-            .Slice => sprint(&b, "S{{str,16:ptr@0=ptr,len@8=i64}}")?;
-            .Strct => {
+            TK::Float => sprint(&b, "f{t.bits}")?;
+            TK::Bool => b.append("bool")?;
+            TK::Ptr, TK::Func => b.append("ptr")?;
+            TK::Enm => b.append("u32")?;
+            TK::Array => sprint(&b, "A{t.len}[{this.type_desc(t.elem)?}]")?;
+            TK::Slice => sprint(&b, "S{{str,16:ptr@0=ptr,len@8=i64}}")?;
+            TK::Strct => {
                 if (t.si.decl.is_union || t.si.decl.is_iface) { return "-"; }
-                sprint(&b, "S{{{this->clean(this->type_name(t)?)?},{this->size_of(t)?}")?;
+                sprint(&b, "S{{{this.clean(this.type_name(t)?)?},{this.size_of(t)?}")?;
                 u64 off = 0;
                 auto sep = ":";
                 for (auto f : t.si.fields) {
                     if (!t.si.decl.packed) {
-                        const auto al = this->align_of(f.ty)?;
+                        const auto al = this.align_of(f.ty)?;
                         off = (off + al - 1) / al * al;
                     }
-                    sprint(&b, "{sep}{this->clean(f.name)?}@{off}={this->type_desc(f.ty)?}")?;
+                    sprint(&b, "{sep}{this.clean(f.name)?}@{off}={this.type_desc(f.ty)?}")?;
                     sep = ",";
-                    off += this->size_of(f.ty)?;
+                    off += this.size_of(f.ty)?;
                 }
                 b.push('}')?;
             }
@@ -505,216 +505,216 @@ struct Gen {
     }
 
     !str alloca(Type* ty, str hint) {
-        this->ntmp += 1;
-        auto b = this->sb();
-        sprint(&b, "%v.{hint}.{this->ntmp}")?;
+        ntmp += 1;
+        auto b = this.sb();
+        sprint(&b, "%v.{hint}.{ntmp}")?;
         const auto name = b.slice();
-        if (this->af != null) {
-            this->af.frame.si.fields.push(FieldInfo{ .name = name[1..], .ty = ty })?;
-            this->af.slots.push(name)?;
+        if (af != null) {
+            af.frame.si.fields.push(FieldInfo{ .name = name[1..], .ty = ty })?;
+            af.slots.push(name)?;
             return name;
         }
-        const auto al = this->align_of(ty)?;
-        if (al > this->ll_align(ty)? || al > 8) {
-            if (al > 16) { this->needs_llvm = true; }
-            sprint(&this->allocas, "  {name} = alloca {this->llty(ty)?}, align {al}\n")?;
+        const auto al = this.align_of(ty)?;
+        if (al > this.ll_align(ty)? || al > 8) {
+            if (al > 16) { needs_llvm = true; }
+            sprint(&allocas, "  {name} = alloca {this.llty(ty)?}, align {al}\n")?;
         } else {
-            sprint(&this->allocas, "  {name} = alloca {this->llty(ty)?}\n")?;
+            sprint(&allocas, "  {name} = alloca {this.llty(ty)?}\n")?;
         }
         return name;
     }
 
     !Value load(Type* ty, str ptr) {
-        const auto t = this->tmp()?;
+        const auto t = this.tmp()?;
         if (ty.vol) {
-            sprint(this->ins()?, "  {t} = load volatile {this->llty(ty)?}, ptr {ptr}\n")?;
-            const auto plain = this->a.create<Type>()?;
+            sprint(this.ins()?, "  {t} = load volatile {this.llty(ty)?}, ptr {ptr}\n")?;
+            const auto plain = a.create<Type>()?;
             copy_raw(plain, ty);
             plain.vol = false;
             return Value{ .ty = plain, .v = t };
         }
-        const auto ua = this->vec_access_align(ty)?;
+        const auto ua = this.vec_access_align(ty)?;
         if (ua > 0) {
-            sprint(this->ins()?, "  {t} = load {this->llty(ty)?}, ptr {ptr}, align {ua}\n")?;
+            sprint(this.ins()?, "  {t} = load {this.llty(ty)?}, ptr {ptr}, align {ua}\n")?;
             return Value{ .ty = ty, .v = t };
         }
-        sprint(this->ins()?, "  {t} = load {this->llty(ty)?}, ptr {ptr}\n")?;
+        sprint(this.ins()?, "  {t} = load {this.llty(ty)?}, ptr {ptr}\n")?;
         return Value{ .ty = ty, .v = t };
     }
 
     !void store_to(Value v, Addr a) {
-        if (v.ty.k == .Void) { return };
+        if (v.ty.k == TK::Void) { return };
         if (a.ty.vol) {
-            sprint(this->ins()?, "  store volatile {this->llty(v.ty)?} {v.v}, ptr {a.v}\n")?;
+            sprint(this.ins()?, "  store volatile {this.llty(v.ty)?} {v.v}, ptr {a.v}\n")?;
             return;
         }
-        this->store(v, a.v)?;
+        this.store(v, a.v)?;
     }
 
     !void store(Value v, str ptr) {
-        if (v.ty.k == .Void) { return };
-        const auto ua = this->vec_access_align(v.ty)?;
+        if (v.ty.k == TK::Void) { return };
+        const auto ua = this.vec_access_align(v.ty)?;
         if (ua > 0) {
-            sprint(this->ins()?, "  store {this->llty(v.ty)?} {v.v}, ptr {ptr}, align {ua}\n")?;
+            sprint(this.ins()?, "  store {this.llty(v.ty)?} {v.v}, ptr {ptr}, align {ua}\n")?;
             return;
         }
-        sprint(this->ins()?, "  store {this->llty(v.ty)?} {v.v}, ptr {ptr}\n")?;
+        sprint(this.ins()?, "  store {this.llty(v.ty)?} {v.v}, ptr {ptr}\n")?;
     }
 
     !void zero_fill(Type* ty, str ptr) {
         if (has_defaults(ty)) {
-            this->store(this->default_value(ty, 0)?, ptr)?;
+            this.store(this.default_value(ty, 0)?, ptr)?;
             return;
         }
-        if (ty.k == .Array || ty.k == .Strct) {
-            this->declare("llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)")?;
-            const auto gp = this->tmp()?;
-            sprint(this->ins()?, "  {gp} = getelementptr {this->llty(ty)?}, ptr null, i32 1\n")?;
-            const auto sz = this->tmp()?;
-            sprint(this->ins()?, "  {sz} = ptrtoint ptr {gp} to i64\n")?;
-            sprint(this->ins()?, "  call void @llvm.memset.p0.i64(ptr {ptr}, i8 0, i64 {sz}, i1 false)\n")?;
+        if (ty.k == TK::Array || ty.k == TK::Strct) {
+            this.declare("llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)")?;
+            const auto gp = this.tmp()?;
+            sprint(this.ins()?, "  {gp} = getelementptr {this.llty(ty)?}, ptr null, i32 1\n")?;
+            const auto sz = this.tmp()?;
+            sprint(this.ins()?, "  {sz} = ptrtoint ptr {gp} to i64\n")?;
+            sprint(this.ins()?, "  call void @llvm.memset.p0.i64(ptr {ptr}, i8 0, i64 {sz}, i1 false)\n")?;
             return;
         }
-        sprint(this->ins()?, "  store {this->llty(ty)?} zeroinitializer, ptr {ptr}\n")?;
+        sprint(this.ins()?, "  store {this.llty(ty)?} zeroinitializer, ptr {ptr}\n")?;
     }
 
     i64 fidx(Type* t, i64 idx) {
-        if (t.k == .Strct && !t.si.decl.is_union && t.si.explicit) { return t.si.llidx.get(idx); }
+        if (t.k == TK::Strct && !t.si.decl.is_union && t.si.explicit) { return t.si.llidx.get(idx); }
         return idx;
     }
 
     bool has_vec(Type* t) {
-        if (t.k == .Array) { return t.vec || this->has_vec(t.elem); }
-        if (t.k == .Strct && !t.si.decl.is_union) {
-            for (auto f : t.si.fields) { if (this->has_vec(f.ty)) { return true; } }
+        if (t.k == TK::Array) { return t.vec || this.has_vec(t.elem); }
+        if (t.k == TK::Strct && !t.si.decl.is_union) {
+            for (auto f : t.si.fields) { if (this.has_vec(f.ty)) { return true; } }
         }
         return false;
     }
 
     !u64 vec_access_align(Type* t) {
-        if (t.k == .Array && t.vec) { return this->size_of(t.elem); }
-        if (this->has_vec(t)) { return 4; }
+        if (t.k == TK::Array && t.vec) { return this.size_of(t.elem); }
+        if (this.has_vec(t)) { return 4; }
         return 0;
     }
 
     !Value extract(Value agg, i64 idx, Type* ty) {
-        const auto t = this->tmp()?;
-        sprint(this->ins()?, "  {t} = extractvalue {this->llty(agg.ty)?} {agg.v}, {this->fidx(agg.ty, idx)}\n")?;
+        const auto t = this.tmp()?;
+        sprint(this.ins()?, "  {t} = extractvalue {this.llty(agg.ty)?} {agg.v}, {this.fidx(agg.ty, idx)}\n")?;
         return Value{ .ty = ty, .v = t };
     }
 
     !str insert(Type* agg_ty, str agg, Value v, i64 idx) {
-        const auto t = this->tmp()?;
-        sprint(this->ins()?, "  {t} = insertvalue {this->llty(agg_ty)?} {agg}, {this->llty(v.ty)?} {v.v}, {this->fidx(agg_ty, idx)}\n")?;
+        const auto t = this.tmp()?;
+        sprint(this.ins()?, "  {t} = insertvalue {this.llty(agg_ty)?} {agg}, {this.llty(v.ty)?} {v.v}, {this.fidx(agg_ty, idx)}\n")?;
         return t;
     }
 
     !str gep_field(Type* agg_ty, str ptr, i64 idx) {
-        const auto t = this->tmp()?;
-        sprint(this->ins()?, "  {t} = getelementptr {this->llty(agg_ty)?}, ptr {ptr}, i32 0, i32 {this->fidx(agg_ty, idx)}\n")?;
+        const auto t = this.tmp()?;
+        sprint(this.ins()?, "  {t} = getelementptr {this.llty(agg_ty)?}, ptr {ptr}, i32 0, i32 {this.fidx(agg_ty, idx)}\n")?;
         return t;
     }
 
     !void declare(str name, str text) {
-        if (this->declared.has(name)) { return; }
-        this->declared.put(name, true)?;
-        sprint(&this->decls_out, "{text}\n")?;
+        if (declared.has(name)) { return; }
+        declared.put(name, true)?;
+        sprint(&decls_out, "{text}\n")?;
     }
 
     !i64 error_id(str name) {
-        if (this->errors.has(name)) { return this->errors.get(name); }
-        const auto id = this->error_names.len;
-        this->error_names.push(name)?;
-        this->errors.put(name, id)?;
+        if (errors.has(name)) { return errors.get(name); }
+        const auto id = error_names.len;
+        error_names.push(name)?;
+        errors.put(name, id)?;
         return id;
     }
 
     !str num(i64 n) {
-        auto b = this->sb();
+        auto b = this.sb();
         sprint(&b, "{n}")?;
         return b.slice();
     }
 
     // ------------------------------------------------------------------ scopes
     !void push_scope() {
-        this->scopes.push(Scope{ .vars = Map<Var>::init(this->a), .defers = List<Defer>::init(this->a), .owned = List<OwnedVar>::init(this->a) })?;
+        scopes.push(Scope{ .vars = Map<Var>::init(a), .defers = List<Defer>::init(a), .owned = List<OwnedVar>::init(a) })?;
     }
 
     !void pop_scope() {
-        const auto idx = this->scopes.len - 1;
-        if (!this->terminated) { this->run_defers(idx, idx, false, true)?; }
-        this->prune_scope(idx);
-        this->scopes.len -= 1;
+        const auto idx = scopes.len - 1;
+        if (!terminated) { this.run_defers(idx, idx, false, true)?; }
+        this.prune_scope(idx);
+        scopes.len -= 1;
     }
 
     /// run defers of scopes[hi] down to scopes[lo], innermost first
     !void run_defers(i64 hi, i64 lo, bool is_err, bool keep) {
         auto any = false;
-        for (auto k : lo..hi + 1) { if (this->scopes.items[k].defers.len > 0) { any = true; } }
+        for (auto k : lo..hi + 1) { if (scopes.items[k].defers.len > 0) { any = true; } }
         if (!any) {
-            this->check_owned(hi, lo)?;
+            this.check_owned(hi, lo)?;
             return;
         }
-        const auto saved_moved = this->snap();
+        const auto saved_moved = this.snap();
         auto i = hi + 1;
         while (i > lo) {
             i -= 1;
-            auto j = this->scopes.items[i].defers.len;
+            auto j = scopes.items[i].defers.len;
             while (j > 0) {
                 j -= 1;
-                const auto d = this->scopes.items[i].defers.get(j);
+                const auto d = scopes.items[i].defers.get(j);
                 if (d.is_err && !is_err) { continue; }
-                const auto was = this->in_defer;
-                this->in_defer = true;
-                defer this->in_defer = was;
-                this->push_scope()?;
-                this->gen_stmt(d.stmt)?;
-                this->pop_scope()?;
+                const auto was = in_defer;
+                in_defer = true;
+                defer in_defer = was;
+                this.push_scope()?;
+                this.gen_stmt(d.stmt)?;
+                this.pop_scope()?;
             }
         }
-        this->check_owned(hi, lo)?;
-        if (!keep) { this->restore_state(saved_moved); }
+        this.check_owned(hi, lo)?;
+        if (!keep) { this.restore_state(saved_moved); }
     }
 
     bool has_err_defers() {
-        for (auto sc : this->scopes) {
+        for (auto sc : scopes) {
             for (auto d : sc.defers) { if (d.is_err) { return true; } }
         }
         return false;
     }
 
     !void declare_var(str name, Var v, i64 line) {
-        const auto sc = &this->scopes.items[this->scopes.len - 1];
-        if (sc.vars.has(name)) { this->err(line); eprintln("'{name}' is already declared in this scope"); return error.CompileFailed; }
+        const auto sc = &scopes.items[scopes.len - 1];
+        if (sc.vars.has(name)) { this.err(line); eprintln("'{name}' is already declared in this scope"); return error.CompileFailed; }
         sc.vars.put(name, v)?;
-        this->fact_clear(name);
-        if (this->dbg && v.ptr.len > 3 && v.ptr[1] == 'v' && v.ptr[2] == '.') {
-            sprint(&this->allocas, "  ;@D {name} {v.ptr} {this->type_desc(v.ty)?}\n")?;
+        this.fact_clear(name);
+        if (dbg && v.ptr.len > 3 && v.ptr[1] == 'v' && v.ptr[2] == '.') {
+            sprint(&allocas, "  ;@D {name} {v.ptr} {this.type_desc(v.ty)?}\n")?;
         }
     }
 
     !Var lookup_var(str name) {
-        auto i = this->scopes.len;
+        auto i = scopes.len;
         while (i > 0) {
             i -= 1;
-            const auto sc = &this->scopes.items[i];
+            const auto sc = &scopes.items[i];
             if (sc.vars.has(name)) { return sc.vars.get(name); }
         }
-        return this->globals.get(name);
+        return globals.get(name);
     }
 
     bool has_var(str name) {
-        auto i = this->scopes.len;
+        auto i = scopes.len;
         while (i > 0) {
             i -= 1;
-            if (this->scopes.items[i].vars.has(name)) { return true; }
+            if (scopes.items[i].vars.has(name)) { return true; }
         }
-        return this->globals.has(name);
+        return globals.has(name);
     }
 
     // ------------------------------------------------------------------ functions
     !FnInst* inst_fn(FnDecl* decl, Env env, List<Type*> type_args) {
-        auto name = this->sb();
+        auto name = this.sb();
         if (decl.is_extern && decl.link_name.len > 0) {
             name.append(decl.link_name)?;
         } else if (decl.is_extern || decl.is_export) {
@@ -722,19 +722,19 @@ struct Gen {
         } else {
             name.append("vb.")?;
             if (decl.receiver.len > 0) {
-                name.append(this->mangle(env.get("Self")?)?)?;
+                name.append(this.mangle(env.get("Self")?)?)?;
                 name.append(".")?;
             }
             name.append(decl.name)?;
-            for (auto x : type_args) { sprint(&name, ".{this->mangle(x)?}")?; }
+            for (auto x : type_args) { sprint(&name, ".{this.mangle(x)?}")?; }
         }
         const auto key = name.slice();
-        if (this->fn_insts.has(key)) {
-            const auto old = this->fn_insts.get(key)?;
+        if (fn_insts.has(key)) {
+            const auto old = fn_insts.get(key)?;
             if (old.busy) {
-                this->err(this->at_line);
-                if (this->cur != null && this->cur.decl != decl) {
-                    eprintln("recursive async functions: '{this->cur.decl.name}' calls '{decl.name}', which is already being built, so a frame would contain itself; a recursive call has to go through a pointer to a separately allocated frame");
+                this.err(at_line);
+                if (cur != null && cur.decl != decl) {
+                    eprintln("recursive async functions: '{cur.decl.name}' calls '{decl.name}', which is already being built, so a frame would contain itself; a recursive call has to go through a pointer to a separately allocated frame");
                     return error.CompileFailed;
                 }
                 eprintln("async function '{decl.name}' calls itself, so its frame would contain itself; a recursive call has to go through a pointer to a separately allocated frame");
@@ -743,184 +743,184 @@ struct Gen {
             return old;
         }
         if (key.len > 400) {
-            this->err(decl.line); eprintln("'{decl.name}' is instantiated recursively with ever larger types");
+            this.err(decl.line); eprintln("'{decl.name}' is instantiated recursively with ever larger types");
             return error.CompileFailed;
         }
 
-        const auto saved_file = this->file;
-        this->file = decl.file;
-        defer this->file = saved_file;
-        auto params = List<Type*>::init(this->a);
-        for (auto p : decl.params) { params.push(this->resolve_type(p.ty, env)?)?; }
-        auto ret = this->t_void;
-        if (decl.ret != null) { ret = this->resolve_type(decl.ret, env)?; }
-        if (decl.is_extern || decl.is_export) { this->c_vecs(params.slice(), ret, decl.line)?; }
-        const auto needs_c = !decl.is_extern && decl.is_export && this->sig_needs_c(params.slice(), ret);
-        if (decl.is_async) { return this->inst_async(decl, env, key, params, ret); }
-        const auto fi = this->a.create<FnInst>()?;
+        const auto saved_file = file;
+        file = decl.file;
+        defer file = saved_file;
+        auto params = List<Type*>::init(a);
+        for (auto p : decl.params) { params.push(this.resolve_type(p.ty, env)?)?; }
+        auto ret = t_void;
+        if (decl.ret != null) { ret = this.resolve_type(decl.ret, env)?; }
+        if (decl.is_extern || decl.is_export) { this.c_vecs(params.slice(), ret, decl.line)?; }
+        const auto needs_c = !decl.is_extern && decl.is_export && this.sig_needs_c(params.slice(), ret);
+        if (decl.is_async) { return this.inst_async(decl, env, key, params, ret); }
+        const auto fi = a.create<FnInst>()?;
         *fi = FnInst{ .decl = decl, .env = env, .llname = key, .params = params, .ret = ret, .generated = false };
-        this->fn_insts.put(key, fi)?;
+        fn_insts.put(key, fi)?;
         if (needs_c) {
-            auto b = this->sb();
+            auto b = this.sb();
             sprint(&b, "{key}$z")?;
             fi.llname = b.slice();
             fi.cabi = key;
             fi.needs_thunk = true;
-            this->c_thunks.push(fi)?;
+            c_thunks.push(fi)?;
         }
         if (decl.is_extern) {
-            auto txt = this->sb();
+            auto txt = this.sb();
             auto sret = false;
-            if (is_c_agg(ret)) { sret = this->classify_c(ret)?.memory; }
-            sprint(&txt, "declare {this->c_ret_ty(ret)?} @{key}(")?;
+            if (is_c_agg(ret)) { sret = this.classify_c(ret)?.memory; }
+            sprint(&txt, "declare {this.c_ret_ty(ret)?} @{key}(")?;
             auto firstp = true;
-            if (sret) { sprint(&txt, "ptr sret({this->llty(ret)?})")?; firstp = false; }
-            const auto cm = this->c_modes(fi.params.slice(), ret)?;
+            if (sret) { sprint(&txt, "ptr sret({this.llty(ret)?})")?; firstp = false; }
+            const auto cm = this.c_modes(fi.params.slice(), ret)?;
             for (auto [i, p] : fi.params) {
                 auto mode = 0;
                 if (i < cm.len) { mode = cm.get(i); }
                 if (mode == 3) { continue; }
                 if (!firstp) { txt.append(", ")?; }
-                txt.append(this->c_param_ty(p, mode)?)?;
+                txt.append(this.c_param_ty(p, mode)?)?;
                 firstp = false;
             }
             if (decl.variadic) {
                 if (!firstp) { txt.append(", ...")?; } else { txt.append("...")?; }
             }
             txt.append(")")?;
-            this->declare(key, txt.slice())?;
+            this.declare(key, txt.slice())?;
         } else {
-            this->pending.push(fi)?;
+            pending.push(fi)?;
         }
         return fi;
     }
 
-    List<Type*> no_types() { return List<Type*>::init(this->a); }
+    List<Type*> no_types() { return List<Type*>::init(a); }
 
     !void generate_check(str root) {
-        for (auto c : this->const_order) {
-            if (c.mutable) { this->emit_global_var(c) catch this->flush_diag(); }
+        for (auto c : const_order) {
+            if (c.mutable) { this.emit_global_var(c) catch this.flush_diag(); }
         }
-        for (auto f : this->fn_order) {
+        for (auto f : fn_order) {
             if (f.file != root || f.type_params.len > 0 || f.is_extern || f.body == null) { continue; }
-            _ = this->inst_fn(f, this->new_env()?, this->no_types()) catch {
-                this->flush_diag();
+            _ = this.inst_fn(f, this.new_env()?, this.no_types()) catch {
+                this.flush_diag();
                 continue;
             }
         }
-        for (auto f : this->tests) {
-            _ = this->inst_fn(f, this->new_env()?, this->no_types()) catch {
-                this->flush_diag();
+        for (auto f : tests) {
+            _ = this.inst_fn(f, this.new_env()?, this.no_types()) catch {
+                this.flush_diag();
                 continue;
             }
         }
-        auto ms = List<FnDecl*>::init(this->a);
-        for (auto e : this->methods.entries) { if (e.used) { ms.push(e.value)?; } }
+        auto ms = List<FnDecl*>::init(a);
+        for (auto e : methods.entries) { if (e.used) { ms.push(e.value)?; } }
         for (auto m : ms) {
             if (m.file != root || m.type_params.len > 0 || m.receiver_params.len > 0 || m.body == null) { continue; }
-            const auto te = this->a.create<TypeExpr>()?;
-            te.k = .Name;
+            const auto te = a.create<TypeExpr>()?;
+            te.k = TEK::Name;
             te.name = m.receiver;
-            te.args = List<TypeExpr*>::init(this->a);
-            const auto t = this->resolve_type(te, this->new_env()?) catch {
-                this->flush_diag();
+            te.args = List<TypeExpr*>::init(a);
+            const auto t = this.resolve_type(te, this.new_env()?) catch {
+                this.flush_diag();
                 continue;
             };
-            const auto env = this->recv_env(m, t) catch {
-                this->flush_diag();
+            const auto env = this.recv_env(m, t) catch {
+                this.flush_diag();
                 continue;
             };
-            _ = this->inst_fn(m, env, this->no_types()) catch {
-                this->flush_diag();
+            _ = this.inst_fn(m, env, this.no_types()) catch {
+                this.flush_diag();
                 continue;
             }
         }
-        while (this->pending.len > 0) {
-            const auto fi = this->pending.pop()?;
+        while (pending.len > 0) {
+            const auto fi = pending.pop()?;
             if (fi.generated) { continue; }
             fi.generated = true;
-            this->gen_function(fi) catch this->flush_diag();
+            this.gen_function(fi) catch this.flush_diag();
         }
     }
 
     !void generate() {
-        if (this->ct_key.len > 0) { this->install_ct_main()?; } else { for (auto c : this->ct_checks) { this->ct_check(c)?; } }
-        for (auto c : this->const_order) { if (c.mutable) { this->emit_global_var(c)?; } }
+        if (ct_key.len > 0) { this.install_ct_main()?; } else { for (auto c : ct_checks) { this.ct_check(c)?; } }
+        for (auto c : const_order) { if (c.mutable) { this.emit_global_var(c)?; } }
         FnInst* main_inst = null;
-        auto test_insts = List<FnInst*>::init(this->a);
-        if (this->test_mode) {
-            for (auto f : this->tests) { test_insts.push(this->inst_fn(f, this->new_env()?, this->no_types())?)?; }
-        } else if (this->fns.has("main")) {
-            const auto m = this->fns.get("main")?;
-            if (m.type_params.len > 0 || m.params.len > 0) { this->err(m.line); eprintln("main takes no parameters"); return error.CompileFailed; }
-            main_inst = this->inst_fn(m, this->new_env()?, this->no_types())?;
+        auto test_insts = List<FnInst*>::init(a);
+        if (test_mode) {
+            for (auto f : tests) { test_insts.push(this.inst_fn(f, this.new_env()?, this.no_types())?)?; }
+        } else if (fns.has("main")) {
+            const auto m = fns.get("main")?;
+            if (m.type_params.len > 0 || m.params.len > 0) { this.err(m.line); eprintln("main takes no parameters"); return error.CompileFailed; }
+            main_inst = this.inst_fn(m, this.new_env()?, this.no_types())?;
         }
-        for (auto f : this->fn_order) { if (f.is_export) { _ = this->inst_fn(f, this->new_env()?, this->no_types())?; } }
-        if (!this->freestanding && (main_inst != null || this->test_mode) && this->fns.has("__rt_init")) {
-            this->rt_init = this->inst_fn(this->fns.get("__rt_init")?, this->new_env()?, this->no_types())?;
+        for (auto f : fn_order) { if (f.is_export) { _ = this.inst_fn(f, this.new_env()?, this.no_types())?; } }
+        if (!freestanding && (main_inst != null || test_mode) && fns.has("__rt_init")) {
+            rt_init = this.inst_fn(fns.get("__rt_init")?, this.new_env()?, this.no_types())?;
         }
         auto nerr = 0;
         auto next = 0;
-        while (next < this->pending.len && nerr < 10) {
-            const auto fi = this->pending.get(next);
+        while (next < pending.len && nerr < 10) {
+            const auto fi = pending.get(next);
             next += 1;
             if (fi.generated) { continue; }
             fi.generated = true;
-            this->gen_function(fi) catch {
-                this->flush_diag();
+            this.gen_function(fi) catch {
+                this.flush_diag();
                 nerr += 1;
             };
         }
         if (nerr > 0) { return error.CompileFailed; }
         auto ti = 0;
-        while (ti < this->c_thunks.len) {
-            const auto tf = this->c_thunks.get(ti);
+        while (ti < c_thunks.len) {
+            const auto tf = c_thunks.get(ti);
             ti += 1;
-            this->gen_c_thunk(tf) catch {
-                this->flush_diag();
+            this.gen_c_thunk(tf) catch {
+                this.flush_diag();
                 return error.CompileFailed;
             };
         }
-        if (this->test_mode) {
-            this->gen_test_main(test_insts)?;
+        if (test_mode) {
+            this.gen_test_main(test_insts)?;
         } else if (main_inst != null) {
-            this->gen_main_wrapper(main_inst)?;
+            this.gen_main_wrapper(main_inst)?;
         }
-        auto refs = this->sb();
-        for (auto [i, n] : this->error_names) {
-            const auto s = this->str_global(n)?;
+        auto refs = this.sb();
+        for (auto [i, n] : error_names) {
+            const auto s = this.str_global(n)?;
             if (i > 0) { refs.append(", ")?; }
             sprint(&refs, "ptr {s}")?;
         }
-        sprint(&this->globals_out, "@__zark_errnames = private constant [{this->error_names.len} x ptr] [{refs.slice()}]\n")?;
-        auto lens = this->sb();
-        for (auto [i, n] : this->error_names) {
+        sprint(&globals_out, "@__zark_errnames = private constant [{error_names.len} x ptr] [{refs.slice()}]\n")?;
+        auto lens = this.sb();
+        for (auto [i, n] : error_names) {
             if (i > 0) { lens.append(", ")?; }
             sprint(&lens, "i64 {n.len}")?;
         }
-        sprint(&this->globals_out, "@__zark_errlens = private constant [{this->error_names.len} x i64] [{lens.slice()}]\n")?;
+        sprint(&globals_out, "@__zark_errlens = private constant [{error_names.len} x i64] [{lens.slice()}]\n")?;
     }
 
     !void output(List<u8>*out) {
         out.append("; generated by zark (self-hosted)\n")?;
-        out.append(this->types_out.slice())?;
+        out.append(types_out.slice())?;
         out.append("\n")?;
-        out.append(this->globals_out.slice())?;
+        out.append(globals_out.slice())?;
         out.append("\n")?;
-        out.append(this->decls_out.slice())?;
+        out.append(decls_out.slice())?;
         out.append("\n")?;
-        out.append(this->funcs_out.slice())?;
-        if (this->safety) { out.append("\nattributes #0 = {{ null_pointer_is_valid }}\n")?; }
+        out.append(funcs_out.slice())?;
+        if (safety) { out.append("\nattributes #0 = {{ null_pointer_is_valid }}\n")?; }
     }
 
     !void gen_test_main(List<FnInst*> insts) {
-        const auto w = &this->funcs_out;
-        this->declare("atoi", "declare i32 @atoi(ptr)")?;
-        this->declare("dprintf", "declare i32 @dprintf(i32, ptr, ...)")?;
-        this->declare("fflush", "declare i32 @fflush(ptr)")?;
-        const auto f = this->str_global("error: %s\n")?;
+        const auto w = &funcs_out;
+        this.declare("atoi", "declare i32 @atoi(ptr)")?;
+        this.declare("dprintf", "declare i32 @dprintf(i32, ptr, ...)")?;
+        this.declare("fflush", "declare i32 @fflush(ptr)")?;
+        const auto f = this.str_global("error: %s\n")?;
         w.append("define i32 @main(i32 %argc, ptr %argv) {{\nentry:\n")?;
-        if (this->rt_init != null) { sprint(w, "  call void @{this->rt_init.llname}()\n")?; }
+        if (rt_init != null) { sprint(w, "  call void @{rt_init.llname}()\n")?; }
         w.append("  %has = icmp sgt i32 %argc, 1\n  br i1 %has, label %go, label %none\nnone:\n  ret i32 2\ngo:\n")?;
         w.append("  %ap = getelementptr ptr, ptr %argv, i64 1\n  %as = load ptr, ptr %ap\n  %i = call i32 @atoi(ptr %as)\n  br label %c0\n")?;
         for (auto [k, fi] : insts) {
@@ -934,17 +934,17 @@ struct Gen {
     }
 
     !void gen_main_wrapper(FnInst* mi) {
-        const auto w = &this->funcs_out;
+        const auto w = &funcs_out;
         w.append("define i32 @main(i32 %argc, ptr %argv) {{\nentry:\n")?;
-        if (this->globals.has("__argc")) {
+        if (globals.has("__argc")) {
             w.append("  %argc64 = sext i32 %argc to i64\n  store i64 %argc64, ptr @g.__argc\n  store ptr %argv, ptr @g.__argv\n")?;
         }
-        if (this->rt_init != null) { sprint(w, "  call void @{this->rt_init.llname}()\n")?; }
+        if (rt_init != null) { sprint(w, "  call void @{rt_init.llname}()\n")?; }
         const auto rt = mi.ret;
-        if (rt.k == .Void) {
+        if (rt.k == TK::Void) {
             sprint(w, "  call void @{mi.llname}()\n  ret i32 0\n")?;
-        } else if (rt.k == .Int) {
-            sprint(w, "  %r = call {this->llty(rt)?} @{mi.llname}()\n")?;
+        } else if (rt.k == TK::Int) {
+            sprint(w, "  %r = call {this.llty(rt)?} @{mi.llname}()\n")?;
             if (rt.bits == 32) {
                 w.append("  ret i32 %r\n")?;
             } else if (rt.bits > 32) {
@@ -952,14 +952,14 @@ struct Gen {
             } else {
                 sprint(w, "  %r2 = zext i{rt.bits} %r to i32\n  ret i32 %r2\n")?;
             }
-        } else if (rt.k == .Errun && rt.elem.k == .Void) {
-            this->declare("dprintf", "declare i32 @dprintf(i32, ptr, ...)")?;
-            this->declare("fflush", "declare i32 @fflush(ptr)")?;
-            const auto f = this->str_global("error: %s\n")?;
+        } else if (rt.k == TK::Errun && rt.elem.k == TK::Void) {
+            this.declare("dprintf", "declare i32 @dprintf(i32, ptr, ...)")?;
+            this.declare("fflush", "declare i32 @fflush(ptr)")?;
+            const auto f = this.str_global("error: %s\n")?;
             sprint(w, "  %r = call {{ i32 }} @{mi.llname}()\n  %tag = extractvalue {{ i32 }} %r, 0\n  %bad = icmp ne i32 %tag, 0\n  br i1 %bad, label %err, label %ok\nok:\n  ret i32 0\nerr:\n  call i32 @fflush(ptr null)\n")?;
             sprint(w, "  %np = getelementptr ptr, ptr @__zark_errnames, i32 %tag\n  %n = load ptr, ptr %np\n  call i32 (i32, ptr, ...) @dprintf(i32 2, ptr {f}, ptr %n)\n  ret i32 1\n")?;
         } else {
-            this->err(mi.decl.line); eprintln("main must return void, an integer, or !void");
+            this.err(mi.decl.line); eprintln("main must return void, an integer, or !void");
             return error.CompileFailed;
         }
         w.append("}\n")?;
@@ -967,83 +967,228 @@ struct Gen {
 
     !void gen_function(FnInst* fi) {
         const auto decl = fi.decl;
-        this->file = decl.file;
-        this->dbg = decl.file.len > 0 && decl.file[0] != '<';
-        this->last_line = 0;
-        this->body = this->sb();
-        this->allocas = this->sb();
-        this->scopes = List<Scope>::init(this->a);
-        this->loops = List<Loop>::init(this->a);
-        this->moved = List<MoveRec>::init(this->a);
-        this->colds = List<Cold>::init(this->a);
-        this->fact_gen += 1;
-        this->facts = Map<Fact>::init(this->a);
-        this->escaped = Map<bool>::init(this->a);
-        this->blk_parents = List<i64>::init(this->a);
-        this->blk = 0;
-        collect_addr_stmt(decl.body, &this->escaped);
-        this->reinit = false;
-        this->shared = false;
-        this->nloop = 0;
-        this->ntmp = 0;
-        this->nlbl = 0;
-        this->terminated = false;
-        this->cur_label = "entry";
-        this->cur = fi;
-        this->const_this = fi.decl.is_const;
-        this->env = fi.env;
+        file = decl.file;
+        dbg = decl.file.len > 0 && decl.file[0] != '<';
+        last_line = 0;
+        body = this.sb();
+        allocas = this.sb();
+        scopes = List<Scope>::init(a);
+        loops = List<Loop>::init(a);
+        moved = List<MoveRec>::init(a);
+        colds = List<Cold>::init(a);
+        fact_gen += 1;
+        facts = Map<Fact>::init(a);
+        escaped = Map<bool>::init(a);
+        blk_parents = List<i64>::init(a);
+        blk = 0;
+        collect_addr_stmt(decl.body, &escaped);
+        reinit = false;
+        shared = false;
+        nloop = 0;
+        ntmp = 0;
+        nlbl = 0;
+        terminated = false;
+        cur_label = "entry";
+        cur = fi;
+        const_this = fi.decl.is_const;
+        env = fi.env;
 
-        this->push_scope()?;
-        auto hdr = this->sb();
+        this.push_scope()?;
+        auto hdr = this.sb();
         auto linkage = "internal ";
         if ((decl.is_export && !fi.needs_thunk) || fi.llname == "vb.main") { linkage = ""; }
-        sprint(&hdr, "define {linkage}{this->llty(fi.ret)?} @{fi.llname}(")?;
+        sprint(&hdr, "define {linkage}{this.llty(fi.ret)?} @{fi.llname}(")?;
         if (fi.is_closure) { hdr.append("ptr %ctx")?; }
         for (auto [i, p] : decl.params) {
             const auto pt = fi.params.get(i);
             if (i > 0 || fi.is_closure) { hdr.append(", ")?; }
-            sprint(&hdr, "{this->llty(pt)?} %a.{i}")?;
-            const auto slot = this->alloca(pt, p.name)?;
-            auto an = this->sb();
+            sprint(&hdr, "{this.llty(pt)?} %a.{i}")?;
+            const auto slot = this.alloca(pt, p.name)?;
+            auto an = this.sb();
             sprint(&an, "%a.{i}")?;
-            this->store(Value{ .ty = pt, .v = an.slice() }, slot)?;
-            this->declare_var(p.name, Var{ .ptr = slot, .ty = pt, .mutable = p.mutable }, decl.line)?;
+            this.store(Value{ .ty = pt, .v = an.slice() }, slot)?;
+            this.declare_var(p.name, Var{ .ptr = slot, .ty = pt, .mutable = p.mutable }, decl.line)?;
         }
-        if (this->safety) { hdr.append(") #0 {{\n")?; } else { hdr.append(") {{\n")?; }
+        if (safety) { hdr.append(") #0 {{\n")?; } else { hdr.append(") {{\n")?; }
         for (auto [i, cap] : fi.caps) {
-            const auto cp = this->tmp()?;
-            sprint(this->ins()?, "  {cp} = getelementptr ptr, ptr %ctx, i64 {i}\n")?;
-            const auto pv = this->load(this->t_ptr_u8, cp)?;
-            this->declare_var(cap.name, Var{ .ptr = pv.v, .ty = cap.ty, .mutable = cap.mutable }, decl.line)?;
+            const auto cp = this.tmp()?;
+            sprint(this.ins()?, "  {cp} = getelementptr ptr, ptr %ctx, i64 {i}\n")?;
+            const auto pv = this.load(t_ptr_u8, cp)?;
+            this.declare_var(cap.name, Var{ .ptr = pv.v, .ty = cap.ty, .mutable = cap.mutable }, decl.line)?;
         }
 
-        this->gen_stmt(decl.body)?;
-        if (!this->terminated) {
-            this->run_defers(this->scopes.len - 1, 0, false, false)?;
-            if (fi.ret.k == .Void) {
-                sprint(this->ins()?, "  ret void\n")?;
-            } else if (fi.ret.k == .Errun && fi.ret.elem.k == .Void) {
-                sprint(this->ins()?, "  ret {{ i32 }} zeroinitializer\n")?;
+        this.gen_stmt(decl.body)?;
+        if (!terminated) {
+            this.run_defers(scopes.len - 1, 0, false, false)?;
+            if (fi.ret.k == TK::Void) {
+                sprint(this.ins()?, "  ret void\n")?;
+            } else if (fi.ret.k == TK::Errun && fi.ret.elem.k == TK::Void) {
+                sprint(this.ins()?, "  ret {{ i32 }} zeroinitializer\n")?;
             } else {
                 if (!always_returns(decl.body)) {
-                    this->err(decl.line);
+                    this.err(decl.line);
                     eprintln("function '{decl.name}' does not return a value on every path; add a 'return' at the end");
                     return error.CompileFailed;
                 }
-                sprint(this->ins()?, "  unreachable\n")?;
+                sprint(this.ins()?, "  unreachable\n")?;
             }
-            this->terminated = true;
+            terminated = true;
         }
-        this->scopes.len -= 1;
+        scopes.len -= 1;
 
-        const auto w = &this->funcs_out;
+        const auto w = &funcs_out;
         w.append(hdr.slice())?;
         w.append("entry:\n")?;
-        if (this->dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
-        w.append(this->allocas.slice())?;
-        w.append(this->body.slice())?;
-        this->emit_colds(w)?;
+        if (dbg) { sprint(w, "  ;@F {decl.file}\n  ;@L {decl.line}\n")?; }
+        w.append(allocas.slice())?;
+        w.append(body.slice())?;
+        this.emit_colds(w)?;
         w.append("}\n\n")?;
+    }
+
+    i64 local_scope(str name) {
+        auto i = scopes.len;
+        while (i > 0) {
+            i -= 1;
+            if (scopes.items[i].vars.has(name)) { return i; }
+        }
+        return -1;
+    }
+
+    /// A fact is only valid inside the block that proved it: the block it was
+    /// recorded in, or a block nested in it.
+    bool blk_visible(i64 id) {
+        auto c = blk;
+        while (true) {
+            if (c == id) { return true; }
+            if (c == 0) { return false; }
+            c = blk_parents.get(c);
+        }
+    }
+
+    bool fact_ok(str name) {
+        if (this.local_scope(name) < 0) { return false; }
+        return !escaped.has(name);
+    }
+
+    Fact fact_get(str name) {
+        if (this.local_scope(name) < 0) { return Fact{}; }
+        const auto f = facts.get(name) catch return Fact{};
+        if (f.gen != fact_gen || f.scope != this.local_scope(name)) { return Fact{}; }
+        if (!this.blk_visible(f.blk)) { return Fact{}; }
+        return f;
+    }
+
+    void fact_clear(str name) {
+        const auto scope = this.local_scope(name);
+        if (scope < 0) { return; }
+        const auto f = facts.get(name) catch return;
+        if (f.gen != fact_gen || f.scope != scope) { return; }
+        facts.put(name, Fact{ .scope = scope, .gen = fact_gen }) catch {};
+    }
+
+    void fact_from_cond(Expr* c) {
+        if (c == null || c.k != EK::Binary) { return; }
+        auto op = c.op;
+        auto le = c.l;
+        auto re = c.r;
+        if (le == null || re == null) { return; }
+        if (re.k == EK::Ident && le.k == EK::IntLit) {
+            const auto tmp = le;
+            le = re;
+            re = tmp;
+            match (op) {
+                Tag::lt => op = Tag::gt;
+                Tag::le => op = Tag::ge;
+                Tag::gt => op = Tag::lt;
+                Tag::ge => op = Tag::le;
+                _ => {}
+            }
+        }
+        if (le.k != EK::Ident || re.k != EK::IntLit) { return; }
+        // Only straight-line code at the function body level gets a fact: an if
+        // inside a loop or a nested block must not leak its assumption outwards.
+        if (!this.fact_ok(le.name)) { return; }
+        if (re.ival > 9223372036854775807) { return; }
+        const auto k = re.ival as i64;
+        // Intersect with what was already proven on this path, so a second guard
+        // does not throw away the first one's bound.
+        const auto prev = this.fact_get(le.name);
+        auto f = Fact{ .scope = this.local_scope(le.name), .gen = fact_gen, .blk = blk };
+        match (op) {
+            Tag::lt => { f.lo = k; f.has_lo = true; }
+            Tag::le => {
+                if (k == 9223372036854775807) { return; }
+                f.lo = k + 1;
+                f.has_lo = true;
+            }
+            Tag::gt => { f.hi = k; f.has_hi = true; }
+            Tag::ge => {
+                if (k == -9223372036854775808) { return; }
+                f.hi = k - 1;
+                f.has_hi = true;
+            }
+            Tag::neq => {
+                f.lo = k;
+                f.hi = k;
+                f.has_lo = true;
+                f.has_hi = true;
+            }
+            _ => return;
+        }
+        if (prev.has_lo && (!f.has_lo || prev.lo > f.lo)) { f.lo = prev.lo; f.has_lo = true; }
+        if (prev.has_hi && (!f.has_hi || prev.hi < f.hi)) { f.hi = prev.hi; f.has_hi = true; }
+        facts.put(le.name, f) catch {};
+    }
+
+    /// A `for i in lo..hi` loop knows its index range exactly: `i >= lo` and
+    /// `i < hi`. Record the literal part so `i - 1` and friends stay unchecked.
+    void range_fact(str name, Expr* lo, Expr* hi) {
+        if (lo == null || lo.k != EK::IntLit) { return; }
+        if (lo.ival > 9223372036854775807) { return; }
+        auto f = Fact{ .scope = this.local_scope(name), .gen = fact_gen, .blk = blk };
+        f.lo = lo.ival as i64;
+        f.has_lo = true;
+        if (hi != null && hi.k == EK::IntLit && hi.ival <= 9223372036854775807) {
+            f.hi = (hi.ival as i64) - 1;
+            f.has_hi = true;
+        }
+        facts.put(name, f) catch {};
+    }
+
+    bool is_i64(Type* ty) {
+        return ty != null && ty.k == TK::Int && ty.bits == 64 && ty.signed;
+    }
+
+    /// `a - k`: with k > 0 only a downward overflow is possible, and `a >= k`
+    /// rules it out in any width. With k < 0 only an upward one is possible.
+    bool proven_sub(Expr* le, Expr* re, Type* ty) {
+        if (le == null || re == null || le.k != EK::Ident || re.k != EK::IntLit) { return false; }
+        if (re.ival > 9223372036854775807) { return false; }
+        const auto k = re.ival as i64;
+        if (k == 0) { return true; }
+        const auto f = this.fact_get(le.name);
+        if (k > 0) { return f.has_lo && f.lo >= k; }
+        if (!this.is_i64(ty)) { return false; }
+        return f.has_hi && f.hi <= 9223372036854775807 + k;
+    }
+
+    /// `a + k`: the mirror image of `proven_sub`.
+    bool proven_add(Expr* le, Expr* re, Type* ty) {
+        if (le == null || re == null) { return false; }
+        if (le.k == EK::IntLit && re.k == EK::Ident) {
+            const auto tmp = le;
+            le = re;
+            re = tmp;
+        }
+        if (le.k != EK::Ident || re.k != EK::IntLit) { return false; }
+        if (re.ival > 9223372036854775807) { return false; }
+        const auto k = re.ival as i64;
+        if (k == 0) { return true; }
+        if (!this.is_i64(ty)) { return false; }
+        const auto f = this.fact_get(le.name);
+        if (k > 0) { return f.has_hi && f.hi <= 9223372036854775807 - k; }
+        return f.has_lo && f.lo >= (-9223372036854775807 - 1) - k;
     }
 }
 
@@ -1096,14 +1241,14 @@ struct Gen {
     g.t_i32 = g.mk_int(32, true)?;
     g.t_u64 = g.mk_int(64, false)?;
     g.t_u8 = g.mk_int(8, false)?;
-    g.t_f64 = g.mk(.Float)?;
+    g.t_f64 = g.mk(TK::Float)?;
     g.t_f64.bits = 64;
-    g.t_bool = g.mk(.Bool)?;
-    g.t_void = g.mk(.Void)?;
-    g.t_str = g.mk_elem(.Slice, g.t_u8)?;
-    g.t_errval = g.mk(.ErrVal)?;
-    g.t_null = g.mk(.Null)?;
-    g.t_ptr_u8 = g.mk_elem(.Ptr, g.t_u8)?;
+    g.t_bool = g.mk(TK::Bool)?;
+    g.t_void = g.mk(TK::Void)?;
+    g.t_str = g.mk_elem(TK::Slice, g.t_u8)?;
+    g.t_errval = g.mk(TK::ErrVal)?;
+    g.t_null = g.mk(TK::Null)?;
+    g.t_ptr_u8 = g.mk_elem(TK::Ptr, g.t_u8)?;
     g.error_names.push("ok")?;
     return g;
 }
@@ -1113,52 +1258,52 @@ struct Gen {
 void collect_addr_expr(Expr* e, Map<bool>* out) {
     if (e == null) { return; }
     match (e.k) {
-        .Unary => {
-            if (e.op == .amp && e.l != null && e.l.k == .Ident) { out.put(e.l.name, true) catch {}; }
+        EK::Unary => {
+            if (e.op == Tag::amp && e.l != null && e.l.k == EK::Ident) { out.put(e.l.name, true) catch {}; }
             collect_addr_expr(e.l, out);
         }
-        .Binary => {
+        EK::Binary => {
             collect_addr_expr(e.l, out);
             collect_addr_expr(e.r, out);
         }
-        .Call => {
+        EK::Call => {
             collect_addr_expr(e.l, out);
             for (auto x : e.args) { collect_addr_expr(x, out); }
         }
-        .Field => collect_addr_expr(e.l, out);
-        .Index => {
+        EK::Field => collect_addr_expr(e.l, out);
+        EK::Index => {
             collect_addr_expr(e.l, out);
             for (auto x : e.args) { collect_addr_expr(x, out); }
         }
-        .Slice => {
+        EK::Slice => {
             collect_addr_expr(e.l, out);
             collect_addr_expr(e.r, out);
             collect_addr_expr(e.x, out);
         }
-        .StructLit => {
+        EK::StructLit => {
             for (auto f : e.fields) { collect_addr_expr(f.value, out); }
         }
-        .ArrayLit => {
+        EK::ArrayLit => {
             for (auto x : e.args) { collect_addr_expr(x, out); }
         }
-        .Cast, .Try, .Await, .Is => collect_addr_expr(e.l, out);
-        .Catch => {
+        EK::Cast, EK::Try, EK::Await, EK::Is => collect_addr_expr(e.l, out);
+        EK::Catch => {
             collect_addr_expr(e.l, out);
             collect_addr_stmt(e.handler, out);
         }
-        .Match => {
+        EK::Match => {
             collect_addr_expr(e.l, out);
             for (auto ai : 0..e.arms.len) { collect_addr_stmt(e.arms.items[ai].body, out); }
         }
-        .Orelse => {
+        EK::Orelse => {
             collect_addr_expr(e.l, out);
             collect_addr_expr(e.r, out);
         }
-        .Comptime => collect_addr_expr(e.l, out);
-        .Interp => {
+        EK::Comptime => collect_addr_expr(e.l, out);
+        EK::Interp => {
             for (auto part : e.parts) { collect_addr_expr(part.e, out); }
         }
-        .Closure => {
+        EK::Closure => {
             if (e.func == null) { return; }
             for (auto c : e.func.captures) { out.put(c, true) catch {}; }
             collect_addr_stmt(e.func.body, out);
@@ -1170,188 +1315,43 @@ void collect_addr_expr(Expr* e, Map<bool>* out) {
 void collect_addr_stmt(Stmt* s, Map<bool>* out) {
     if (s == null) { return; }
     match (s.k) {
-        .Let, .ExprS, .Ret => collect_addr_expr(s.e, out);
-        .Assign => {
+        SK::Let, SK::ExprS, SK::Ret => collect_addr_expr(s.e, out);
+        SK::Assign => {
             collect_addr_expr(s.e, out);
             collect_addr_expr(s.e2, out);
         }
-        .If => {
+        SK::If => {
             collect_addr_expr(s.e, out);
             collect_addr_stmt(s.body, out);
             collect_addr_stmt(s.els, out);
         }
-        .While => {
+        SK::While => {
             collect_addr_expr(s.e, out);
             collect_addr_stmt(s.body, out);
         }
-        .ForRange => {
+        SK::ForRange => {
             collect_addr_expr(s.e, out);
             collect_addr_expr(s.e2, out);
             collect_addr_stmt(s.body, out);
         }
-        .ForEach => {
+        SK::ForEach => {
             collect_addr_expr(s.e, out);
             collect_addr_stmt(s.body, out);
         }
-        .ForZip => {
+        SK::ForZip => {
             for (auto clause : s.stmts) { collect_addr_expr(clause.e, out); collect_addr_expr(clause.e2, out); }
             collect_addr_stmt(s.body, out);
         }
-        .Block => {
+        SK::Block => {
             for (auto x : s.stmts) { collect_addr_stmt(x, out); }
         }
-        .Defer => collect_addr_stmt(s.body, out);
-        .Match => {
+        SK::Defer => collect_addr_stmt(s.body, out);
+        SK::Match => {
             collect_addr_expr(s.e, out);
             for (auto ai : 0..s.arms.len) { collect_addr_stmt(s.arms.items[ai].body, out); }
         }
-        .Brk, .Cont => {}
+        SK::Brk, SK::Cont => {}
     }
-}
-
-i64 Gen::local_scope(str name) {
-    auto i = this->scopes.len;
-    while (i > 0) {
-        i -= 1;
-        if (this->scopes.items[i].vars.has(name)) { return i; }
-    }
-    return -1;
-}
-
-/// A fact is only valid inside the block that proved it: the block it was
-/// recorded in, or a block nested in it.
-bool Gen::blk_visible(i64 id) {
-    auto c = this->blk;
-    while (true) {
-        if (c == id) { return true; }
-        if (c == 0) { return false; }
-        c = this->blk_parents.get(c);
-    }
-}
-
-bool Gen::fact_ok(str name) {
-    if (this->local_scope(name) < 0) { return false; }
-    return !this->escaped.has(name);
-}
-
-Fact Gen::fact_get(str name) {
-    if (this->local_scope(name) < 0) { return Fact{}; }
-    const auto f = this->facts.get(name) catch return Fact{};
-    if (f.gen != this->fact_gen || f.scope != this->local_scope(name)) { return Fact{}; }
-    if (!this->blk_visible(f.blk)) { return Fact{}; }
-    return f;
-}
-
-void Gen::fact_clear(str name) {
-    const auto scope = this->local_scope(name);
-    if (scope < 0) { return; }
-    const auto f = this->facts.get(name) catch return;
-    if (f.gen != this->fact_gen || f.scope != scope) { return; }
-    this->facts.put(name, Fact{ .scope = scope, .gen = this->fact_gen }) catch {};
-}
-
-void Gen::fact_from_cond(Expr* c) {
-    if (c == null || c.k != .Binary) { return; }
-    auto op = c.op;
-    auto le = c.l;
-    auto re = c.r;
-    if (le == null || re == null) { return; }
-    if (re.k == .Ident && le.k == .IntLit) {
-        const auto tmp = le;
-        le = re;
-        re = tmp;
-        match (op) {
-            .lt => op = .gt;
-            .le => op = .ge;
-            .gt => op = .lt;
-            .ge => op = .le;
-            _ => {}
-        }
-    }
-    if (le.k != .Ident || re.k != .IntLit) { return; }
-    // Only straight-line code at the function body level gets a fact: an if
-    // inside a loop or a nested block must not leak its assumption outwards.
-    if (!this->fact_ok(le.name)) { return; }
-    if (re.ival > 9223372036854775807) { return; }
-    const auto k = re.ival as i64;
-    // Intersect with what was already proven on this path, so a second guard
-    // does not throw away the first one's bound.
-    const auto prev = this->fact_get(le.name);
-    auto f = Fact{ .scope = this->local_scope(le.name), .gen = this->fact_gen, .blk = this->blk };
-    match (op) {
-        .lt => { f.lo = k; f.has_lo = true; }
-        .le => {
-            if (k == 9223372036854775807) { return; }
-            f.lo = k + 1;
-            f.has_lo = true;
-        }
-        .gt => { f.hi = k; f.has_hi = true; }
-        .ge => {
-            if (k == -9223372036854775808) { return; }
-            f.hi = k - 1;
-            f.has_hi = true;
-        }
-        .neq => {
-            f.lo = k;
-            f.hi = k;
-            f.has_lo = true;
-            f.has_hi = true;
-        }
-        _ => return;
-    }
-    if (prev.has_lo && (!f.has_lo || prev.lo > f.lo)) { f.lo = prev.lo; f.has_lo = true; }
-    if (prev.has_hi && (!f.has_hi || prev.hi < f.hi)) { f.hi = prev.hi; f.has_hi = true; }
-    this->facts.put(le.name, f) catch {};
-}
-
-/// A `for i in lo..hi` loop knows its index range exactly: `i >= lo` and
-/// `i < hi`. Record the literal part so `i - 1` and friends stay unchecked.
-void Gen::range_fact(str name, Expr* lo, Expr* hi) {
-    if (lo == null || lo.k != .IntLit) { return; }
-    if (lo.ival > 9223372036854775807) { return; }
-    auto f = Fact{ .scope = this->local_scope(name), .gen = this->fact_gen, .blk = this->blk };
-    f.lo = lo.ival as i64;
-    f.has_lo = true;
-    if (hi != null && hi.k == .IntLit && hi.ival <= 9223372036854775807) {
-        f.hi = (hi.ival as i64) - 1;
-        f.has_hi = true;
-    }
-    this->facts.put(name, f) catch {};
-}
-
-bool Gen::is_i64(Type* ty) {
-    return ty != null && ty.k == .Int && ty.bits == 64 && ty.signed;
-}
-
-/// `a - k`: with k > 0 only a downward overflow is possible, and `a >= k`
-/// rules it out in any width. With k < 0 only an upward one is possible.
-bool Gen::proven_sub(Expr* le, Expr* re, Type* ty) {
-    if (le == null || re == null || le.k != .Ident || re.k != .IntLit) { return false; }
-    if (re.ival > 9223372036854775807) { return false; }
-    const auto k = re.ival as i64;
-    if (k == 0) { return true; }
-    const auto f = this->fact_get(le.name);
-    if (k > 0) { return f.has_lo && f.lo >= k; }
-    if (!this->is_i64(ty)) { return false; }
-    return f.has_hi && f.hi <= 9223372036854775807 + k;
-}
-
-/// `a + k`: the mirror image of `proven_sub`.
-bool Gen::proven_add(Expr* le, Expr* re, Type* ty) {
-    if (le == null || re == null) { return false; }
-    if (le.k == .IntLit && re.k == .Ident) {
-        const auto tmp = le;
-        le = re;
-        re = tmp;
-    }
-    if (le.k != .Ident || re.k != .IntLit) { return false; }
-    if (re.ival > 9223372036854775807) { return false; }
-    const auto k = re.ival as i64;
-    if (k == 0) { return true; }
-    if (!this->is_i64(ty)) { return false; }
-    const auto f = this->fact_get(le.name);
-    if (k > 0) { return f.has_hi && f.hi <= 9223372036854775807 - k; }
-    return f.has_lo && f.lo >= (-9223372036854775807 - 1) - k;
 }
 
 // ------------------------------------------------------------------ control flow
@@ -1359,15 +1359,15 @@ bool Gen::proven_add(Expr* le, Expr* re, Type* ty) {
 // true when control can never fall off the end of `s`
 bool always_returns(Stmt* s) {
     if (s == null) { return false; }
-    match s.k {
-        .Ret => return true;
-        .Block => {
+    match (s.k) {
+        SK::Ret => return true;
+        SK::Block => {
             for (auto x : s.stmts) { if (always_returns(x)) { return true; } }
             return false;
         }
-        .If => return s.els != null && always_returns(s.body) && always_returns(s.els);
-        .While => return s.e.k == .BoolLit && s.e.bval && !breaks_out(s.body, s.label, 0);
-        .Match => {
+        SK::If => return s.els != null && always_returns(s.body) && always_returns(s.els);
+        SK::While => return s.e.k == EK::BoolLit && s.e.bval && !breaks_out(s.body, s.label, 0);
+        SK::Match => {
             if (s.arms.len == 0) { return false; }
             auto wild = false;
             for (auto ai : 0..s.arms.len) {
@@ -1376,7 +1376,7 @@ bool always_returns(Stmt* s) {
             }
             return wild;
         }
-        .ExprS => return s.e.k == .Call && s.e.l.k == .Ident && s.e.l.name == "panic";
+        SK::ExprS => return s.e.k == EK::Call && s.e.l.k == EK::Ident && s.e.l.name == "panic";
         _ => {}
     }
     return false;
@@ -1385,15 +1385,15 @@ bool always_returns(Stmt* s) {
 // true when `s` contains a break that leaves the loop at nesting `depth` 0 (or labeled `lbl`)
 bool breaks_out(Stmt* s, str lbl, i64 depth) {
     if (s == null) { return false; }
-    match s.k {
-        .Brk => return (s.label.len == 0 && depth == 0) || (s.label.len > 0 && s.label == lbl);
-        .Block => {
+    match (s.k) {
+        SK::Brk => return (s.label.len == 0 && depth == 0) || (s.label.len > 0 && s.label == lbl);
+        SK::Block => {
             for (auto x : s.stmts) { if (breaks_out(x, lbl, depth)) { return true; } }
             return false;
         }
-        .If => return breaks_out(s.body, lbl, depth) || breaks_out(s.els, lbl, depth);
-        .While, .ForRange, .ForEach, .ForZip => return breaks_out(s.body, lbl, depth + 1);
-        .Match => {
+        SK::If => return breaks_out(s.body, lbl, depth) || breaks_out(s.els, lbl, depth);
+        SK::While, SK::ForRange, SK::ForEach, SK::ForZip => return breaks_out(s.body, lbl, depth + 1);
+        SK::Match => {
             for (auto ai : 0..s.arms.len) { if (breaks_out(s.arms.items[ai].body, lbl, depth)) { return true; } }
             return false;
         }
@@ -1407,14 +1407,14 @@ bool breaks_out(Stmt* s, str lbl, i64 depth) {
 bool type_eq(Type* a, Type* b) {
     if (a == b) { return true; }
     if (a.k != b.k) { return false; }
-    match a.k {
-        .Int => return a.bits == b.bits && a.signed == b.signed;
-        .Float => return a.bits == b.bits;
-        .Ptr, .Slice, .Errun => return type_eq(a.elem, b.elem);
-        .Array => return a.len == b.len && a.vec == b.vec && type_eq(a.elem, b.elem);
-        .Strct => return a.si == b.si;
-        .Enm => return a.ei == b.ei;
-        .Func, .Closure => {
+    match (a.k) {
+        TK::Int => return a.bits == b.bits && a.signed == b.signed;
+        TK::Float => return a.bits == b.bits;
+        TK::Ptr, TK::Slice, TK::Errun => return type_eq(a.elem, b.elem);
+        TK::Array => return a.len == b.len && a.vec == b.vec && type_eq(a.elem, b.elem);
+        TK::Strct => return a.si == b.si;
+        TK::Enm => return a.ei == b.ei;
+        TK::Func, TK::Closure => {
             if (a.params.len != b.params.len || !type_eq(a.ret, b.ret)) { return false; }
             for (auto i : 0..a.params.len) { if (!type_eq(a.params.get(i), b.params.get(i))) { return false; } }
             return true;
@@ -1424,8 +1424,8 @@ bool type_eq(Type* a, Type* b) {
     return true;
 }
 
-bool is_str(Type* t) { return t.k == .Slice && t.elem.k == .Int && t.elem.bits == 8 && !t.elem.signed; }
-bool is_union(Type* t) { return t.k == .Strct && t.si.decl.is_union; }
+bool is_str(Type* t) { return t.k == TK::Slice && t.elem.k == TK::Int && t.elem.bits == 8 && !t.elem.signed; }
+bool is_union(Type* t) { return t.k == TK::Strct && t.si.decl.is_union; }
 
 i64 field_index(StructInst* si, str name) {
     for (auto [i, f] : si.fields) { if (f.name == name) { return i; } }

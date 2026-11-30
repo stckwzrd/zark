@@ -14,7 +14,7 @@ i64 fib(i64 n) {
 }
 
 void main() {
-    println(comptime fib(30));
+    println("{comptime fib(30)}");
 }
 ```
 
@@ -39,7 +39,7 @@ Functions, constants, types and other `comptime` values. It cannot use local var
 ```zark error
 void main() {
     auto n = 5;
-    println(comptime n + 1);
+    println("{comptime n + 1}");
 }
 ```
 
@@ -69,7 +69,7 @@ u32 crc(str s) {
 }
 
 void main() {
-    println(crc("123456789"));
+    println("{crc("123456789")}");
 }
 ```
 
@@ -85,7 +85,7 @@ str banner() { return "zark"; }
 
 void main() {
     const auto l = comptime defaults();
-    println(l.max_users, l.ratio, l.strict, comptime banner());
+    println("{l.max_users} {l.ratio} {l.strict} {comptime banner()}");
 }
 ```
 
@@ -109,7 +109,6 @@ Inside a function, `comptime` on a statement that returns nothing does the same 
 
 - **It really runs your code.** A comptime function can read files and print, like any other function. It runs with the checks of a normal build, so overflows, bounds and division by zero are panics and stop the compilation with a message.
 - **Each `comptime` costs one extra compilation** of the program (about a tenth of a second for a small one). The same expression is run only once per build, however many times its constant is used.
-- **Not in string interpolation.** Write `const auto x = comptime f();` and use `x` in the string.
 - **Generics.** `sizeof(T)` is already known to the compiler, so you do not need `comptime` for it; `comptime` cannot see `T`.
 
 ## What next

@@ -183,11 +183,11 @@ void run_job(CJob* j) {
     auto jobs = List<CJob>::init(a);
     const auto dir = str_concat(a, [cache, "/obj"])?;
     fs::make_dirs(dir)?;
-    for (auto x : s->sources) {
+    for (auto x : s.sources) {
         const auto is_cpp = str_ends_with(x, ".cpp") || str_ends_with(x, ".cc") || str_ends_with(x, ".cxx");
         if (is_cpp) { *needs_cxx = true; }
         auto flags = List<str>::init(a);
-        for (auto f : s->flags) {
+        for (auto f : s.flags) {
             if (str_starts_with(f, "-std=")) {
                 const auto cxx_std = str_starts_with(f, "-std=c++") || str_starts_with(f, "-std=gnu++");
                 if (cxx_std != is_cpp) { continue; }
@@ -233,8 +233,8 @@ void run_job(CJob* j) {
     auto failed = 0;
     for (auto ji : 0..jobs.len) {
         const auto j = &jobs.items[ji];
-        print(j.out);
-        eprint(j.err);
+        print("{j.out}");
+        eprint("{j.err}");
         if (j.code != 0 && failed == 0) { failed = j.code; }
         if (j.code == 0) { write_stamp(a, j.obj)?; }
     }

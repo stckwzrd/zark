@@ -21,22 +21,22 @@ struct Reader {
     i64 len;
 
     bool fill() {
-        const auto n = read(0, this->buf.ptr, this->buf.len as u64);
+        const auto n = read(0, buf.ptr, buf.len as u64);
         if (n <= 0) { return false; }
-        this->pos = 0;
-        this->len = n;
+        pos = 0;
+        len = n;
         return true;
     }
 
     i64 byte() {
-        if (this->pos >= this->len && !this->fill()) { return -1; }
-        const auto b = this->buf[this->pos];
-        this->pos += 1;
+        if (pos >= len && !this.fill()) { return -1; }
+        const auto b = buf[pos];
+        pos += 1;
         return b as i64;
     }
 
     bool pending() {
-        if (this->pos < this->len) { return true; }
+        if (pos < len) { return true; }
         auto p = os::PollFd{ .fd = 0, .events = 1, .revents = 0 };
         return os::poll(&p, 1, 0) > 0;
     }
@@ -46,7 +46,7 @@ struct Reader {
         while (true) {
             auto line = List<u8>::init(a);
             while (true) {
-                const auto b = this->byte();
+                const auto b = this.byte();
                 if (b < 0) { return error.Eof; }
                 if (b == '\n') { break; }
                 if (b != '\r') { line.push(b as u8)?; }
@@ -63,7 +63,7 @@ struct Reader {
         if (length > 268435456) { length = 0; }
         const auto body = a.alloc<u8>(length)?;
         for (auto i : 0..length) {
-            const auto b = this->byte();
+            const auto b = this.byte();
             if (b < 0) { return error.Eof; }
             body[i] = b as u8;
         }
@@ -84,7 +84,7 @@ struct Doc {
     bool open;
     str last_syms;
 
-    Text tx() { return Text{ .text = this->text, .starts = share_list(&this->starts) } };
+    Text tx() { return Text{ .text = text, .starts = share_list(&starts) } };
 }
 
 struct Server {
@@ -98,11 +98,11 @@ struct Server {
     bool down;
 
     void send(str body) {
-        auto hdr = List<u8>::init(this->a);
+        auto hdr = List<u8>::init(a);
         sprint(&hdr, "Content-Length: {body.len}\r\n\r\n") catch return;
-        _ = fwrite(hdr.items.ptr, 1, hdr.len as u64, this->out);
-        _ = fwrite(body.ptr, 1, body.len as u64, this->out);
-        _ = fflush(this->out);
+        _ = fwrite(hdr.items.ptr, 1, hdr.len as u64, out);
+        _ = fwrite(body.ptr, 1, body.len as u64, out);
+        _ = fflush(out);
         hdr.deinit();
     }
 
@@ -112,11 +112,11 @@ struct Server {
         w.key("jsonrpc")?;
         w.str("2.0")?;
         w.key("id")?;
-        if (jkind(id) == .Str) { w.str(jstr(id, ""))? } else { w.int(jint(id, 0))?; }
+        if (jkind(id) == JK::Str) { w.str(jstr(id, ""))? } else { w.int(jint(id, 0))?; }
         w.key("result")?;
         w.raw(result)?;
         w.end()?;
-        this->send(w.text());
+        this.send(w.text());
     }
 
     !void fail(Allocator a, Json* id, i64 code, str msg) {
@@ -125,7 +125,7 @@ struct Server {
         w.key("jsonrpc")?;
         w.str("2.0")?;
         w.key("id")?;
-        if (jkind(id) == .Str) { w.str(jstr(id, ""))? } else { w.int(jint(id, 0))?; }
+        if (jkind(id) == JK::Str) { w.str(jstr(id, ""))? } else { w.int(jint(id, 0))?; }
         w.key("error")?;
         w.obj()?;
         w.key("code")?;
@@ -134,7 +134,7 @@ struct Server {
         w.str(msg)?;
         w.end()?;
         w.end()?;
-        this->send(w.text());
+        this.send(w.text());
     }
 
     !void notify(Allocator a, str method, str params) {
@@ -147,36 +147,36 @@ struct Server {
         w.key("params")?;
         w.raw(params)?;
         w.end()?;
-        this->send(w.text());
+        this.send(w.text());
     }
 
     Doc* doc_at(Json* j) {
         const auto uri = jstr(jget(jget(j, "textDocument"), "uri"), "");
-        return this->docs.get(uri) catch null;
+        return docs.get(uri) catch null;
     }
 
     !void set_doc(str uri, str text, i64 version) {
-        const auto copy = this->a.dup(text)?;
-        if (this->docs.has(uri)) {
-            const auto old = this->docs.get(uri)?;
-            this->a.free(old.text);
+        const auto copy = a.dup(text)?;
+        if (docs.has(uri)) {
+            const auto old = docs.get(uri)?;
+            a.free(old.text);
             old.starts.deinit();
             old.text = copy;
-            old.starts = compute_starts(this->a, copy)?;
+            old.starts = compute_starts(a, copy)?;
             old.version = version;
             old.open = true;
             return;
         }
-        const auto path = uri_to_path(this->a, uri)?;
-        const auto d = this->a.create<Doc>()?;
-        d.uri = this->a.dup(uri)?;
-        d.path = canonical(this->a, path)?;
+        const auto path = uri_to_path(a, uri)?;
+        const auto d = a.create<Doc>()?;
+        d.uri = a.dup(uri)?;
+        d.path = canonical(a, path)?;
         uri_map.put(d.path, d.uri)?;
         d.text = copy;
         d.version = version;
-        d.starts = compute_starts(this->a, copy)?;
+        d.starts = compute_starts(a, copy)?;
         d.open = true;
-        this->docs.put(d.uri, d)?;
+        docs.put(d.uri, d)?;
     }
 
     !void publish(Allocator a, str uri, str diags) {
@@ -187,12 +187,12 @@ struct Server {
         w.key("diagnostics")?;
         w.raw(diags)?;
         w.end()?;
-        this->notify(a, "textDocument/publishDiagnostics", w.text())?;
+        this.notify(a, "textDocument/publishDiagnostics", w.text())?;
     }
 
     !void mark_dirty(str uri) {
-        for (auto x : this->dirty) { if (x == uri) { return; } }
-        this->dirty.push(this->a.dup(uri)?)?;
+        for (auto x : dirty) { if (x == uri) { return; } }
+        dirty.push(a.dup(uri)?)?;
     }
 }
 
@@ -585,8 +585,8 @@ i64 line_start_off(Doc* d, i64 line) {
     auto top = List<Node2*>::init(a);
     auto owners = Map<Node2*>::init(a);
     for (auto dc : decls) {
-        match dc.k {
-            .Struct => {
+        match (dc.k) {
+            DK::Struct => {
                 const auto sd = dc.s;
                 auto kind = 23;
                 if (sd.is_union) { kind = 23; }
@@ -599,7 +599,7 @@ i64 line_start_off(Doc* d, i64 line) {
                 owners.put(sd.name, n)?;
                 top.push(n)?;
             }
-            .Enum => {
+            DK::Enum => {
                 const auto ed = dc.en;
                 const auto n = node2(a, 10, ed.name, line_start_off(d, ed.line), d.tx().line_end(d.tx().line_of(ed.name_off)), ed.name_off)?;
                 for (auto [i, v] : ed.variants) {
@@ -610,13 +610,13 @@ i64 line_start_off(Doc* d, i64 line) {
                 owners.put(ed.name, n)?;
                 top.push(n)?;
             }
-            .Const => {
+            DK::Const => {
                 auto kind = 14;
                 if (dc.c.mutable) { kind = 13; }
                 top.push(node2(a, kind, dc.c.name, line_start_off(d, dc.c.line), dc.c.name_off + dc.c.name.len, dc.c.name_off)?)?;
             }
-            .Alias => top.push(node2(a, 26, dc.path, line_start_off(d, dc.line), dc.name_off + dc.path.len, dc.name_off)?)?;
-            .Func => {
+            DK::Alias => top.push(node2(a, 26, dc.path, line_start_off(d, dc.line), dc.name_off + dc.path.len, dc.name_off)?)?;
+            DK::Func => {
                 const auto f = dc.f;
                 auto name = f.name;
                 auto kind = 12;
@@ -778,7 +778,7 @@ i64 cursor_of(Doc* d, Json* params) {
     const auto method = jstr(jget(msg, "method"), "");
     const auto id = jget(msg, "id");
     const auto params = jget(msg, "params");
-    const auto is_req = id != null && jkind(id) != .Null;
+    const auto is_req = id != null && jkind(id) != JK::Null;
     if (method == "initialize") {
         auto root = jstr(jget(params, "rootUri"), "");
         const auto folders = jget(params, "workspaceFolders");
@@ -877,7 +877,7 @@ i32 lsp_main() {
         handle(&s, ta, msg) catch |e| {
             eprintln("zark lsp: {e}");
             const auto rid = jget(msg, "id");
-            if (rid != null && jkind(rid) != .Null) { s.fail(ta, rid, -32603, "internal error") catch {} };
+            if (rid != null && jkind(rid) != JK::Null) { s.fail(ta, rid, -32603, "internal error") catch {} };
         };
         ar.deinit();
     }
@@ -927,7 +927,7 @@ u8 lc(u8 c) {
     auto p = new_parser(a, toks.slice(), path);
     const auto decls = p.parse_file()?;
     for (auto d : decls) {
-        if (d.k == .Import) { out.push(canonical(a, join_path(a, dir_of(path), d.path)?)?)? };
+        if (d.k == DK::Import) { out.push(canonical(a, join_path(a, dir_of(path), d.path)?)?)? };
     }
     return out;
 }
@@ -1003,7 +1003,7 @@ u8 lc(u8 c) {
     const auto sym = sym_for(p, d.path, d.text, off);
     if (sym == null || sym.file == "<std>" || sym.off < 0) { return out; }
     collect_refs(a, p, sym.file, sym.off, &seen, &out)?;
-    if (sym.k == .Local || sym.k == .Param || sym.k == .TypeParam) { return out };
+    if (sym.k == SymK::Local || sym.k == SymK::Param || sym.k == SymK::TypeParam) { return out };
     const auto roots = roots_for(s, a, sym.file, dir_of(d.path)) catch return out;
     for (auto r : roots) {
         if (r == d.path) { continue; }
@@ -1070,7 +1070,7 @@ u8 lc(u8 c) {
 }
 
 i64 symbol_kind_of(SymK k) {
-    match k {
+    match (k) {
         .Fn => return 12;
         .Method => return 6;
         .Struct, .Union => return 23;
@@ -1109,35 +1109,35 @@ i64 symbol_kind_of(SymK k) {
             auto name = "";
             auto off = 0;
             auto kind = 13;
-            match dc.k {
-                .Func => {
+            match (dc.k) {
+                DK::Func => {
                     if (dc.f.is_test) { continue; }
                     name = dc.f.name;
                     off = dc.f.name_off;
                     kind = 12;
                     if (dc.f.receiver.len > 0) { kind = 6; }
                 }
-                .Struct => {
+                DK::Struct => {
                     name = dc.s.name;
                     off = dc.s.name_off;
                     kind = 23;
                 }
-                .Enum => {
+                DK::Enum => {
                     name = dc.en.name;
                     off = dc.en.name_off;
                     kind = 10;
                 }
-                .Const => {
+                DK::Const => {
                     name = dc.c.name;
                     off = dc.c.name_off;
                     kind = 14;
                 }
-                .Alias => {
+                DK::Alias => {
                     name = dc.path;
                     off = dc.name_off;
                     kind = 26;
                 }
-                .Import => continue;
+                DK::Import => continue;
                 _ => {}
             }
             auto lower = List<u8>::init(a);

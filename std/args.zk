@@ -33,39 +33,39 @@ struct Parser {
     }
 
     void deinit() move {
-        this->opts.deinit();
-        this->positional.deinit();
+        opts.deinit();
+        positional.deinit();
     }
 
     /// a boolean switch: --name or -s
     !void flag(str name, u8 short, str help) {
-        this->opts.push(Opt{ .name = name, .short = short, .help = help })?;
+        opts.push(Opt{ .name = name, .short = short, .help = help })?;
     }
 
     /// an option with a value and a default
     !void option(str name, u8 short, str help, str def) {
-        this->opts.push(Opt{ .name = name, .short = short, .help = help, .takes_value = true, .def = def, .value = def, .metavar = "VALUE" })?;
+        opts.push(Opt{ .name = name, .short = short, .help = help, .takes_value = true, .def = def, .value = def, .metavar = "VALUE" })?;
     }
 
     /// how the positional arguments are shown in the usage line, e.g. "FILE..."
-    void positional_usage(str text) { this->usage_args = text; }
+    void positional_usage(str text) { usage_args = text; }
 
     Opt* find(str name) {
-        for (auto i : 0..this->opts.len) { if (this->opts.items[i].name == name) { return &this->opts.items[i]; } }
+        for (auto i : 0..opts.len) { if (opts.items[i].name == name) { return &opts.items[i]; } }
         return null;
     }
 
     Opt* find_short(u8 c) {
-        for (auto i : 0..this->opts.len) { if (this->opts.items[i].short == c && c != 0) { return &this->opts.items[i]; } }
+        for (auto i : 0..opts.len) { if (opts.items[i].short == c && c != 0) { return &opts.items[i]; } }
         return null;
     }
 
     /// parses the arguments of this process
     !void parse() {
-        auto v = List<str>::init(this->a);
+        auto v = List<str>::init(a);
         defer v.deinit();
         for (auto i : 1..arg_count()) { v.push(arg(i))?; }
-        return this->parse_from(v.slice());
+        return this.parse_from(v.slice());
     }
 
     /// parses the given arguments (without the program name)
@@ -76,12 +76,12 @@ struct Parser {
             const auto x = argv[i];
             i += 1;
             if (only_pos || x.len < 2 || x[0] != '-') {
-                this->positional.push(x)?;
+                positional.push(x)?;
                 continue;
             }
             if (x == "--") { only_pos = true; continue; }
             if (x == "--help" || x == "-h") {
-                this->print_usage();
+                this.print_usage();
                 return error.Help;
             }
             if (str_starts_with(x, "--")) {
@@ -94,33 +94,33 @@ struct Parser {
                     name = name[0..eq];
                     has_val = true;
                 }
-                const auto o = this->find(name);
-                if (o == null) { this->complain("unknown option --{name}"); return error.UnknownOption; }
+                const auto o = this.find(name);
+                if (o == null) { this.complain("unknown option --{name}"); return error.UnknownOption; }
                 o.seen = true;
                 if (o.takes_value) {
                     if (!has_val) {
-                        if (i >= argv.len) { this->complain("--{name} needs a value"); return error.MissingValue; }
+                        if (i >= argv.len) { this.complain("--{name} needs a value"); return error.MissingValue; }
                         val = argv[i];
                         i += 1;
                     }
                     o.value = val;
                 } else if (has_val) {
-                    this->complain("--{name} does not take a value"); return error.UnexpectedValue;
+                    this.complain("--{name} does not take a value"); return error.UnexpectedValue;
                 }
                 continue;
             }
             // -abc or -ovalue or -o value
             auto k = 1;
             while (k < x.len) {
-                const auto o = this->find_short(x[k]);
-                if (o == null) { this->complain("unknown option -{x[k..k + 1]}"); return error.UnknownOption; }
+                const auto o = this.find_short(x[k]);
+                if (o == null) { this.complain("unknown option -{x[k..k + 1]}"); return error.UnknownOption; }
                 o.seen = true;
                 k += 1;
                 if (o.takes_value) {
                     if (k < x.len) {
                         o.value = x[k..];
                     } else {
-                        if (i >= argv.len) { this->complain("-{x[k - 1..k]} needs a value"); return error.MissingValue; }
+                        if (i >= argv.len) { this.complain("-{x[k - 1..k]} needs a value"); return error.MissingValue; }
                         o.value = argv[i];
                         i += 1;
                     }
@@ -131,40 +131,40 @@ struct Parser {
     }
 
     void complain(Fmt msg) {
-        eprintln("{this->prog}: {msg}");
-        eprintln("try '{this->prog} --help'");
+        eprintln("{prog}: {msg}");
+        eprintln("try '{prog} --help'");
     }
 
     /// was the flag or option given?
     bool has(str name) {
-        const auto o = this->find(name);
+        const auto o = this.find(name);
         return o != null && o.seen;
     }
 
     /// the value of an option (its default when not given)
     str get(str name) {
-        const auto o = this->find(name);
+        const auto o = this.find(name);
         if (o == null) { panic("args: no option named '{name}' was declared"); }
         return o.value;
     }
 
     !i64 get_int(str name) {
-        return parse_int(this->get(name)) catch {
-            eprintln("{this->prog}: --{name} must be a number, got '{this->get(name)}'");
+        return parse_int(this.get(name)) catch {
+            eprintln("{prog}: --{name} must be a number, got '{this.get(name)}'");
             return error.InvalidArguments;
         };
     }
 
     /// the positional arguments
-    str[] rest() { return this->positional.slice(); }
+    str[] rest() { return positional.slice(); }
 
     void print_usage() {
-        print("usage: {this->prog} [options]");
-        if (this->usage_args.len > 0) { print(" {this->usage_args}"); }
+        print("usage: {prog} [options]");
+        if (usage_args.len > 0) { print(" {usage_args}"); }
         println("");
-        if (this->about.len > 0) { println("\n{this->about}"); }
+        if (about.len > 0) { println("\n{about}"); }
         println("\noptions:");
-        for (auto o : this->opts) {
+        for (auto o : opts) {
             u8[128] b;
             auto left = bprint(b[..], "      --{o.name}") catch "";
             if (o.short != 0) { left = bprint(b[..], "  -{o.short:c}, --{o.name}") catch ""; }

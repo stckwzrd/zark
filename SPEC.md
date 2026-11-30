@@ -130,10 +130,10 @@ Ignoring an error union is a compile error. `errdefer` runs on every error retur
 ### match
 
 ```zark
-match v {
+match (v) {
     1, 2 => stmt;                  // ints, enums, str: equality
-    .Circle(r) => { ... }          // unions: binds the payload (read-only)
-    .Empty => {}
+    Shape::Circle(r) => { ... }    // unions: binds the payload (read-only)
+    Shape::Empty => {}
     _ => {}                        // anything else
 }
 ```
@@ -219,7 +219,7 @@ Copying a value of a resource type is a move. A resource type is an `owned` stru
 
 `comptime if (condition) { ... } else if (condition) { ... } else { ... }` selects a branch while parsing, at file scope or inside a function. The import must precede the condition and have an alias. Conditions support boolean literals, builtin boolean constants, `!`, `&&`, `||`, `==`, `!=`, and equality or inequality between `builtin.os`, `builtin.arch`, `builtin.abi`, `builtin.endian` and string literals. They do not evaluate arbitrary expressions or user constants. Only the selected branch is parsed and checked; other branches still need valid tokens and balanced braces. Selected top-level branches can contain declarations and imports. Builtin target and mode metadata is preserved when a `comptime` expression is evaluated in a child compilation.
 
-`comptime EXPR` (a prefix operator, binding like unary `-`) evaluates `EXPR` while compiling and uses the result as a constant. The compiler builds the program with a generated `main` that runs `EXPR` (all functions, constants and the prelude are available; local variables and type parameters are not), runs it, and reads the bytes back. The type must be plain data: integers, floats, `bool`, enums, `str`, and arrays or structs of those; a `void` expression is run for its effects. A result of an array or struct type lives in read-only data and is indexed in place. A top-level `comptime EXPR;` runs before code generation, so `comptime assert(sizeof(T) == 16);` is a static assertion. Each distinct expression is run once per compilation, in a child compilation of the same program. `comptime` inside a string interpolation is not supported. The prelude helpers `__ct_emit` and `__ct_emit_str` carry the result.
+`comptime EXPR` (a prefix operator, binding like unary `-`) evaluates `EXPR` while compiling and uses the result as a constant. The compiler builds the program with a generated `main` that runs `EXPR` (all functions, constants and the prelude are available; local variables and type parameters are not), runs it, and reads the bytes back. The type must be plain data: integers, floats, `bool`, enums, `str`, and arrays or structs of those; a `void` expression is run for its effects. A result of an array or struct type lives in read-only data and is indexed in place. A top-level `comptime EXPR;` runs before code generation, so `comptime assert(sizeof(T) == 16);` is a static assertion. Each distinct expression is run once per compilation, in a child compilation of the same program. The prelude helpers `__ct_emit` and `__ct_emit_str` carry the result.
 
 ## 7b. Async
 

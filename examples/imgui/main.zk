@@ -15,7 +15,7 @@ struct App {
 
 f32 wave(void* data, i32 i) {
     App* app = data;
-    return app->amp * sin(app->phase + i as f64 * app->freq as f64 * 0.1) as f32;
+    return app.amp * sin(app.phase + i as f64 * app.freq as f64 * 0.1) as f32;
 }
 
 !void panel(App* app, f32 dt) {
@@ -30,20 +30,20 @@ f32 wave(void* data, i32 i) {
     ig::ImGui::Text(timing.ptr);
 
     ig::ImGui::SeparatorText("Widgets");
-    if (ig::ImGui::Button_1("Click me")) { app->clicks += 1; }
+    if (ig::ImGui::Button_1("Click me")) { app.clicks += 1; }
     ig::ImGui::SameLine(0.0, 8.0);
     const auto label = bprint(line[..], "clicked {app->clicks} times") catch "";
     ig::ImGui::Text(label.ptr);
-    ig::ImGui::InputText("name", &app->name[0], 64, 0, null, null);
+    ig::ImGui::InputText("name", &app.name[0], 64, 0, null, null);
     const auto hello = bprint(line[..], "hello, {cstr(&app->name[0])}!") catch "";
     ig::ImGui::Text(hello.ptr);
 
     ig::ImGui::SeparatorText("Plot driven by a Zark callback");
-    ig::ImGui::SliderFloat("frequency", &app->freq, 0.1, 5.0, "%.2f", 0);
-    ig::ImGui::SliderFloat("amplitude", &app->amp, 0.1, 1.0, "%.2f", 0);
-    ig::ImGui::Checkbox("pause", &app->paused);
+    ig::ImGui::SliderFloat("frequency", &app.freq, 0.1, 5.0, "%.2f", 0);
+    ig::ImGui::SliderFloat("amplitude", &app.amp, 0.1, 1.0, "%.2f", 0);
+    ig::ImGui::Checkbox("pause", &app.paused);
     ig::ImGui::PlotLines_u8pc_fnp_voidp_i32_i32_u8pc_f32_f32_ImVec2("wave", wave, app, 120, 0, null, -1.0, 1.0, ig::ImVec2(0.0, 80.0));
-    ig::ImGui::ProgressBar((app->phase / 6.2831853) as f32, ig::ImVec2(-1.0, 0.0), null);
+    ig::ImGui::ProgressBar((app.phase / 6.2831853) as f32, ig::ImVec2(-1.0, 0.0), null);
 
     ig::ImGui::SeparatorText("Draw list");
     const auto dl = ig::ImGui::GetWindowDrawList();
@@ -60,11 +60,11 @@ f32 wave(void* data, i32 i) {
     }
 
     ig::ImGui::SeparatorText("Window");
-    ig::ImGui::ColorEdit3("background", &app->clear[0], 0);
-    ig::ImGui::Checkbox("show the ImGui demo window", &app->show_demo);
+    ig::ImGui::ColorEdit3("background", &app.clear[0], 0);
+    ig::ImGui::Checkbox("show the ImGui demo window", &app.show_demo);
     ig::ImGui::End();
-    if (app->show_demo) { ig::ImGui::ShowDemoWindow(&app->show_demo); }
-    if (app->clicks > 0) {
+    if (app.show_demo) { ig::ImGui::ShowDemoWindow(&app.show_demo); }
+    if (app.clicks > 0) {
         if (ig::ImGui::Begin_1("clicks")) {
             const auto count = bprint(line[..], "you clicked {app->clicks} times") catch "";
             ig::ImGui::Text(count.ptr);
@@ -99,7 +99,7 @@ f32 wave(void* data, i32 i) {
 
     ig::ImGui::CreateContext(null);
     const auto io = ig::ImGui::GetIO();
-    io->IniFilename = null;
+    io.IniFilename = null;
     ig::ImGui::StyleColorsDark(null);
     ig::ImGui_ImplSDL2_InitForOpenGL(win as *ig::SDL_Window, ctx);
     ig::ImGui_ImplOpenGL3_Init("#version 130");
@@ -126,7 +126,7 @@ f32 wave(void* data, i32 i) {
         ig::ImGui_ImplOpenGL3_NewFrame();
         ig::ImGui_ImplSDL2_NewFrame();
         ig::ImGui::NewFrame();
-        const auto dt = io->DeltaTime;
+        const auto dt = io.DeltaTime;
         if (!app.paused) { app.phase += dt as f64 * app.freq as f64 * 2.0; }
         if (app.phase > 6.2831853) { app.phase -= 6.2831853; }
         panel(&app, dt)?;

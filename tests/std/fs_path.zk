@@ -47,13 +47,13 @@ test "directories, files, walking, removing" {
     defer a.free(copied);
     assert(copied == "hi there");
     const auto inf = fs::info(g)?;
-    assert(inf.size == 8 && inf.kind is .File && fs::is_file(g) && !fs::is_dir(g));
+    assert(inf.size == 8 && inf.kind is fs::Kind::File && fs::is_file(g) && !fs::is_dir(g));
     auto all = fs::walk(a, tmp)?;
     defer all.deinit();
     assert(all.items.len == 2 && all.slice()[0] == "copy.txt" && all.slice()[1] == "x/z/w/hello.txt");
     auto d = fs::list_dir(a, tmp)?;
     defer d.deinit();
-    assert(d.slice().len == 2 && d.slice()[1].kind is .Dir);
+    assert(d.slice().len == 2 && d.slice()[1].kind is fs::Kind::Dir);
     auto again = false;
     fs::make_dir(deep) catch |e| { again = e == error.AlreadyExists; };
     assert(again);

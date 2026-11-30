@@ -31,16 +31,16 @@ owned struct Thread {
 
     /// waits for the thread to finish
     void join() move {
-        if (!this->joined) {
-            _ = pthread_join(this->id, null);
-            this->joined = true;
+        if (!joined) {
+            _ = pthread_join(id, null);
+            joined = true;
         }
     }
 
     /// lets the thread run on its own; it cannot be joined afterwards
     void detach() move {
-        _ = pthread_detach(this->id);
-        this->joined = true;
+        _ = pthread_detach(id);
+        joined = true;
     }
 }
 
@@ -107,37 +107,37 @@ struct AtomicI64 {
     i64 v;
 
     /// adds `d` and returns the previous value
-    i64 add(i64 d) { return vrt_fetch_add64(&this->v as *u64, d as u64) as i64; }
-    i64 load() { return vrt_fetch_add64(&this->v as *u64, 0) as i64; }
-    void store(i64 x) { _ = vrt_swap64(&this->v as *u64, x as u64); }
+    i64 add(i64 d) { return vrt_fetch_add64(&v as *u64, d as u64) as i64; }
+    i64 load() { return vrt_fetch_add64(&v as *u64, 0) as i64; }
+    void store(i64 x) { _ = vrt_swap64(&v as *u64, x as u64); }
     /// sets the value to `desired` if it is `expected`; true when it did
     bool compare_swap(i64 expected, i64 desired) {
-        return vrt_cas64(&this->v as *u64, expected as u64, desired as u64) == expected as u64;
+        return vrt_cas64(&v as *u64, expected as u64, desired as u64) == expected as u64;
     }
 }
 
 /// An unsigned integer shared between threads. Operations are sequentially consistent.
 struct AtomicU64 {
     u64 v;
-    u64 add(u64 d) { return vrt_fetch_add64(&this->v, d); }
-    u64 load() { return vrt_fetch_add64(&this->v, 0); }
-    void store(u64 x) { _ = vrt_swap64(&this->v, x); }
+    u64 add(u64 d) { return vrt_fetch_add64(&v, d); }
+    u64 load() { return vrt_fetch_add64(&v, 0); }
+    void store(u64 x) { _ = vrt_swap64(&v, x); }
     bool compare_swap(u64 expected, u64 desired) {
-        return vrt_cas64(&this->v, expected, desired) == expected;
+        return vrt_cas64(&v, expected, desired) == expected;
     }
 }
 
 /// A boolean shared between threads. Use the methods rather than accessing `v`.
 struct AtomicBool {
     AtomicU64 v;
-    bool load() { return this->v.load() != 0; }
-    void store(bool x) { if (x) { this->v.store(1); } else { this->v.store(0); } }
+    bool load() { return v.load() != 0; }
+    void store(bool x) { if (x) { v.store(1); } else { v.store(0); } }
     bool compare_swap(bool expected, bool desired) {
         u64 e = 0;
         u64 d = 0;
         if (expected) { e = 1; }
         if (desired) { d = 1; }
-        return this->v.compare_swap(e, d);
+        return v.compare_swap(e, d);
     }
 }
 
@@ -146,10 +146,10 @@ struct Locked<T> {
     Mutex mutex;
     T value;
 
-    T* lock() { this->mutex.lock(); return &this->value; }
-    void unlock() { this->mutex.unlock(); }
+    T* lock() { mutex.lock(); return &value; }
+    void unlock() { mutex.unlock(); }
     /// Call only after all users have stopped and the mutex is unlocked.
-    void deinit() { _ = vrt_mutex_destroy(&this->mutex); }
+    void deinit() { _ = vrt_mutex_destroy(&mutex); }
 }
 
 /// Reader/writer lock for a value. Readers must not modify the returned pointer.
@@ -163,41 +163,41 @@ struct RwLock<T> {
     T value;
 
     T* read_lock() {
-        this->m.lock();
-        while (this->writer || this->waiting_writers > 0) { this->c.wait(&this->m); }
-        assert(this->readers < 9223372036854775807);
-        this->readers += 1;
-        this->m.unlock();
-        return &this->value;
+        m.lock();
+        while (writer || waiting_writers > 0) { c.wait(&m); }
+        assert(readers < 9223372036854775807);
+        readers += 1;
+        m.unlock();
+        return &value;
     }
     void read_unlock() {
-        this->m.lock();
-        assert(this->readers > 0);
-        this->readers -= 1;
-        if (this->readers == 0) { this->c.broadcast(); }
-        this->m.unlock();
+        m.lock();
+        assert(readers > 0);
+        readers -= 1;
+        if (readers == 0) { c.broadcast(); }
+        m.unlock();
     }
     T* write_lock() {
-        this->m.lock();
-        assert(this->waiting_writers < 9223372036854775807);
-        this->waiting_writers += 1;
-        while (this->writer || this->readers > 0) { this->c.wait(&this->m); }
-        this->waiting_writers -= 1;
-        this->writer = true;
-        this->m.unlock();
-        return &this->value;
+        m.lock();
+        assert(waiting_writers < 9223372036854775807);
+        waiting_writers += 1;
+        while (writer || readers > 0) { c.wait(&m); }
+        waiting_writers -= 1;
+        writer = true;
+        m.unlock();
+        return &value;
     }
     void write_unlock() {
-        this->m.lock();
-        assert(this->writer);
-        this->writer = false;
-        this->c.broadcast();
-        this->m.unlock();
+        m.lock();
+        assert(writer);
+        writer = false;
+        c.broadcast();
+        m.unlock();
     }
     /// Call only after all users have stopped and the lock is unlocked.
     void deinit() {
-        _ = vrt_cond_destroy(&this->c);
-        _ = vrt_mutex_destroy(&this->m);
+        _ = vrt_cond_destroy(&c);
+        _ = vrt_mutex_destroy(&m);
     }
 }
 
@@ -227,18 +227,18 @@ owned struct Arc<T> {
     }
 
     Self clone() {
-        const auto old = this->block.refs.add(1);
+        const auto old = block.refs.add(1);
         assert(old > 0 && old < 9223372036854775807);
-        return Self{ .block = this->block };
+        return Self{ .block = block };
     }
-    T* get() borrows { return &this->block.value; }
+    T* get() borrows { return &block.value; }
     Weak<T> downgrade() {
-        const auto old = this->block.weak.add(1);
+        const auto old = block.weak.add(1);
         assert(old > 0 && old < 9223372036854775807);
-        return Weak<T>{ .block = this->block };
+        return Weak<T>{ .block = block };
     }
     void deinit() move {
-        const auto p = this->block;
+        const auto p = block;
         if (p.refs.add(-1) == 1) {
             if (p.cleanup != null) { p.cleanup(&p.value); }
             if (p.weak.add(-1) == 1) { const auto a = p.a; a.destroy(p); }
@@ -251,13 +251,13 @@ owned struct Weak<T> {
     ArcBlock<T>* block;
 
     Self clone() {
-        const auto old = this->block.weak.add(1);
+        const auto old = block.weak.add(1);
         assert(old > 0 && old < 9223372036854775807);
-        return Self{ .block = this->block };
+        return Self{ .block = block };
     }
 
     ?Arc<T> upgrade() {
-        const auto p = this->block;
+        const auto p = block;
         auto n = p.refs.load();
         while (n > 0) {
             assert(n < 9223372036854775807);
@@ -268,7 +268,7 @@ owned struct Weak<T> {
     }
 
     void deinit() move {
-        const auto p = this->block;
+        const auto p = block;
         if (p.weak.add(-1) == 1) { const auto a = p.a; a.destroy(p); }
     }
 }
@@ -280,22 +280,22 @@ struct WaitGroup {
     i64 n;
 
     void add(i64 k) {
-        this->m.lock();
-        this->n += k;
-        this->m.unlock();
+        m.lock();
+        n += k;
+        m.unlock();
     }
 
     void done() {
-        this->m.lock();
-        this->n -= 1;
-        if (this->n <= 0) { this->c.broadcast(); }
-        this->m.unlock();
+        m.lock();
+        n -= 1;
+        if (n <= 0) { c.broadcast(); }
+        m.unlock();
     }
 
     void wait() {
-        this->m.lock();
-        while (this->n > 0) { this->c.wait(&this->m); }
-        this->m.unlock();
+        m.lock();
+        while (n > 0) { c.wait(&m); }
+        m.unlock();
     }
 }
 
@@ -307,34 +307,34 @@ struct Semaphore {
     i64 permits;
 
     void wait() {
-        this->m.lock();
-        while (this->permits == 0) { this->c.wait(&this->m); }
-        this->permits -= 1;
-        this->m.unlock();
+        m.lock();
+        while (permits == 0) { c.wait(&m); }
+        permits -= 1;
+        m.unlock();
     }
 
     bool try_wait() {
-        this->m.lock();
-        if (this->permits == 0) { this->m.unlock(); return false; }
-        this->permits -= 1;
-        this->m.unlock();
+        m.lock();
+        if (permits == 0) { m.unlock(); return false; }
+        permits -= 1;
+        m.unlock();
         return true;
     }
 
     !void post() {
-        this->m.lock();
-        if (this->permits == 9223372036854775807) {
-            this->m.unlock();
+        m.lock();
+        if (permits == 9223372036854775807) {
+            m.unlock();
             return error.Overflow;
         }
-        this->permits += 1;
-        this->c.signal();
-        this->m.unlock();
+        permits += 1;
+        c.signal();
+        m.unlock();
     }
 
     void deinit() {
-        _ = vrt_cond_destroy(&this->c);
-        _ = vrt_mutex_destroy(&this->m);
+        _ = vrt_cond_destroy(&c);
+        _ = vrt_mutex_destroy(&m);
     }
 }
 
@@ -363,73 +363,73 @@ struct Channel<T> {
 
     /// frees the channel; no thread may use it any more
     void destroy() move {
-        const auto a = this->a;
-        a.free(this->buf);
+        const auto a = a;
+        a.free(buf);
         a.destroy(this);
     }
 
     !void send(T v) {
-        this->m.lock();
-        while (this->len == this->buf.len && !this->closed) { this->not_full.wait(&this->m); }
-        if (this->closed) {
-            this->m.unlock();
+        m.lock();
+        while (len == buf.len && !closed) { not_full.wait(&m); }
+        if (closed) {
+            m.unlock();
             return error.Closed;
         }
-        this->buf[(this->head + this->len) % this->buf.len] = v;
-        this->len += 1;
-        this->not_empty.signal();
-        this->m.unlock();
+        buf[(head + len) % buf.len] = v;
+        len += 1;
+        not_empty.signal();
+        m.unlock();
     }
 
     /// Nonblocking send. On success, moves *value into the channel. On Full or
     /// Closed, leaves *value owned by the caller. Do not use it after success.
     !void try_send(T* value) {
         if (value == null) { return error.InvalidArgument; }
-        this->m.lock();
-        if (this->closed) { this->m.unlock(); return error.Closed; }
-        if (this->len == this->buf.len) { this->m.unlock(); return error.Full; }
-        this->buf[(this->head + this->len) % this->buf.len] = move_out(value);
-        this->len += 1;
-        this->not_empty.signal();
-        this->m.unlock();
+        m.lock();
+        if (closed) { m.unlock(); return error.Closed; }
+        if (len == buf.len) { m.unlock(); return error.Full; }
+        buf[(head + len) % buf.len] = move_out(value);
+        len += 1;
+        not_empty.signal();
+        m.unlock();
     }
 
     !T recv() {
-        this->m.lock();
-        while (this->len == 0 && !this->closed) { this->not_empty.wait(&this->m); }
-        if (this->len == 0) {
-            this->m.unlock();
+        m.lock();
+        while (len == 0 && !closed) { not_empty.wait(&m); }
+        if (len == 0) {
+            m.unlock();
             return error.Closed;
         }
-        const auto v = this->buf[this->head];
-        this->head = (this->head + 1) % this->buf.len;
-        this->len -= 1;
-        this->not_full.signal();
-        this->m.unlock();
+        const auto v = buf[head];
+        head = (head + 1) % buf.len;
+        len -= 1;
+        not_full.signal();
+        m.unlock();
         return v;
     }
 
     /// a value if one is ready, without waiting
     ?T try_recv() {
-        this->m.lock();
-        if (this->len == 0) {
-            this->m.unlock();
+        m.lock();
+        if (len == 0) {
+            m.unlock();
             return null;
         }
-        const auto v = this->buf[this->head];
-        this->head = (this->head + 1) % this->buf.len;
-        this->len -= 1;
-        this->not_full.signal();
-        this->m.unlock();
+        const auto v = buf[head];
+        head = (head + 1) % buf.len;
+        len -= 1;
+        not_full.signal();
+        m.unlock();
         return v;
     }
 
     void close() {
-        this->m.lock();
-        this->closed = true;
-        this->not_empty.broadcast();
-        this->not_full.broadcast();
-        this->m.unlock();
+        m.lock();
+        closed = true;
+        not_empty.broadcast();
+        not_full.broadcast();
+        m.unlock();
     }
 }
 

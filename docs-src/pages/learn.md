@@ -31,7 +31,7 @@ void main() {
     auto year = 2026;
     year += 1;
     println("Hello, {name}! Next year is {year}.");
-    println(name.len, year, 7 / 2, 7 % 2, 7.0 / 2.0);
+    println("{name.len} {year} {7 / 2} {7 % 2} {7.0 / 2.0}");
 }
 ```
 
@@ -56,8 +56,8 @@ void main() {
     const i32 small = 70000;
     const i64 wide = small;
     const auto back = wide as i16;
-    println(wide, back);
-    println(3.99 as i64, -1 as u8, 300.5 as u8);
+    println("{wide} {back}");
+    println("{3.99 as i64} {-1 as u8} {300.5 as u8}");
 }
 ```
 
@@ -70,7 +70,7 @@ void main() {
     u8 level = 250;
     for (auto i : 0..10) {
         level += 1;
-        println(level);
+        println("{level}");
     }
 }
 ```
@@ -81,7 +81,7 @@ When wrapping is exactly what you want (a hash, a counter that goes round), say 
 void main() {
     u8 level = 250;
     for (auto i : 0..10) { level = level +% 1; }
-    println(level);
+    println("{level}");
 }
 ```
 
@@ -91,7 +91,7 @@ void main() {
 void main() {
     const u8 a = 200;
     const u8 b = 100;
-    println(a + b);
+    println("{a + b}");
 }
 ```
 
@@ -134,7 +134,7 @@ i64 gcd(i64 a, i64 b) {
 }
 
 void main() {
-    println(gcd(48, 18));
+    println("{gcd(48, 18)}");
 }
 ```
 
@@ -154,11 +154,11 @@ struct Account {
     }
 
     void deposit(i64 amount) {
-        this->cents += amount;
+        cents += amount;
     }
 
     str describe() {
-        return this->owner;
+        return owner;
     }
 }
 
@@ -166,7 +166,7 @@ void main() {
     auto acc = Account::open("Ada");
     acc.deposit(1500);
     acc.deposit(250);
-    println(acc.describe(), acc.cents);
+    println("{acc.describe()} {acc.cents}");
 }
 ```
 
@@ -180,14 +180,14 @@ union Cmd {
 }
 
 void main() {
-    const Cmd[4] program = [.Push(2), .Push(40), .Add, .Pop];
+    const Cmd[4] program = [Cmd::Push(2), Cmd::Push(40), Cmd::Add, Cmd::Pop];
     i64[16] stack;
     auto top = 0;
     for (auto c : program) {
-        match c {
-            .Push(v) => { stack[top] = v; top += 1; }
-            .Add => { stack[top - 2] = stack[top - 2] + stack[top - 1]; top -= 1; }
-            .Pop => { top -= 1; println("popped {stack[top]}"); }
+        match (c) {
+            Cmd::Push(v) => { stack[top] = v; top += 1; }
+            Cmd::Add => { stack[top - 2] = stack[top - 2] + stack[top - 1]; top -= 1; }
+            Cmd::Pop => { top -= 1; println("popped {stack[top]}"); }
         }
     }
 }
@@ -203,13 +203,13 @@ union Shape {
 }
 
 f64 area(Shape s) {
-    return match s {
-        .Circle(r) => 3.14 * r * r,
-        .Square(w) => w as f64,
+    return match (s) {
+        Shape::Circle(r) => 3.14 * r * r,
+        Shape::Square(w) => w as f64,
     }
 }
 
-void main() { println(area(.Empty)); }
+void main() { println("{area(Shape::Empty)}"); }
 ```
 
 **Exercise.** Add a `Dup` command that duplicates the top of the stack, and use it in the program.
@@ -223,15 +223,15 @@ union Cmd {
 }
 
 void main() {
-    const Cmd[5] program = [.Push(21), .Dup, .Add, .Print, .Print];
+    const Cmd[5] program = [Cmd::Push(21), Cmd::Dup, Cmd::Add, Cmd::Print, Cmd::Print];
     i64[16] stack;
     auto top = 0;
     for (auto c : program) {
-        match c {
-            .Push(v) => { stack[top] = v; top += 1; }
-            .Dup => { stack[top] = stack[top - 1]; top += 1; }
-            .Add => { stack[top - 2] = stack[top - 2] + stack[top - 1]; top -= 1; }
-            .Print => { println(stack[top - 1]); }
+        match (c) {
+            Cmd::Push(v) => { stack[top] = v; top += 1; }
+            Cmd::Dup => { stack[top] = stack[top - 1]; top += 1; }
+            Cmd::Add => { stack[top - 2] = stack[top - 2] + stack[top - 1]; top -= 1; }
+            Cmd::Print => { println("{stack[top - 1]}"); }
         }
     }
 }
@@ -249,10 +249,10 @@ A function that can fail returns `!T`. The caller has to do something about it: 
 }
 
 !void main() {
-    println(parse_age("42")?);
-    println(parse_age("200") catch -1);
-    println(parse_age("old") catch |e| { println("could not parse: {e}"); -2; });
-    println(parse_age("-5")?);
+    println("{parse_age("42")?}");
+    println("{parse_age("200") catch -1}");
+    println("{parse_age("old") catch |e| { println("could not parse: {e}"); -2; }}");
+    println("{parse_age("-5")?}");
     println("not reached");
 }
 ```
@@ -270,8 +270,8 @@ An error is not a panic. Errors are for things that can happen in a correct prog
 }
 
 void main() {
-    println(safe_div(10, 2) catch 0);
-    println(safe_div(1, 0) catch -1);
+    println("{safe_div(10, 2) catch 0}");
+    println("{safe_div(1, 0) catch -1}");
 }
 ```
 
@@ -286,12 +286,12 @@ Nothing in Zark allocates behind your back. To get heap memory you hold an alloc
     defer numbers.deinit();
 
     for (auto i : 1..6) { numbers.push(i * i)?; }
-    println(numbers.slice(), numbers.len);
+    println("{numbers.slice()} {numbers.len}");
 
     const auto one = a.create<i64>()?;
     defer a.destroy(one);
     *one = 7;
-    println(*one);
+    println("{*one}");
 }
 ```
 
@@ -303,7 +303,7 @@ void main() {
     auto p = a.create<i64>() catch return;
     *p = 7;
     a.destroy(p);
-    println(*p);
+    println("{*p}");
 }
 ```
 
@@ -316,7 +316,7 @@ void main() {
     l.push(1) catch return;
     auto first = l.at(0);
     l.push(2) catch return;
-    println(*first);
+    println("{*first}");
 }
 ```
 
@@ -330,7 +330,7 @@ void main() {
     l.push(2) catch return;
     auto first = l.at(0);
     *first = 10;
-    println(l.get(0), l.get(1));
+    println("{l.get(0)} {l.get(1)}");
 }
 ```
 
@@ -344,7 +344,7 @@ When you create many small objects with one lifetime, do not free them one by on
 
     auto words = List<str>::init(a);
     for (auto w : ["alpha", "beta", "gamma"]) { words.push(a.dup(w)?)?; }
-    println(words.slice());
+    println("{words.slice()}");
 }
 ```
 
@@ -362,7 +362,7 @@ When you create many small objects with one lifetime, do not free them one by on
 }
 
 void main() {
-    println(sum_two(c_allocator()) catch 0);
+    println("{sum_two(c_allocator()) catch 0}");
 }
 ```
 
@@ -376,9 +376,9 @@ A slice `T[]` is a pointer and a length: a view into memory that somebody else o
 void main() {
     const auto s = "hello, world";
     const auto word = s[7..];
-    println(word, word.len, s[0..5]);
+    println("{word} {word.len} {s[0..5]}");
     const auto xs = [10, 20, 30, 40];
-    println(xs[1..3], xs[..2]);
+    println("{xs[1..3]} {xs[..2]}");
 }
 ```
 
@@ -386,7 +386,7 @@ void main() {
 void main() {
     const auto xs = [1, 2, 3];
     auto i = 3;
-    println(xs[i]);
+    println("{xs[i]}");
 }
 ```
 
@@ -398,7 +398,7 @@ u8[] first_four() {
     return buf[0..4];
 }
 
-void main() { println(first_four().len); }
+void main() { println("{first_four().len}"); }
 ```
 
 The way out is the same as in every language with manual memory: the caller provides the storage, or the function allocates it with an allocator that the caller passes in.
@@ -421,7 +421,7 @@ i64 count_words(str s) {
 }
 
 void main() {
-    println(count_words("to be or not to be"), count_words("  "), count_words(""));
+    println("{count_words("to be or not to be")} {count_words("  ")} {count_words("")}");
 }
 ```
 
@@ -469,7 +469,7 @@ An error union cannot be dropped silently. Use `?`, `catch` or `_ =` to say what
 ```zark error
 void main() {
     auto n = 5;
-    println(comptime n + 1);
+    println("{comptime n + 1}");
 }
 ```
 
@@ -486,11 +486,11 @@ interface Sink {
 
 struct Counter {
     i64 bytes;
-    void write(str s) { this->bytes += s.len; }
+    void write(str s) { bytes += s.len; }
 }
 
 struct Echo {
-    void write(str s) { print(s); }
+    void write(str s) { print("{s}"); }
 }
 
 void log_all(Sink sink, str[] lines) {
@@ -520,15 +520,15 @@ interface Sink {
 }
 
 struct Echo {
-    void write(str s) { print(s); }
+    void write(str s) { print("{s}"); }
 }
 
 struct Prefixed {
     Sink inner;
     str prefix;
     void write(str s) {
-        this->inner.write(this->prefix);
-        this->inner.write(s);
+        inner.write(prefix);
+        inner.write(s);
     }
 }
 
@@ -556,7 +556,7 @@ void main() {
         total += x;
         if (x > biggest) { biggest = x; }
     });
-    println(total, biggest);
+    println("{total} {biggest}");
 }
 ```
 
@@ -570,7 +570,7 @@ template<T: Ord> T largest(T[] xs) {
 }
 
 void main() {
-    println(largest([3, 9, 2][..]), largest([1.5, 0.5][..]));
+    println("{largest([3, 9, 2][..])} {largest([1.5, 0.5][..])}");
 }
 ```
 
@@ -585,7 +585,7 @@ template<T> i64 count_if(T[] xs, fn[](T) -> bool pred) {
 
 void main() {
     const auto xs = [1, 2, 3, 4, 5, 6];
-    println(count_if(xs[..], [](i64 x) -> bool { return x % 2 == 0; }));
+    println("{count_if(xs[..], [](i64 x) -> bool { return x % 2 == 0; })}");
 }
 ```
 
@@ -626,7 +626,7 @@ u8[16] make_squares() {
 const auto SQUARES = comptime make_squares();
 
 void main() {
-    println(SQUARES[7], SQUARES[15]);
+    println("{SQUARES[7]} {SQUARES[15]}");
 }
 ```
 

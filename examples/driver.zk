@@ -24,12 +24,12 @@ void main() {
     dev.status = TX_READY;
     dev.control = 0;
     uart_send(&dev, 'V');
-    println(dev.data, sizeof(Descriptor), alignof(Descriptor));
+    println("{dev.data} {sizeof(Descriptor)} {alignof(Descriptor)}");
 
     volatile u32* ctrl = &dev.control;
     *ctrl = Bits::set(*ctrl, 7, 4, 0xA) as u32;
     *ctrl |= Bits::bit(0) as u32;
-    println(*ctrl, Bits::get(*ctrl, 7, 4), Bits::mask(15, 8));
+    println("{*ctrl} {Bits::get(*ctrl, 7, 4)} {Bits::mask(15, 8)}");
 
     Descriptor d;
     d.addr = 0x1000;
@@ -37,12 +37,12 @@ void main() {
     d.flags = 0x8001;
     d.next = 3;
     volatile u8* raw = &d as *u8;
-    println(raw[0], raw[1], raw[8], raw[9], raw[12], d.flags);
+    println("{raw[0]} {raw[1]} {raw[8]} {raw[9]} {raw[12]} {d.flags}");
 
     Cpu::fence();
     const auto t0 = Cpu::rdtsc();
     const auto t1 = Cpu::rdtsc();
-    println(t1 >= t0);
+    println("{t1 >= t0}");
 
     u32 counter = 5;
     const auto old = Atomic::fetch_add32(&counter, 3);
@@ -51,11 +51,11 @@ void main() {
     const auto miss = Atomic::cas32(&counter, 100, 9);
     u64 wide = 1;
     Atomic::fetch_add64(&wide, 0xFFFFFFFF);
-    println(old, prev, hit, miss, counter, wide, Atomic::cas64(&wide, 0x100000000, 2), wide);
+    println("{old} {prev} {hit} {miss} {counter} {wide} {Atomic::cas64(&wide, 0x100000000, 2)} {wide}");
 
     Spinlock lock;
     lock.lock();
-    println(lock.try_lock(), lock.state);
+    println("{lock.try_lock()} {lock.state}");
     lock.unlock();
-    println(lock.try_lock());
+    println("{lock.try_lock()}");
 }

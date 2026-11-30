@@ -28,7 +28,7 @@ import "shapes.zk";
 
 void main() {
     const auto r = Rect{ .w = 3, .h = 4 };
-    println(area(r), SIDES);
+    println("{area(r)} {SIDES}");
 }
 ```
 
@@ -50,7 +50,7 @@ void main() {
 struct Point {
     i64 x;
     i64 y;
-    i64 sum() { return this->x + this->y; }
+    i64 sum() { return x + y; }
 }
 
 enum Axis { X, Y }
@@ -71,14 +71,14 @@ import "geometry.zk" as geo;
 
 void main() {
     const auto p = geo::Point{ .x = 3, .y = 4 };
-    println(geo::dist2(p), p.sum(), geo::ORIGIN_X);
-    const geo::Axis a = .Y;
-    const auto b = geo::Axis.X;
-    println(a, b);
-    const geo::Hit h = .Yes(5);
-    println(h);
+    println("{geo::dist2(p)} {p.sum()} {geo::ORIGIN_X}");
+    const geo::Axis a = geo::Axis::Y;
+    const auto b = geo::Axis::X;
+    println("{a} {b}");
+    const geo::Hit h = geo::Hit::Yes(5);
+    println("{h}");
     const geo::Coord c = 7;
-    println(c);
+    println("{c}");
 }
 ```
 
@@ -100,7 +100,7 @@ i64 tool() { return 1; }
 import "util.zk" as a;
 import "util.zk" as b;
 
-void main() { println(a::tool() + b::tool()); }
+void main() { println("{a::tool() + b::tool()}"); }
 ```
 
 Поэтому библиотека может импортировать `std/thread` как `thread`, а ваша программа — как `t`. Остаются два правила: имя принадлежит одному файлу, и файл, импортированный где-то с именем, нельзя импортировать ещё и простым импортом (без `as`).
@@ -123,8 +123,8 @@ i64 helper() { return base_val() + 1; }
 import "lib/util.zk" as u;
 
 void main() {
-    println(u::helper());
-    println(base_val());
+    println("{u::helper()}");
+    println("{base_val()}");
 }
 ```
 
@@ -163,7 +163,7 @@ import "one.zk";
 import "two.zk";
 
 void main() {
-    println(helper());
+    println("{helper()}");
 }
 ```
 
@@ -209,7 +209,7 @@ i64 never_called() {
 import "maybe.zk";
 
 void main() {
-    println(used());
+    println("{used()}");
 }
 ```
 

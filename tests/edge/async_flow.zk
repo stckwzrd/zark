@@ -4,10 +4,10 @@ struct Yield1 {
     bool done;
 
     Poll<bool> poll(Context* cx) {
-        if (this->done) { return .Ready(true); }
-        this->done = true;
+        if (done) { return Poll::Ready(true); }
+        done = true;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -27,16 +27,16 @@ async bool is_even(i64 n) {
 
 async Color color_of(i64 n) {
     await Yield1{};
-    if (n == 0) { return .Red; }
-    if (n == 1) { return .Green; }
-    return .Blue;
+    if (n == 0) { return Color::Red; }
+    if (n == 1) { return Color::Green; }
+    return Color::Blue;
 }
 
 async Shape shape_of(i64 n) {
     await Yield1{};
-    if (n == 0) { return .Circle(3); }
-    if (n == 1) { return .Square(4); }
-    return .Dot(true);
+    if (n == 0) { return Shape::Circle(3); }
+    if (n == 1) { return Shape::Square(4); }
+    return Shape::Dot(true);
 }
 
 async i64 sum_loop() {
@@ -106,26 +106,26 @@ async i64 loops() {
 
 async i64 matches(i64 n) {
     i64 r = 0;
-    match await color_of(n) {
-        .Red => r = await val(1);
-        .Green => {
+    match (await color_of(n)) {
+        Color::Red => r = await val(1);
+        Color::Green => {
             await Yield1{};
             r = await val(2);
         }
-        .Blue => r = 3;
+        Color::Blue => r = 3;
     }
-    match await shape_of(n) {
-        .Circle(c) => {
+    match (await shape_of(n)) {
+        Shape::Circle(c) => {
             auto v = await val(c);
             r = r * 10 + v;
         }
-        .Square(q) => r = r * 10 + q;
-        .Dot(d) => {
+        Shape::Square(q) => r = r * 10 + q;
+        Shape::Dot(d) => {
             await Yield1{};
             if (d) { r = r * 10 + 9; }
         }
     }
-    match n {
+    match (n) {
         0 => {
             auto v = await val(5);
             r = r * 10 + v;
@@ -171,7 +171,7 @@ async !i64 caught() {
     if (await positive(-1) catch true) { v += 1; }
     if (await positive(0)?) { v += 100; } else { v += 1000; }
     auto s = await count_down(3) catch -1;
-    match await positive(-5) catch false {
+    match (await positive(-5) catch false) {
         true => v += 10000;
         false => v += s * 100000;
     }
@@ -207,14 +207,14 @@ struct Counter {
 
     async i64 bump(i64 by) {
         await Yield1{};
-        this->n += by;
-        auto v = await val(this->n);
+        n += by;
+        auto v = await val(n);
         return v;
     }
 
     async i64 unused() {
         await Yield1{};
-        return this->n;
+        return n;
     }
 }
 
@@ -232,10 +232,10 @@ async i64 use_counter(Counter* c) {
         auto f = sum_loop();
         const auto before = sizeof(f);
         i64 r = ex.block_on(&f)?;
-        println(r);
-        println(sizeof(f) == before);
+        println("{r}");
+        println("{sizeof(f) == before}");
     }
-    println(dbg.live);
+    println("{dbg.live}");
     dbg.deinit()?;
 }
 
@@ -246,25 +246,25 @@ async i64 use_counter(Counter* c) {
     for (auto n : 0..4) {
         auto b = branches(n);
         i64 rb = ex.block_on(&b)?;
-        println(rb);
+        println("{rb}");
     }
     auto l = loops();
     i64 rl = ex.block_on(&l)?;
-    println(rl);
+    println("{rl}");
     for (auto n : 0..3) {
         auto m = matches(n);
         i64 rm = ex.block_on(&m)?;
-        println(rm);
+        println("{rm}");
     }
     auto top = level1();
     i64 rt = ex.block_on(&top)? catch |e| {
         println("{e}");
         -1;
     };
-    println(rt);
+    println("{rt}");
     auto c = caught();
     i64 rc = ex.block_on(&c)??;
-    println(rc);
+    println("{rc}");
     i64 hits = 0;
     auto d = deferred(&hits);
     i64 rd = ex.block_on(&d)?;
@@ -275,13 +275,13 @@ async i64 use_counter(Counter* c) {
     println("{rde} {hits2}");
     auto i1 = identity(41);
     i64 ri = ex.block_on(&i1)?;
-    println(ri);
+    println("{ri}");
     auto i2 = identity("text");
     str rs = ex.block_on(&i2)?;
-    println(rs);
+    println("{rs}");
     auto i3 = identity(true);
     bool rbo = ex.block_on(&i3)?;
-    println(rbo);
+    println("{rbo}");
     auto cnt = Counter{ .n = 1 };
     auto bf = cnt.bump(2);
     i64 rbf = ex.block_on(&bf)?;

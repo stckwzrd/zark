@@ -11,13 +11,13 @@ struct LinkedIter<T> {
     LinkedNode<T>* current;
 
     bool next() {
-        this->current = this->next_node;
-        if (this->current == null) { return false; }
-        this->next_node = this->current.next;
+        current = next_node;
+        if (current == null) { return false; }
+        next_node = current.next;
         return true;
     }
 
-    T* value() borrows { return &this->current.value; }
+    T* value() borrows { return &current.value; }
 }
 
 owned struct LinkedList<T> {
@@ -32,70 +32,70 @@ owned struct LinkedList<T> {
     }
 
     !void push_back(T value) invalidates {
-        const auto n = this->a.create<LinkedNode<T>>() catch |e| {
-            if (this->cleanup != null) { this->cleanup(&value); }
+        const auto n = a.create<LinkedNode<T>>() catch |e| {
+            if (cleanup != null) { this.cleanup(&value); }
             return e;
         };
         n.value = value;
-        n.prev = this->last;
-        if (this->last == null) { this->first = n; } else { this->last.next = n; }
-        this->last = n;
-        this->len += 1;
+        n.prev = last;
+        if (last == null) { first = n; } else { last.next = n; }
+        last = n;
+        len += 1;
     }
 
     !void push_front(T value) invalidates {
-        const auto n = this->a.create<LinkedNode<T>>() catch |e| {
-            if (this->cleanup != null) { this->cleanup(&value); }
+        const auto n = a.create<LinkedNode<T>>() catch |e| {
+            if (cleanup != null) { this.cleanup(&value); }
             return e;
         };
         n.value = value;
-        n.next = this->first;
-        if (this->first == null) { this->last = n; } else { this->first.prev = n; }
-        this->first = n;
-        this->len += 1;
+        n.next = first;
+        if (first == null) { last = n; } else { first.prev = n; }
+        first = n;
+        len += 1;
     }
 
     !T pop_front() invalidates {
-        const auto n = this->first;
+        const auto n = first;
         if (n == null) { return error.Empty; }
-        this->first = n.next;
-        if (this->first == null) { this->last = null; } else { this->first.prev = null; }
-        this->len -= 1;
+        first = n.next;
+        if (first == null) { last = null; } else { first.prev = null; }
+        len -= 1;
         const auto value = move_out(&n.value);
-        this->a.destroy(n);
+        a.destroy(n);
         return value;
     }
 
     !T pop_back() invalidates {
-        const auto n = this->last;
+        const auto n = last;
         if (n == null) { return error.Empty; }
-        this->last = n.prev;
-        if (this->last == null) { this->first = null; } else { this->last.next = null; }
-        this->len -= 1;
+        last = n.prev;
+        if (last == null) { first = null; } else { last.next = null; }
+        len -= 1;
         const auto value = move_out(&n.value);
-        this->a.destroy(n);
+        a.destroy(n);
         return value;
     }
 
-    T* front() borrows { if (this->first == null) { return null; } return &this->first.value; }
-    T* back() borrows { if (this->last == null) { return null; } return &this->last.value; }
-    bool is_empty() { return this->len == 0; }
-    LinkedIter<T> iter() borrows { return LinkedIter<T>{ .next_node = this->first }; }
+    T* front() borrows { if (first == null) { return null; } return &first.value; }
+    T* back() borrows { if (last == null) { return null; } return &last.value; }
+    bool is_empty() { return len == 0; }
+    LinkedIter<T> iter() borrows { return LinkedIter<T>{ .next_node = first }; }
 
     void clear() invalidates {
-        auto n = this->first;
+        auto n = first;
         while (n != null) {
             const auto next = n.next;
-            if (this->cleanup != null) { this->cleanup(&n.value); }
-            this->a.destroy(n);
+            if (cleanup != null) { this.cleanup(&n.value); }
+            a.destroy(n);
             n = next;
         }
-        this->first = null;
-        this->last = null;
-        this->len = 0;
+        first = null;
+        last = null;
+        len = 0;
     }
 
-    void deinit() move { this->clear(); }
+    void deinit() move { this.clear(); }
 }
 
 // A double-ended queue backed by a circular allocation.
@@ -105,8 +105,8 @@ struct DequeIter<T> {
     i64 len;
     i64 index;
 
-    bool next() { this->index += 1; return this->index < this->len; }
-    T* value() borrows { return &this->items[(this->head + this->index) % this->items.len]; }
+    bool next() { index += 1; return index < len; }
+    T* value() borrows { return &items[(head + index) % items.len]; }
 }
 
 owned struct Deque<T> {
@@ -122,70 +122,70 @@ owned struct Deque<T> {
 
     !void grow() {
         auto cap = 8;
-        if (this->items.len > 0) {
-            if (this->items.len > 0x1fffffffffffffff) { return error.OutOfMemory; }
-            cap = this->items.len * 2;
+        if (items.len > 0) {
+            if (items.len > 0x1fffffffffffffff) { return error.OutOfMemory; }
+            cap = items.len * 2;
         }
-        const auto fresh = this->a.alloc<T>(cap)?;
-        for (auto i : 0..this->len) {
-            fresh[i] = move_out(&this->items[(this->head + i) % this->items.len]);
+        const auto fresh = a.alloc<T>(cap)?;
+        for (auto i : 0..len) {
+            fresh[i] = move_out(&items[(head + i) % items.len]);
         }
-        this->a.free(this->items);
-        this->items = fresh;
-        this->head = 0;
+        a.free(items);
+        items = fresh;
+        head = 0;
     }
 
     !void push_back(T value) invalidates {
-        if (this->len == this->items.len) {
-            this->grow() catch |e| {
-                if (this->cleanup != null) { this->cleanup(&value); }
+        if (len == items.len) {
+            this.grow() catch |e| {
+                if (cleanup != null) { this.cleanup(&value); }
                 return e;
             };
         }
-        this->items[(this->head + this->len) % this->items.len] = value;
-        this->len += 1;
+        items[(head + len) % items.len] = value;
+        len += 1;
     }
 
     !void push_front(T value) invalidates {
-        if (this->len == this->items.len) {
-            this->grow() catch |e| {
-                if (this->cleanup != null) { this->cleanup(&value); }
+        if (len == items.len) {
+            this.grow() catch |e| {
+                if (cleanup != null) { this.cleanup(&value); }
                 return e;
             };
         }
-        this->head = (this->head + this->items.len - 1) % this->items.len;
-        this->items[this->head] = value;
-        this->len += 1;
+        head = (head + items.len - 1) % items.len;
+        items[head] = value;
+        len += 1;
     }
 
     !T pop_front() invalidates {
-        if (this->len == 0) { return error.Empty; }
-        const auto result = move_out(&this->items[this->head]);
-        this->head = (this->head + 1) % this->items.len;
-        this->len -= 1;
+        if (len == 0) { return error.Empty; }
+        const auto result = move_out(&items[head]);
+        head = (head + 1) % items.len;
+        len -= 1;
         return result;
     }
 
     !T pop_back() invalidates {
-        if (this->len == 0) { return error.Empty; }
-        this->len -= 1;
-        return move_out(&this->items[(this->head + this->len) % this->items.len]);
+        if (len == 0) { return error.Empty; }
+        len -= 1;
+        return move_out(&items[(head + len) % items.len]);
     }
 
-    T* front() borrows { if (this->len == 0) { return null; } return &this->items[this->head]; }
-    T* back() borrows { if (this->len == 0) { return null; } return &this->items[(this->head + this->len - 1) % this->items.len]; }
-    bool is_empty() { return this->len == 0; }
-    DequeIter<T> iter() borrows { return DequeIter<T>{ .items = this->items, .head = this->head, .len = this->len, .index = -1 }; }
+    T* front() borrows { if (len == 0) { return null; } return &items[head]; }
+    T* back() borrows { if (len == 0) { return null; } return &items[(head + len - 1) % items.len]; }
+    bool is_empty() { return len == 0; }
+    DequeIter<T> iter() borrows { return DequeIter<T>{ .items = items, .head = head, .len = len, .index = -1 }; }
 
     void clear() invalidates {
-        if (this->cleanup != null) {
-            for (auto i : 0..this->len) { this->cleanup(&this->items[(this->head + i) % this->items.len]); }
+        if (cleanup != null) {
+            for (auto i : 0..len) { this.cleanup(&items[(head + i) % items.len]); }
         }
-        this->head = 0;
-        this->len = 0;
+        head = 0;
+        len = 0;
     }
 
-    void deinit() move { this->clear(); this->a.free(this->items); }
+    void deinit() move { this.clear(); a.free(items); }
 }
 
 /// Compact, explicitly allocated set of bits with indices 0..len.
@@ -200,33 +200,33 @@ owned struct BitSet {
         return Self{ .words = a.alloc<u64>(n)?, .len = len, .a = a };
     }
     !bool contains(i64 index) {
-        if (index < 0 || index >= this->len) { return error.OutOfRange; }
-        return (this->words[index / 64] & ((1 as u64) << ((index % 64) as u64))) != 0;
+        if (index < 0 || index >= len) { return error.OutOfRange; }
+        return (words[index / 64] & ((1 as u64) << ((index % 64) as u64))) != 0;
     }
     !void set(i64 index, bool value) {
-        if (index < 0 || index >= this->len) { return error.OutOfRange; }
+        if (index < 0 || index >= len) { return error.OutOfRange; }
         const auto mask = (1 as u64) << ((index % 64) as u64);
-        if (value) { this->words[index / 64] |= mask; }
-        else { this->words[index / 64] &= ~mask; }
+        if (value) { words[index / 64] |= mask; }
+        else { words[index / 64] &= ~mask; }
     }
-    void clear() { for (auto i : 0..this->words.len) { this->words[i] = 0; } }
+    void clear() { for (auto i : 0..words.len) { words[i] = 0; } }
     i64 count() {
         i64 total = 0;
-        for (auto word : this->words) {
+        for (auto word : words) {
             auto x = word;
             while (x != 0) { x &= x - 1; total += 1; }
         }
         return total;
     }
     !void union_with(BitSet* other) {
-        if (this->len != other.len) { return error.SizeMismatch; }
-        for (auto i : 0..this->words.len) { this->words[i] |= other.words[i]; }
+        if (len != other.len) { return error.SizeMismatch; }
+        for (auto i : 0..words.len) { words[i] |= other.words[i]; }
     }
     !void intersect_with(BitSet* other) {
-        if (this->len != other.len) { return error.SizeMismatch; }
-        for (auto i : 0..this->words.len) { this->words[i] &= other.words[i]; }
+        if (len != other.len) { return error.SizeMismatch; }
+        for (auto i : 0..words.len) { words[i] &= other.words[i]; }
     }
-    void deinit() move { this->a.free(this->words); }
+    void deinit() move { a.free(words); }
 }
 
 struct PoolSlot<T> {
@@ -253,46 +253,46 @@ owned struct Pool<T> {
         return Self{ .a = a, .block_size = block_size, .cleanup = cleanup };
     }
     !void grow() {
-        const auto block = this->a.create<PoolBlock<T>>()?;
-        errdefer this->a.destroy(block);
-        const auto slots = this->a.alloc<PoolSlot<T>>(this->block_size)?;
+        const auto block = a.create<PoolBlock<T>>()?;
+        errdefer a.destroy(block);
+        const auto slots = a.alloc<PoolSlot<T>>(block_size)?;
         block.slots = slots;
-        block.next = this->blocks;
+        block.next = blocks;
         for (auto i : 0..slots.len) {
-            slots[i].free_next = this->free_head;
-            this->free_head = &slots[i];
+            slots[i].free_next = free_head;
+            free_head = &slots[i];
         }
-        this->blocks = block;
+        blocks = block;
     }
     /// Moves value into a pool slot; on allocation failure invokes cleanup if set.
     !T* acquire(T value) {
-        if (this->free_head == null) {
-            this->grow() catch |e| {
-                if (this->cleanup != null) { this->cleanup(&value); }
+        if (free_head == null) {
+            this.grow() catch |e| {
+                if (cleanup != null) { this.cleanup(&value); }
                 return e;
             };
         }
-        const auto slot = this->free_head;
-        this->free_head = slot.free_next;
+        const auto slot = free_head;
+        free_head = slot.free_next;
         slot.live = true;
         slot.value = value;
-        this->len += 1;
+        len += 1;
         return &slot.value;
     }
     /// Cleans and releases a live slot; rejects pointers not owned by this pool.
     !void release(T* value) {
-        auto block = this->blocks;
+        auto block = blocks;
         while (block != null) {
             for (auto i : 0..block.slots.len) {
                 const auto slot = &block.slots[i];
                 if (&slot.value != value) { continue; }
                 if (!slot.live) { return error.AlreadyReleased; }
-                if (this->cleanup != null) { this->cleanup(&slot.value); }
+                if (cleanup != null) { this.cleanup(&slot.value); }
                 _ = memset(&slot.value as *void, 0, sizeof(T));
                 slot.live = false;
-                slot.free_next = this->free_head;
-                this->free_head = slot;
-                this->len -= 1;
+                slot.free_next = free_head;
+                free_head = slot;
+                len -= 1;
                 return;
             }
             block = block.next;
@@ -300,16 +300,16 @@ owned struct Pool<T> {
         return error.InvalidPointer;
     }
     void deinit() move {
-        auto block = this->blocks;
+        auto block = blocks;
         while (block != null) {
             const auto next = block.next;
-            if (this->cleanup != null) {
+            if (cleanup != null) {
                 for (auto i : 0..block.slots.len) {
-                    if (block.slots[i].live) { this->cleanup(&block.slots[i].value); }
+                    if (block.slots[i].live) { this.cleanup(&block.slots[i].value); }
                 }
             }
-            this->a.free(block.slots);
-            this->a.destroy(block);
+            a.free(block.slots);
+            a.destroy(block);
             block = next;
         }
     }

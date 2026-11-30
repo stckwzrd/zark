@@ -19,12 +19,12 @@ test "weak arc expires and retains the control block" {
         assert(destroyed.load() == 0);
         upgraded.deinit();
         assert(destroyed.load() == 1 && dbg.live == 1);
-        assert(weak.upgrade() is .None);
+        assert(weak.upgrade() is Option::None);
         weak.deinit();
-        assert(dbg.live == 1 && other.upgrade() is .None);
+        assert(dbg.live == 1 && other.upgrade() is Option::None);
         auto expired_clone = other.clone();
         other.deinit();
-        assert(dbg.live == 1 && expired_clone.upgrade() is .None);
+        assert(dbg.live == 1 && expired_clone.upgrade() is Option::None);
         expired_clone.deinit();
         assert(dbg.live == 0);
     }
@@ -43,15 +43,15 @@ test "weak arc upgrade races the last strong release" {
         for (auto i : 0..20000) {
             auto result = weak.upgrade();
             match (result) {
-                .Some(value) => { assert(value.get().destroyed != null); value.deinit(); },
-                .None => {},
+                Option::Some(value) => { assert(value.get().destroyed != null); value.deinit(); },
+                Option::None => {},
             }
         }
     })?;
     while (!started.load()) { thread::yield(); }
     owner.deinit();
     worker.join();
-    assert(destroyed.load() == 1 && weak.upgrade() is .None);
+    assert(destroyed.load() == 1 && weak.upgrade() is Option::None);
     weak.deinit();
 }
 void cleanup_list(List<i64>* value) { value.deinit(); }
@@ -178,7 +178,7 @@ test "channel with several consumers" {
         auto closed = false;
         ch.send(1) catch |e| { closed = e == error.Closed; };
         assert(closed);
-        assert(ch.try_recv() is .None);
+        assert(ch.try_recv() is Option::None);
     }
     dbg.deinit()?;
 }

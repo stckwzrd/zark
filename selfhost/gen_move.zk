@@ -4,69 +4,69 @@ struct Join { List<MoveRec> s0; List<MoveRec> acc; bool any; List<List<MoveRec>>
 struct Origin { i64 kind; str name; str cptr; str by; }
 
 !void Gen::add_rec(MoveRec r) {
-    if (this->moved.len >= 512) {
-        this->err(this->at_line);
+    if (moved.len >= 512) {
+        this.err(at_line);
         eprintln("this function tracks more than 512 moved, borrowed or owned variables at once; split it into smaller functions");
         return error.CompileFailed;
     }
-    if (this->shared) {
-        this->moved = this->move_copy(this->moved.slice())?;
-        this->shared = false;
+    if (shared) {
+        moved = this.move_copy(moved.slice())?;
+        shared = false;
     }
-    this->moved.push(r)?;
+    moved.push(r)?;
 }
 
 List<MoveRec> Gen::snap() {
-    this->shared = true;
-    auto out = List<MoveRec>::init(this->a);
-    copy_raw(&out, &this->moved);
+    shared = true;
+    auto out = List<MoveRec>::init(a);
+    copy_raw(&out, &moved);
     return out;
 }
 
 !void Gen::clear_place(str key) {
-    if (key.len == 0 || this->moved.len == 0) { return; }
-    auto out = List<MoveRec>::init(this->a);
-    for (auto r : this->moved) { if (r.ptr != key) { out.push(r)?; } }
-    if (out.len != this->moved.len) { this->restore_state(out); }
+    if (key.len == 0 || moved.len == 0) { return; }
+    auto out = List<MoveRec>::init(a);
+    for (auto r : moved) { if (r.ptr != key) { out.push(r)?; } }
+    if (out.len != moved.len) { this.restore_state(out); }
 }
 
 void Gen::restore_state(List<MoveRec> s) {
-    this->moved = s;
-    this->shared = true;
+    moved = s;
+    shared = true;
 }
 
 void Gen::prune_scope(i64 idx) {
-    if (this->moved.len == 0) { return; }
-    auto out = List<MoveRec>::init(this->a);
-    for (auto r : this->moved) {
+    if (moved.len == 0) { return; }
+    auto out = List<MoveRec>::init(a);
+    for (auto r : moved) {
         auto dead = false;
-        for (auto e : this->scopes.items[idx].vars.entries) { if (e.used && e.value.ptr == r.ptr) { dead = true; } }
+        for (auto e : scopes.items[idx].vars.entries) { if (e.used && e.value.ptr == r.ptr) { dead = true; } }
         if (!dead) { out.push(r) catch {}; }
     }
-    if (out.len != this->moved.len) { this->restore_state(out); }
+    if (out.len != moved.len) { this.restore_state(out); }
 }
 
 bool Gen::live_ptr(str ptr, str except) {
-    if (this->declared_before(ptr, this->scopes.len)) { return true; }
+    if (this.declared_before(ptr, scopes.len)) { return true; }
     if (ptr == except) { return false; }
-    for (auto lp : this->loops) { if (loop_iter_has(&lp, ptr)) { return true; } }
+    for (auto lp : loops) { if (loop_iter_has(&lp, ptr)) { return true; } }
     return false;
 }
 
 !List<MoveRec> Gen::move_copy(MoveRec[] src) {
-    auto out = List<MoveRec>::init(this->a);
+    auto out = List<MoveRec>::init(a);
     for (auto r : src) { out.push(r)?; }
     return out;
 }
 
 !List<MoveRec> Gen::move_join(MoveRec[] x, MoveRec[] y) {
-    auto out = this->move_copy(x)?;
+    auto out = this.move_copy(x)?;
     for (auto r : y) {
         auto found = false;
         for (auto q : out) { if (q.ptr == r.ptr && q.kind == r.kind && ((r.kind != 5 && r.kind != 6) || q.cont == r.cont)) { found = true; } }
         if (!found) {
             if (out.len >= 512) {
-                this->err(this->at_line);
+                this.err(at_line);
                 eprintln("this function tracks more than 512 moved, borrowed or owned variables at once; split it into smaller functions");
                 return error.CompileFailed;
             }
@@ -77,15 +77,15 @@ bool Gen::live_ptr(str ptr, str except) {
 }
 
 i64 Gen::move_find(str ptr) {
-    for (auto [i, r] : this->moved) { if (r.ptr == ptr && (r.kind == 0 || r.kind == 3)) { return i; } }
+    for (auto [i, r] : moved) { if (r.ptr == ptr && (r.kind == 0 || r.kind == 3)) { return i; } }
     return -1;
 }
 
 str Gen::local_ptr(str name) {
-    auto i = this->scopes.len;
+    auto i = scopes.len;
     while (i > 0) {
         i -= 1;
-        const auto sc = &this->scopes.items[i];
+        const auto sc = &scopes.items[i];
         if (sc.vars.has(name)) {
             const auto v = sc.vars.get(name) catch { return ""; };
             return v.ptr;
@@ -95,31 +95,31 @@ str Gen::local_ptr(str name) {
 }
 
 !Type* Gen::local_type(str name) {
-    if (this->local_ptr(name).len == 0) { return null; }
-    const auto v = this->lookup_var(name)?;
+    if (this.local_ptr(name).len == 0) { return null; }
+    const auto v = this.lookup_var(name)?;
     return v.ty;
 }
 
 bool Gen::has_reinit(str ptr, str lid) {
-    for (auto r : this->moved) { if (r.kind == 5 && r.ptr == ptr && r.cont == lid) { return true; } }
+    for (auto r : moved) { if (r.kind == 5 && r.ptr == ptr && r.cont == lid) { return true; } }
     return false;
 }
 
 void Gen::note_use(str ptr) {
-    for (auto k : 0..this->loops.len) {
-        const auto lp = &this->loops.items[k];
+    for (auto k : 0..loops.len) {
+        const auto lp = &loops.items[k];
         auto seen = false;
         for (auto e : lp.evs) { if (e.ptr == ptr) { seen = true; } }
-        if (seen || this->has_reinit(ptr, lp.id)) { continue; }
+        if (seen || this.has_reinit(ptr, lp.id)) { continue; }
         lp.evs.push(LoopEv{ .ptr = ptr }) catch {};
     }
 }
 
 !void Gen::note_reinit(str ptr) {
-    for (auto k : 0..this->loops.len) {
-        const auto lp = this->loops.at(k);
-        if (!this->declared_before(ptr, lp.md) || this->has_reinit(ptr, lp.id)) { continue; }
-        this->add_rec(MoveRec{ .ptr = ptr, .kind = 5, .cont = lp.id })?;
+    for (auto k : 0..loops.len) {
+        const auto lp = loops.at(k);
+        if (!this.declared_before(ptr, lp.md) || this.has_reinit(ptr, lp.id)) { continue; }
+        this.add_rec(MoveRec{ .ptr = ptr, .kind = 5, .cont = lp.id })?;
     }
 }
 
@@ -128,7 +128,7 @@ void Gen::note_use(str ptr) {
 /// give the value and the container the same bytes, so it is rejected here.
 !void Gen::check_view(str p, str name, i64 line) {
     if (p.len == 0) { return; }
-    for (auto r : this->moved) {
+    for (auto r : moved) {
         if (r.kind != 7) { continue; }
         auto under = false;
         if (r.ptr == p) {
@@ -137,7 +137,7 @@ void Gen::note_use(str ptr) {
             under = (p[r.ptr.len] == '.' || p[r.ptr.len] == '[');
         }
         if (!under) { continue; }
-        this->err(line);
+        this.err(line);
         if (r.ptr == p) {
             eprintln("'{name}' is a view of an element of the iterated container; moving it out would alias the container. Take one out with pop/remove_at, or index and use move_out(&container[i])");
         } else {
@@ -152,7 +152,7 @@ void Gen::note_use(str ptr) {
 /// points at, even though nothing is "moved out" syntactically.
 !void Gen::check_view_mut(str p, str name, str method, i64 line) {
     if (p.len == 0) { return; }
-    for (auto r : this->moved) {
+    for (auto r : moved) {
         if (r.kind != 7) { continue; }
         auto under = false;
         if (r.ptr == p) {
@@ -161,7 +161,7 @@ void Gen::note_use(str ptr) {
             under = (p[r.ptr.len] == '.' || p[r.ptr.len] == '[');
         }
         if (!under) { continue; }
-        this->err(line);
+        this.err(line);
         eprintln("'{name}' belongs to a copy of an element of the iterated container; '{method}' may free or move its storage, which the container still owns. Take the element out with pop/remove_at first");
         return error.CompileFailed;
     }
@@ -172,7 +172,7 @@ void Gen::note_use(str ptr) {
 /// resource fields while the container still owns the buffer, so reject it.
 !void Gen::check_view_capture(str p, str name, i64 line) {
     if (p.len == 0) { return; }
-    for (auto r : this->moved) {
+    for (auto r : moved) {
         if (r.kind != 7) { continue; }
         auto under = false;
         if (r.ptr == p) {
@@ -181,37 +181,37 @@ void Gen::note_use(str ptr) {
             under = (p[r.ptr.len] == '.' || p[r.ptr.len] == '[');
         }
         if (!under) { continue; }
-        this->err(line);
+        this.err(line);
         eprintln("'{name}' is a non-owning copy of an element of the iterated container; a closure capturing it could change the copy's resource fields, which the container still owns. Take the element out with pop/remove_at first");
         return error.CompileFailed;
     }
 }
 
 !void Gen::move_use(str name, i64 line) {
-    this->move_use_key(this->local_ptr(name), name, line)?;
+    this.move_use_key(this.local_ptr(name), name, line)?;
 }
 
 !void Gen::move_use_key(str p, str name, i64 line) {
-    if (this->reinit) { return; }
+    if (reinit) { return; }
     if (p.len == 0) { return; }
-    this->note_use(p);
-    if (this->moved.len == 0) { return; }
-    for (auto r : this->moved) {
+    this.note_use(p);
+    if (moved.len == 0) { return; }
+    for (auto r : moved) {
         if (r.kind != 6 || r.ptr != p) { continue; }
         auto gone = false;
         auto cline = 0;
-        for (auto c : this->moved) {
+        for (auto c : moved) {
             if (c.kind == 0 && c.ptr == r.cont) { gone = true; cline = c.line; }
         }
         if (!gone) { continue; }
-        this->err(line);
+        this.err(line);
         eprintln("'{name}' captured '{r.cname}', which was consumed on line {cline}; assign it a new value before calling the closure");
         return error.CompileFailed;
     }
-    const auto i = this->move_find(p);
+    const auto i = this.move_find(p);
     if (i >= 0) {
-        const auto r = this->moved.get(i);
-        this->err(line);
+        const auto r = moved.get(i);
+        this.err(line);
         if (r.kind == 3) {
             eprintln("'{name}' points into '{r.cname}', and '{r.by}' on line {r.line} may have moved or freed that memory; take the pointer again after it");
         } else {
@@ -220,7 +220,7 @@ void Gen::note_use(str ptr) {
         return error.CompileFailed;
     }
     // consuming `h.inner` (or `arr[0]`) invalidates every path below it
-    for (auto r : this->moved) {
+    for (auto r : moved) {
         if (r.kind != 0 && r.kind != 3) { continue; }
         if (r.ptr.len == 0 || r.ptr.len >= p.len) { continue; }
         if (!str_starts_with(p, r.ptr)) { continue; }
@@ -228,7 +228,7 @@ void Gen::note_use(str ptr) {
         auto label = name;
         if (r.kind == 3) { label = use_root(name); }
         else if (r.cname.len > 0) { label = r.cname; }
-        this->err(line);
+        this.err(line);
         if (r.kind == 3) {
             eprintln("'{label}' points into '{r.cname}', and '{r.by}' on line {r.line} may have moved or freed that memory; take the pointer again after it");
         } else {
@@ -239,28 +239,28 @@ void Gen::note_use(str ptr) {
 }
 
 !str Gen::place_key(Expr* e) {
-    if (e.k == .Ident) {
-        const auto p = this->local_ptr(e.name);
+    if (e.k == EK::Ident) {
+        const auto p = this.local_ptr(e.name);
         if (p.len > 0) { return p; }
-        const auto mx = this->member_expr(e)?;
-        if (mx != null) { return this->place_key(mx); }
+        const auto mx = this.member_expr(e)?;
+        if (mx != null) { return this.place_key(mx); }
         return "";
     }
-    if (e.k == .Field) {
-        const auto k = this->place_key(e.l)?;
+    if (e.k == EK::Field) {
+        const auto k = this.place_key(e.l)?;
         if (k.len == 0) { return ""; }
-        auto b = this->sb();
+        auto b = this.sb();
         sprint(&b, "{k}.{e.name}")?;
         return b.slice();
     }
-    if (e.k == .Index) {
+    if (e.k == EK::Index) {
         // only a constant index has a stable path; a variable one is
         // rejected for a resource in copy_moves (a view, the receiver of a
         // container method, or move_out are the only ways through)
-        if (e.args.len != 1 || e.args.get(0).k != .IntLit) { return ""; }
-        const auto k = this->place_key(e.l)?;
+        if (e.args.len != 1 || e.args.get(0).k != EK::IntLit) { return ""; }
+        const auto k = this.place_key(e.l)?;
         if (k.len == 0) { return ""; }
-        auto b = this->sb();
+        auto b = this.sb();
         sprint(&b, "{k}[{e.args.get(0).ival}]")?;
         return b.slice();
     }
@@ -268,86 +268,87 @@ void Gen::note_use(str ptr) {
 }
 
 str Gen::place_name(Expr* e) {
-    if (e.k == .Field) {
-        auto b = this->sb();
-        if (e.l.k == .Ident && e.l.name == "this") {
+    if (e.k == EK::Field) {
+        auto b = this.sb();
+        if (e.l.k == EK::Ident && e.l.name == "this") {
             sprint(&b, "this->{e.name}") catch return e.name;
         } else {
-            sprint(&b, "{this->place_name(e.l)}.{e.name}") catch return e.name;
+            sprint(&b, "{this.place_name(e.l)}.{e.name}") catch return e.name;
         }
         return b.slice();
     }
-    if (e.k == .Index && e.args.len == 1 && e.args.get(0).k == .IntLit) {
-        auto b = this->sb();
-        sprint(&b, "{this->place_name(e.l)}[{e.args.get(0).ival}]") catch return e.name;
+    if (e.k == EK::Index && e.args.len == 1 && e.args.get(0).k == EK::IntLit) {
+        auto b = this.sb();
+        sprint(&b, "{this.place_name(e.l)}[{e.args.get(0).ival}]") catch return e.name;
         return b.slice();
     }
     return e.name;
 }
 
 !void Gen::invalidate(str cptr, str cname, str by, i64 line) {
-    auto prefix = this->sb();
+    auto prefix = this.sb();
     sprint(&prefix, "{cptr}.")?;
-    auto add = List<MoveRec>::init(this->a);
-    for (auto r : this->moved) {
+    auto add = List<MoveRec>::init(a);
+    for (auto r : moved) {
         if (r.kind == 2 && (r.cont == cptr || str_starts_with(r.cont, prefix.slice()))) {
             add.push(MoveRec{ .ptr = r.ptr, .by = by, .line = line, .kind = 3, .cname = cname })?;
         }
     }
     for (auto r : add) {
-        if (this->move_find(r.ptr) < 0) { this->add_rec(r)?; }
+        if (this.move_find(r.ptr) < 0) { this.add_rec(r)?; }
     }
 }
 
 !void Gen::invalidate_borrows(str by, i64 line) {
-    auto add = List<MoveRec>::init(this->a);
-    for (auto r : this->moved) {
+    auto add = List<MoveRec>::init(a);
+    for (auto r : moved) {
         if (r.kind == 2 && r.by.len > 0) { add.push(MoveRec{ .ptr = r.ptr, .by = by, .line = line, .kind = 3, .cname = r.cname })?; }
     }
     for (auto r : add) {
-        if (this->move_find(r.ptr) < 0) { this->add_rec(r)?; }
+        if (this.move_find(r.ptr) < 0) { this.add_rec(r)?; }
     }
 }
 
 !void Gen::move_mark(Expr* x, str by, i64 line) {
-    if (x != null && (x.k == .Field || x.k == .Index)) {
-        const auto k = this->place_key(x)?;
+    if (x != null && (x.k == EK::Field || x.k == EK::Index)) {
+        const auto k = this.place_key(x)?;
         if (k.len == 0) { return; }
-        this->check_view(k, this->place_name(x), line)?;
-        this->invalidate(k, this->place_name(x), by, line)?;
-        if (this->move_find(k) < 0) { this->add_rec(MoveRec{ .ptr = k, .by = by, .line = line, .kind = 0, .cname = this->place_name(x) })?; }
+        this.check_view(k, this.place_name(x), line)?;
+        this.invalidate(k, this.place_name(x), by, line)?;
+        if (this.move_find(k) < 0) { this.add_rec(MoveRec{ .ptr = k, .by = by, .line = line, .kind = 0, .cname = this.place_name(x) })?; }
         return;
     }
-    if (x.k != .Ident) { return; }
-    const auto p = this->local_ptr(x.name);
+    if (x.k != EK::Ident) { return; }
+    const auto p = this.local_ptr(x.name);
     if (p.len == 0) { return; }
-    this->check_view(p, x.name, line)?;
-    this->invalidate(p, x.name, by, line)?;
-    if (this->move_find(p) >= 0) { return; }
-    this->add_rec(MoveRec{ .ptr = p, .by = by, .line = line, .kind = 0, .cname = x.name })?;
-    const auto ty = this->local_type(x.name)?;
-    if (ty != null && is_owned(ty)) { this->add_rec(MoveRec{ .ptr = p, .by = by, .line = line, .kind = 4 })?; }
+    this.check_view(p, x.name, line)?;
+    this.invalidate(p, x.name, by, line)?;
+    if (this.move_find(p) >= 0) { return; }
+    this.add_rec(MoveRec{ .ptr = p, .by = by, .line = line, .kind = 0, .cname = x.name })?;
+    const auto ty = this.local_type(x.name)?;
+    if (ty != null && is_owned(ty)) { this.add_rec(MoveRec{ .ptr = p, .by = by, .line = line, .kind = 4 })?; }
 }
 
 !void Gen::move_args(FnDecl* decl, Type*[] ptypes, Expr*[] args, i64 off, i64 line) {
-    for (auto [i, x] : args) {
+    for (auto [i, arg] : args) {
         const auto pi = i + off;
         if (pi >= decl.params.len || !decl.params.get(pi).move) { continue; }
-        if (pi < ptypes.len && this->is_resource(ptypes[pi]) && (x.k == .Field || x.k == .Index) && this->place_borrowed(x) && !(this_rooted(x) && x.k == .Index)) {
-            this->err(line);
-            eprintln("'{this->place_name(x)}' is a resource behind a pointer or slice; moving it out would alias it, use clone() or take the element out of the container");
+        const auto x = this.with_this(arg)?;
+        if (pi < ptypes.len && this.is_resource(ptypes[pi]) && (x.k == EK::Field || x.k == EK::Index) && this.place_borrowed(x) && !(this_rooted(x) && x.k == EK::Index)) {
+            this.err(line);
+            eprintln("'{this.place_name(x)}' is a resource behind a pointer or slice; moving it out would alias it, use clone() or take the element out of the container");
             return error.CompileFailed;
         }
-        this->move_mark(x, decl.name, line)?;
+        this.move_mark(x, decl.name, line)?;
     }
 }
 
 /// Type of a place expression rooted at a local variable, without generating code.
 !Type* Gen::place_type(Expr* e) {
-    if (e.k == .Ident) { return this->local_type(e.name)?; }
-    if (e.k == .Field) {
-        const auto bt = this->place_type(e.l) catch null;
-        if (bt == null || bt.k != .Strct || bt.si.decl.is_union) { return null; }
+    if (e.k == EK::Ident) { return this.local_type(e.name)?; }
+    if (e.k == EK::Field) {
+        const auto bt = this.place_type(e.l) catch null;
+        if (bt == null || bt.k != TK::Strct || bt.si.decl.is_union) { return null; }
         const auto idx = field_index(bt.si, e.name);
         if (idx < 0) { return null; }
         return bt.si.fields.get(idx).ty;
@@ -358,16 +359,16 @@ str Gen::place_name(Expr* e) {
 /// Does this place live behind a pointer or slice (the heap) rather than in a
 /// local value?
 bool Gen::heap_place(Expr* e) {
-    if (e.k == .Field) { return this->heap_place(e.l); }
-    if (e.k == .Index || e.k == .Slice) {
-        const auto ct = this->place_type(e.l) catch null;
-        if (ct != null && ct.k == .Array) { return this->heap_place(e.l); }
-        if (ct != null && (ct.k == .Ptr || ct.k == .Slice)) { return true; }
-        return this->heap_place(e.l);
+    if (e.k == EK::Field) { return this.heap_place(e.l); }
+    if (e.k == EK::Index || e.k == EK::Slice) {
+        const auto ct = this.place_type(e.l) catch null;
+        if (ct != null && ct.k == TK::Array) { return this.heap_place(e.l); }
+        if (ct != null && (ct.k == TK::Ptr || ct.k == TK::Slice)) { return true; }
+        return this.heap_place(e.l);
     }
-    if (e.k == .Ident) {
-        const auto t = this->local_type(e.name) catch null;
-        return t != null && (t.k == .Ptr || t.k == .Slice);
+    if (e.k == EK::Ident) {
+        const auto t = this.local_type(e.name) catch null;
+        return t != null && (t.k == TK::Ptr || t.k == TK::Slice);
     }
     return false;
 }
@@ -379,11 +380,11 @@ bool Gen::heap_place(Expr* e) {
 /// hold a slice field internally.
 bool Gen::place_borrowed(Expr* e) {
     auto x = e;
-    while (x.k == .Field || x.k == .Index || x.k == .Slice) { x = x.l; }
-    if (x.k == .Unary && x.op == .star) { return true; }
-    if (x.k == .Ident) {
-        const auto t = this->local_type(x.name) catch null;
-        return t == null || t.k == .Ptr || t.k == .Slice;
+    while (x.k == EK::Field || x.k == EK::Index || x.k == EK::Slice) { x = x.l; }
+    if (x.k == EK::Unary && x.op == Tag::star) { return true; }
+    if (x.k == EK::Ident) {
+        const auto t = this.local_type(x.name) catch null;
+        return t == null || t.k == TK::Ptr || t.k == TK::Slice;
     }
     return true;
 }
@@ -391,125 +392,125 @@ bool Gen::place_borrowed(Expr* e) {
 !Origin Gen::origin_of(Expr* e) {
     auto none = Origin{ .kind = 0, .name = "", .cptr = "" };
     if (e == null) { return none; }
-    if (e.k == .Cast) { return this->origin_of(e.l); }
-    if (e.k == .StructLit) {
+    if (e.k == EK::Cast) { return this.origin_of(e.l); }
+    if (e.k == EK::StructLit) {
         for (auto f : e.fields) {
-            const auto o = this->origin_of(f.value)?;
+            const auto o = this.origin_of(f.value)?;
             if (o.kind == 1) { return o; }
         }
         return none;
     }
-    if (e.k == .Call && e.l.k == .Field && this->bor_field == e.l && this->bor_ptr.len > 0) {
-        return Origin{ .kind = 2, .name = this->bor_name, .cptr = this->bor_ptr, .by = e.l.name };
+    if (e.k == EK::Call && e.l.k == EK::Field && bor_field == e.l && bor_ptr.len > 0) {
+        return Origin{ .kind = 2, .name = bor_name, .cptr = bor_ptr, .by = e.l.name };
     }
     auto base = e;
-    if (e.k == .Unary && e.op == .amp) { base = e.l; }
-    else if (e.k != .Slice) { return none; }
-    if (base.k == .Ident) {
+    if (e.k == EK::Unary && e.op == Tag::amp) { base = e.l; }
+    else if (e.k != EK::Slice) { return none; }
+    if (base.k == EK::Ident) {
         // &x points at the local value itself
-        const auto p0 = this->local_ptr(base.name);
+        const auto p0 = this.local_ptr(base.name);
         if (p0.len == 0 || base.name == "this") { return none; }
         return Origin{ .kind = 1, .name = base.name, .cptr = p0 };
     }
     auto root = base;
-    while (root.k == .Field || root.k == .Index || root.k == .Slice) { root = root.l; }
-    if (root.k != .Ident || root.name == "this") { return none; }
-    const auto p = this->local_ptr(root.name);
+    while (root.k == EK::Field || root.k == EK::Index || root.k == EK::Slice) { root = root.l; }
+    if (root.k != EK::Ident || root.name == "this") { return none; }
+    const auto p = this.local_ptr(root.name);
     if (p.len == 0) { return none; }
-    const auto ty = this->local_type(root.name)?;
+    const auto ty = this.local_type(root.name)?;
     if (ty == null) { return none; }
-    if (!this->heap_place(base)) { return Origin{ .kind = 1, .name = root.name, .cptr = p }; }
+    if (!this.heap_place(base)) { return Origin{ .kind = 1, .name = root.name, .cptr = p }; }
     auto cont = base;
-    if (base.k == .Index || base.k == .Slice) { cont = base.l; }
-    const auto k = this->place_key(cont)?;
+    if (base.k == EK::Index || base.k == EK::Slice) { cont = base.l; }
+    const auto k = this.place_key(cont)?;
     if (k.len == 0) { return none; }
-    return Origin{ .kind = 2, .name = this->place_name(cont), .cptr = k };
+    return Origin{ .kind = 2, .name = this.place_name(cont), .cptr = k };
 }
 
 !void Gen::set_origin(str slot, str name, Expr* init, i64 line) {
-    auto out = List<MoveRec>::init(this->a);
-    for (auto r : this->moved) { if (r.ptr != slot) { out.push(r)?; } }
-    this->restore_state(out);
+    auto out = List<MoveRec>::init(a);
+    for (auto r : moved) { if (r.ptr != slot) { out.push(r)?; } }
+    this.restore_state(out);
     if (init == null) { return; }
-    if (init.k == .Closure) {
+    if (init.k == EK::Closure) {
         for (auto cn : init.func.captures) {
-            const auto cp = this->local_ptr(cn);
+            const auto cp = this.local_ptr(cn);
             if (cp.len == 0) { continue; }
-            this->add_rec(MoveRec{ .ptr = slot, .kind = 6, .cont = cp, .cname = cn, .by = cn, .line = line })?;
+            this.add_rec(MoveRec{ .ptr = slot, .kind = 6, .cont = cp, .cname = cn, .by = cn, .line = line })?;
         }
         return;
     }
-    if (init.k == .Ident) {
-        const auto src = this->local_ptr(init.name);
-        auto copies = List<MoveRec>::init(this->a);
-        for (auto r : this->moved) {
+    if (init.k == EK::Ident) {
+        const auto src = this.local_ptr(init.name);
+        auto copies = List<MoveRec>::init(a);
+        for (auto r : moved) {
             if (r.ptr == src && (r.kind == 1 || r.kind == 2 || r.kind == 6)) { copies.push(r)?; }
         }
         for (auto r : copies) {
-            this->add_rec(MoveRec{ .ptr = slot, .by = r.by, .line = r.line, .kind = r.kind, .cont = r.cont, .cname = r.cname })?;
+            this.add_rec(MoveRec{ .ptr = slot, .by = r.by, .line = r.line, .kind = r.kind, .cont = r.cont, .cname = r.cname })?;
         }
         return;
     }
-    const auto o = this->origin_of(init)?;
-    if (o.kind == 1) { this->add_rec(MoveRec{ .ptr = slot, .by = o.name, .line = line, .kind = 1 })?; }
-    if (o.kind == 2) { this->add_rec(MoveRec{ .ptr = slot, .by = o.by, .line = line, .kind = 2, .cont = o.cptr, .cname = o.name })?; }
+    const auto o = this.origin_of(init)?;
+    if (o.kind == 1) { this.add_rec(MoveRec{ .ptr = slot, .by = o.name, .line = line, .kind = 1 })?; }
+    if (o.kind == 2) { this.add_rec(MoveRec{ .ptr = slot, .by = o.by, .line = line, .kind = 2, .cont = o.cptr, .cname = o.name })?; }
 }
 
 str Gen::escaped_local(Expr* e) {
-    if (e.k == .Ident) {
-        const auto p = this->local_ptr(e.name);
-        for (auto r : this->moved) { if (r.ptr == p && r.kind == 1 && p.len > 0) { return r.by; } }
+    if (e.k == EK::Ident) {
+        const auto p = this.local_ptr(e.name);
+        for (auto r : moved) { if (r.ptr == p && r.kind == 1 && p.len > 0) { return r.by; } }
         return "";
     }
-    const auto o = this->origin_of(e) catch { return ""; };
+    const auto o = this.origin_of(e) catch { return ""; };
     if (o.kind == 1) { return o.name; }
     return "";
 }
 
 !void Gen::check_return_escape(Expr* re, i64 line) {
-    auto root = this->escaped_local(re);
-    if (root.len == 0 && re.k == .Ident && this->cur.ret.k == .Slice) {
-        const auto ty = this->local_type(re.name)?;
-        if (ty != null && ty.k == .Array) { root = re.name; }
+    auto root = this.escaped_local(re);
+    if (root.len == 0 && re.k == EK::Ident && cur.ret.k == TK::Slice) {
+        const auto ty = this.local_type(re.name)?;
+        if (ty != null && ty.k == TK::Array) { root = re.name; }
     }
     if (root.len == 0) { return; }
-    this->err(line);
+    this.err(line);
     eprintln("returning something that points into local '{root}' (a pointer, a slice, or a closure that captured it), which dies when the function returns; allocate it with an Allocator or take a pointer from the caller");
     return error.CompileFailed;
 }
 
 !void Gen::check_store_escape(Expr* target, Expr* rhs, i64 line) {
-    const auto root = this->escaped_local(rhs);
+    const auto root = this.escaped_local(rhs);
     if (root.len == 0) { return; }
     auto base = target;
-    while (base.k == .Field || base.k == .Index || base.k == .Unary) { base = base.l; }
-    if (base.k != .Ident) { return; }
-    const auto p = this->local_ptr(base.name);
+    while (base.k == EK::Field || base.k == EK::Index || base.k == EK::Unary) { base = base.l; }
+    if (base.k != EK::Ident) { return; }
+    const auto p = this.local_ptr(base.name);
     auto outlives = false;
     if (p.len == 0) {
-        outlives = this->globals.has(base.name);
-    } else if (this->scopes.items[0].vars.has(base.name)) {
-        const auto ty = this->local_type(base.name)?;
-        outlives = ty != null && (ty.k == .Ptr || ty.k == .Slice);
+        outlives = globals.has(base.name);
+    } else if (scopes.items[0].vars.has(base.name)) {
+        const auto ty = this.local_type(base.name)?;
+        outlives = ty != null && (ty.k == TK::Ptr || ty.k == TK::Slice);
     }
     if (!outlives) { return; }
-    this->err(line);
+    this.err(line);
     eprintln("the address of local '{root}' is stored in '{base.name}', which outlives this function");
     return error.CompileFailed;
 }
 
 !Join Gen::join_begin() {
-    return Join{ .s0 = this->snap(), .acc = List<MoveRec>::init(this->a), .any = false, .arms = List<List<MoveRec>>::init(this->a) };
+    return Join{ .s0 = this.snap(), .acc = List<MoveRec>::init(a), .any = false, .arms = List<List<MoveRec>>::init(a) };
 }
 
 !void Gen::join_arm(Join* j) {
-    this->restore_state(share_list(&j.s0));
+    this.restore_state(share_list(&j.s0));
 }
 
 !void Gen::join_end(Join* j) {
-    if (this->terminated) { return; }
-    j.acc = this->move_join(j.acc.slice(), this->moved.slice())?;
-    j.arms.push(this->snap())?;
+    if (terminated) { return; }
+    j.acc = this.move_join(j.acc.slice(), moved.slice())?;
+    j.arms.push(this.snap())?;
     j.any = true;
 }
 
@@ -531,63 +532,63 @@ bool rec_in(MoveRec[] st, MoveRec r) {
     auto drop = false;
     for (auto r : x) { if (is_must(r.kind) && !rec_in(allowed, r)) { drop = true; } }
     if (!drop) { return x; }
-    auto out = List<MoveRec>::init(this->a);
+    auto out = List<MoveRec>::init(a);
     for (auto r : x) { if (!is_must(r.kind) || rec_in(allowed, r)) { out.push(r)?; } }
     return out;
 }
 
 !List<MoveRec> Gen::must_meet(MoveRec[] acc, i64 n, MoveRec[] st) {
-    auto out = List<MoveRec>::init(this->a);
+    auto out = List<MoveRec>::init(a);
     for (auto r : st) { if (is_must(r.kind) && (n == 0 || rec_in(acc, r))) { out.push(r)?; } }
     return out;
 }
 
 !void Gen::join_finish(Join* j, bool fallthrough) {
     if (fallthrough) {
-        j.acc = this->move_join(j.acc.slice(), j.s0.slice())?;
-        auto arm = List<MoveRec>::init(this->a);
+        j.acc = this.move_join(j.acc.slice(), j.s0.slice())?;
+        auto arm = List<MoveRec>::init(a);
         copy_raw(&arm, &j.s0);
         j.arms.push(arm)?;
         j.any = true;
     }
     if (!j.any) {
-        this->restore_state(share_list(&j.s0));
+        this.restore_state(share_list(&j.s0));
         return;
     }
-    auto out = List<MoveRec>::init(this->a);
+    auto out = List<MoveRec>::init(a);
     auto changed = false;
     for (auto r : j.acc) {
         auto keep = true;
         if (is_must(r.kind)) { for (auto arm : j.arms) { if (!rec_in(arm.slice(), r)) { keep = false; } } }
         if (keep) { out.push(r)?; } else { changed = true; }
     }
-    if (changed) { this->restore_state(out); } else { this->restore_state(share_list(&j.acc)); }
+    if (changed) { this.restore_state(out); } else { this.restore_state(share_list(&j.acc)); }
 }
 
 bool Gen::declared_before(str ptr, i64 depth) {
     auto i = 0;
-    while (i < depth && i < this->scopes.len) {
-        for (auto e : this->scopes.items[i].vars.entries) { if (e.used && e.value.ptr == ptr) { return true; } }
+    while (i < depth && i < scopes.len) {
+        for (auto e : scopes.items[i].vars.entries) { if (e.used && e.value.ptr == ptr) { return true; } }
         i += 1;
     }
     return false;
 }
 
 !str Gen::iter_borrow(Expr* seq, bool via_slice, str slice_by) {
-    if (seq.k == .Call && this->bor_field != null && seq.l == this->bor_field && this->bor_ptr.len > 0) {
-        const auto hp = this->tmp()?;
-        this->add_rec(MoveRec{ .ptr = hp, .by = seq.l.name, .line = seq.line, .kind = 2, .cont = this->bor_ptr, .cname = this->bor_name })?;
+    if (seq.k == EK::Call && bor_field != null && seq.l == bor_field && bor_ptr.len > 0) {
+        const auto hp = this.tmp()?;
+        this.add_rec(MoveRec{ .ptr = hp, .by = seq.l.name, .line = seq.line, .kind = 2, .cont = bor_ptr, .cname = bor_name })?;
         return hp;
     }
-    if (seq.k == .Ident) {
-        const auto p = this->local_ptr(seq.name);
-        for (auto r : this->moved) { if (r.ptr == p && r.kind == 2) { return p; } }
+    if (seq.k == EK::Ident) {
+        const auto p = this.local_ptr(seq.name);
+        for (auto r : moved) { if (r.ptr == p && r.kind == 2) { return p; } }
     }
     if (via_slice) {
-        const auto k = this->place_key(seq)?;
+        const auto k = this.place_key(seq)?;
         if (k.len > 0) {
-            const auto hp = this->tmp()?;
-            this->add_rec(MoveRec{ .ptr = hp, .by = slice_by, .line = seq.line, .kind = 2, .cont = k, .cname = this->place_name(seq) })?;
+            const auto hp = this.tmp()?;
+            this.add_rec(MoveRec{ .ptr = hp, .by = slice_by, .line = seq.line, .kind = 2, .cont = k, .cname = this.place_name(seq) })?;
             return hp;
         }
     }
@@ -595,10 +596,10 @@ bool Gen::declared_before(str ptr, i64 depth) {
 }
 
 !Loop Gen::loop_new(str brk, str cont, i64 depth, str label, i64 md, bool infinite) {
-    this->nloop += 1;
-    auto ib = this->sb();
-    sprint(&ib, "L{this->nloop}")?;
-    return Loop{ .brk = brk, .cont = cont, .depth = depth, .label = label, .md = md, .id = ib.slice(), .infinite = infinite, .iters = List<str>::init(this->a), .brks = List<MoveRec>::init(this->a), .conts = List<MoveRec>::init(this->a), .bmust = List<MoveRec>::init(this->a), .cmust = List<MoveRec>::init(this->a), .evs = List<LoopEv>::init(this->a) };
+    nloop += 1;
+    auto ib = this.sb();
+    sprint(&ib, "L{nloop}")?;
+    return Loop{ .brk = brk, .cont = cont, .depth = depth, .label = label, .md = md, .id = ib.slice(), .infinite = infinite, .iters = List<str>::init(a), .brks = List<MoveRec>::init(a), .conts = List<MoveRec>::init(a), .bmust = List<MoveRec>::init(a), .cmust = List<MoveRec>::init(a), .evs = List<LoopEv>::init(a) };
 }
 
 bool loop_iter_has(Loop* lp, str ptr) {
@@ -609,14 +610,14 @@ bool loop_iter_has(Loop* lp, str ptr) {
 }
 
 !void Gen::loop_edge(i64 li, bool is_break) {
-    const auto lp = &this->loops.items[li];
+    const auto lp = &loops.items[li];
     if (is_break) {
-        lp.brks = this->move_join(lp.brks.slice(), this->moved.slice())?;
-        lp.bmust = this->must_meet(lp.bmust.slice(), lp.nbrk, this->moved.slice())?;
+        lp.brks = this.move_join(lp.brks.slice(), moved.slice())?;
+        lp.bmust = this.must_meet(lp.bmust.slice(), lp.nbrk, moved.slice())?;
         lp.nbrk += 1;
     } else {
-        lp.conts = this->move_join(lp.conts.slice(), this->moved.slice())?;
-        lp.cmust = this->must_meet(lp.cmust.slice(), lp.ncont, this->moved.slice())?;
+        lp.conts = this.move_join(lp.conts.slice(), moved.slice())?;
+        lp.cmust = this.must_meet(lp.cmust.slice(), lp.ncont, moved.slice())?;
         lp.ncont += 1;
     }
 }
@@ -625,23 +626,23 @@ bool loop_iter_has(Loop* lp, str ptr) {
     auto back = share_list(&lp.conts);
     auto back_must = share_list(&lp.cmust);
     auto nback = lp.ncont;
-    if (!this->terminated) {
-        back = this->move_join(back.slice(), this->moved.slice())?;
-        back_must = this->must_meet(back_must.slice(), nback, this->moved.slice())?;
+    if (!terminated) {
+        back = this.move_join(back.slice(), moved.slice())?;
+        back_must = this.must_meet(back_must.slice(), nback, moved.slice())?;
         nback += 1;
     }
     for (auto r : back) {
         if (r.kind == 3 && loop_iter_has(lp, r.ptr)) {
-            this->err(r.line);
+            this.err(r.line);
             eprintln("'{r.cname}' is changed by '{r.by}' while this loop is still iterating over it; leave the loop right after the change (break or return) or iterate over a copy");
             return error.CompileFailed;
         }
         if (r.kind != 0 && r.kind != 3) { continue; }
-        if (rec_in(s0.slice(), r) || !this->declared_before(r.ptr, lp.md)) { continue; }
+        if (rec_in(s0.slice(), r) || !this.declared_before(r.ptr, lp.md)) { continue; }
         auto used = false;
         for (auto ev : lp.evs) { if (ev.ptr == r.ptr) { used = true; } }
         if (!used) { continue; }
-        this->err(r.line);
+        this.err(r.line);
         if (r.kind == 3) {
             eprintln("'{r.cname}' is changed by '{r.by}' inside a loop while a pointer into it is kept for the next iteration; take the pointer again inside the loop");
         } else {
@@ -649,17 +650,17 @@ bool loop_iter_has(Loop* lp, str ptr) {
         }
         return error.CompileFailed;
     }
-    auto may = this->move_join(lp.brks.slice(), back.slice())?;
-    if (!lp.infinite) { may = this->move_join(s0.slice(), may.slice())?; }
-    auto post = List<MoveRec>::init(this->a);
+    auto may = this.move_join(lp.brks.slice(), back.slice())?;
+    if (!lp.infinite) { may = this.move_join(s0.slice(), may.slice())?; }
+    auto post = List<MoveRec>::init(a);
     for (auto r : may) {
-        if (loop_iter_has(lp, r.ptr) && !this->declared_before(r.ptr, this->scopes.len)) { continue; }
-        if (!is_must(r.kind) && this->live_ptr(r.ptr, lp.iter)) { post.push(r)?; }
+        if (loop_iter_has(lp, r.ptr) && !this.declared_before(r.ptr, scopes.len)) { continue; }
+        if (!is_must(r.kind) && this.live_ptr(r.ptr, lp.iter)) { post.push(r)?; }
     }
     auto cand = s0.slice();
     if (lp.infinite) { cand = lp.bmust.slice(); }
     for (auto r : cand) {
-        if (!is_must(r.kind) || (r.kind == 5 && r.cont == lp.id) || !this->live_ptr(r.ptr, "")) { continue; }
+        if (!is_must(r.kind) || (r.kind == 5 && r.cont == lp.id) || !this.live_ptr(r.ptr, "")) { continue; }
         auto keep = true;
         if (lp.infinite) {
             if (rec_in(s0.slice(), r) && nback > 0 && !rec_in(back_must.slice(), r)) { keep = false; }
@@ -669,10 +670,10 @@ bool loop_iter_has(Loop* lp, str ptr) {
         }
         if (keep) { post.push(r)?; }
     }
-    this->restore_state(post);
+    this.restore_state(post);
 }
 
-bool is_owned(Type* t) { return t.k == .Strct && !t.si.decl.is_union && t.si.decl.owned; }
+bool is_owned(Type* t) { return t.k == TK::Strct && !t.si.decl.is_union && t.si.decl.owned; }
 
 /// Copy the bytes of a value without the ownership rules. The compiler uses it
 /// for arena nodes whose `List` fields are shared on purpose: those copies never
@@ -706,10 +707,10 @@ template<T> void copy_raw(T* dst, T* src) {
 /// reject it yet, so it is treated as a resource instead of recursing forever.
 bool Gen::resource_of(Type* t, List<str>* seen) {
     if (t == null) { return false; }
-    if (t.k == .Array || t.k == .Errun) { return this->resource_of(t.elem, seen); }
-    if (t.k != .Strct || t.si.decl.is_iface) { return false; }
+    if (t.k == TK::Array || t.k == TK::Errun) { return this.resource_of(t.elem, seen); }
+    if (t.k != TK::Strct || t.si.decl.is_iface) { return false; }
     if (t.si.decl.owned) { return true; }
-    for (auto e : this->methods.entries) {
+    for (auto e : methods.entries) {
         if (!e.used) { continue; }
         const auto f = e.value;
         if (f.receiver == t.si.decl.name && f.params.len > 0 && f.params.get(0).move) { return true; }
@@ -718,15 +719,15 @@ bool Gen::resource_of(Type* t, List<str>* seen) {
     seen.push(t.si.decl.name) catch {};
     auto found = false;
     for (auto f : t.si.fields) {
-        if (this->resource_of(f.ty, seen)) { found = true; break; }
+        if (this.resource_of(f.ty, seen)) { found = true; break; }
     }
     _ = seen.pop() catch "";
     return found;
 }
 
 bool Gen::is_resource(Type* t) {
-    auto seen = List<str>::init(this->a);
-    return this->resource_of(t, &seen);
+    auto seen = List<str>::init(a);
+    return this.resource_of(t, &seen);
 }
 
 /// The root of a source name: `h.l` -> `h`, `arr[0].x` -> `arr[0]`.
@@ -740,8 +741,8 @@ str use_root(str name) {
 /// The expression is rooted at the receiver of the method being compiled.
 bool this_rooted(Expr* e) {
     auto x = e;
-    while (x.k == .Field || x.k == .Index || x.k == .Slice) { x = x.l; }
-    return x.k == .Ident && x.name == "this";
+    while (x.k == EK::Field || x.k == EK::Index || x.k == EK::Slice) { x = x.l; }
+    return x.k == EK::Ident && x.name == "this";
 }
 
 /// A place rooted in a dereference or an index has no name the move check can
@@ -749,24 +750,42 @@ bool this_rooted(Expr* e) {
 /// still owns.
 bool store_untracked(Expr* e) {
     auto x = e;
-    while (x.k == .Field) { x = x.l; }
-    if (x.k == .Index) { return true; }
-    return x.k == .Unary && x.op == .star;
+    while (x.k == EK::Field) { x = x.l; }
+    if (x.k == EK::Index) { return true; }
+    return x.k == EK::Unary && x.op == Tag::star;
 }
 
 /// `auto y = x;`, `y = x;`, `S{ .f = x }`, `f(x)` and `return x` copy the value
 /// of a resource type, so they move it: `x` is consumed unless it is the target.
 /// Field paths rooted at a local move that path; a copy through a pointer or an
 /// array element is a bitwise copy that would alias that storage, so it is rejected.
+!Expr* Gen::with_this(Expr* e) {
+    if (e.k == EK::Ident) {
+        if (this.has_var(e.name)) { return e; }
+        const auto mx = this.member_expr(e)?;
+        if (mx == null) { return e; }
+        return mx;
+    }
+    if (e.k != EK::Field && e.k != EK::Index) { return e; }
+    const auto l = this.with_this(e.l)?;
+    if (l == e.l) { return e; }
+    const auto c = this.a.create<Expr>()?;
+    copy_raw(c, e);
+    c.l = l;
+    return c;
+}
+
 !void Gen::copy_moves(Expr* e, Type* ty, str dest, str by, i64 line) {
-    if (e == null || ty == null || !this->is_resource(ty)) { return; }
-    if (e.k == .Unary && e.op == .star) {
-        this->err(line);
-        eprintln("'{this->type_name(ty)?}' is a resource; copying it out of a pointer would alias it, use clone() or take the pointer instead");
+    if (e == null || ty == null || !this.is_resource(ty)) { return; }
+    const auto te = this.with_this(e)?;
+    if (te != e) { return this.copy_moves(te, ty, dest, by, line); }
+    if (e.k == EK::Unary && e.op == Tag::star) {
+        this.err(line);
+        eprintln("'{this.type_name(ty)?}' is a resource; copying it out of a pointer would alias it, use clone() or take the pointer instead");
         return error.CompileFailed;
     }
-    if (e.k == .Index) {
-        const auto k = this->place_key(e)?;
+    if (e.k == EK::Index) {
+        const auto k = this.place_key(e)?;
         if (k.len == 0 && !this_rooted(e)) {
             // A runtime index has no stable path, so the move check cannot
             // follow the element: reading it by value would copy bits out of
@@ -775,38 +794,38 @@ bool store_untracked(Expr* e) {
             // trusted to hand the element over; everywhere else it is an
             // alias, so reject it. `List.get`/`last` go through `at()` and
             // are rejected for a resource by the pointer rule below.
-            this->err(line);
-            eprintln("'{this->type_name(ty)?}' is a resource; copying it out of an index by a runtime value would alias the container, use a constant index, at(i), or clone()");
+            this.err(line);
+            eprintln("'{this.type_name(ty)?}' is a resource; copying it out of an index by a runtime value would alias the container, use a constant index, at(i), or clone()");
             return error.CompileFailed;
         }
         if (k.len == 0) { return; }
     }
-    if (e.k == .Field || e.k == .Index) {
-        const auto k = this->place_key(e)?;
+    if (e.k == EK::Field || e.k == EK::Index) {
+        const auto k = this.place_key(e)?;
         if (k.len == 0) {
-            if (e.k == .Field && store_untracked(e)) {
-                this->err(line);
-                eprintln("'{this->type_name(ty)?}' is a resource stored behind a pointer or an index; copying it out would alias that storage, use clone() or take a pointer instead");
+            if (e.k == EK::Field && store_untracked(e)) {
+                this.err(line);
+                eprintln("'{this.type_name(ty)?}' is a resource stored behind a pointer or an index; copying it out would alias that storage, use clone() or take a pointer instead");
                 return error.CompileFailed;
             }
             return;
         }
-        if (this->place_borrowed(e) && !(this_rooted(e) && e.k == .Index)) {
-            this->err(line);
-            eprintln("'{this->type_name(ty)?}' is a resource behind a pointer or slice; copying it out would alias it, use clone(), take a pointer, or take the element out of the container");
+        if (this.place_borrowed(e) && !(this_rooted(e) && e.k == EK::Index)) {
+            this.err(line);
+            eprintln("'{this.type_name(ty)?}' is a resource behind a pointer or slice; copying it out would alias it, use clone(), take a pointer, or take the element out of the container");
             return error.CompileFailed;
         }
-        this->check_view(k, this->place_name(e), line)?;
-        this->move_use_key(k, this->place_name(e), line)?;
-        this->invalidate(k, this->place_name(e), by, line)?;
-        if (this->move_find(k) < 0) { this->add_rec(MoveRec{ .ptr = k, .by = by, .line = line, .kind = 0, .cname = this->place_name(e) })?; }
+        this.check_view(k, this.place_name(e), line)?;
+        this.move_use_key(k, this.place_name(e), line)?;
+        this.invalidate(k, this.place_name(e), by, line)?;
+        if (this.move_find(k) < 0) { this.add_rec(MoveRec{ .ptr = k, .by = by, .line = line, .kind = 0, .cname = this.place_name(e) })?; }
         return;
     }
-    if (e.k != .Ident) { return; }
+    if (e.k != EK::Ident) { return; }
     if (dest.len > 0 && e.name == dest) { return; }
-    if (this->local_ptr(e.name).len == 0) { return; }
-    this->move_use(e.name, line)?;
-    this->move_mark(e, by, line)?;
+    if (this.local_ptr(e.name).len == 0) { return; }
+    this.move_use(e.name, line)?;
+    this.move_mark(e, by, line)?;
 }
 
 !void Gen::copy_args(FnDecl* decl, Type*[] ptypes, Expr*[] args, i64 off, i64 line) {
@@ -815,46 +834,46 @@ bool store_untracked(Expr* e) {
         if (pi >= decl.params.len) { continue; }
         if (decl.params.get(pi).move) { continue; }
         if (pi >= ptypes.len) { continue; }
-        this->copy_moves(x, ptypes[pi], "", decl.name, line)?;
+        this.copy_moves(x, ptypes[pi], "", decl.name, line)?;
     }
 }
 
 !void Gen::register_owned(str slot, str name, Type* ty, i64 line) {
     if (!is_owned(ty)) { return; }
-    const auto sc = &this->scopes.items[this->scopes.len - 1];
+    const auto sc = &scopes.items[scopes.len - 1];
     sc.owned.push(OwnedVar{ .ptr = slot, .name = name, .tname = ty.si.decl.name, .line = line })?;
 }
 
 !void Gen::mark_escaped(str name, Type* ty) {
     if (!is_owned(ty)) { return; }
-    const auto p = this->local_ptr(name);
+    const auto p = this.local_ptr(name);
     if (p.len == 0) { return; }
-    for (auto r : this->moved) { if (r.ptr == p && r.kind == 4) { return; } }
-    this->add_rec(MoveRec{ .ptr = p, .by = "", .line = this->at_line, .kind = 4 })?;
+    for (auto r : moved) { if (r.ptr == p && r.kind == 4) { return; } }
+    this.add_rec(MoveRec{ .ptr = p, .by = "", .line = at_line, .kind = 4 })?;
 }
 
 !void Gen::check_dropped(Type* ty, i64 line) {
     if (!is_owned(ty)) { return; }
-    this->err(line);
+    this.err(line);
     eprintln("a value of type '{ty.si.decl.name}' is dropped here; keep it in a variable and consume it (for example join it), or pass it to something that does");
     return error.CompileFailed;
 }
 
 !void Gen::check_overwrite(str name, i64 line) {
-    const auto ty = this->local_type(name)?;
+    const auto ty = this.local_type(name)?;
     if (ty == null || !is_owned(ty)) { return; }
-    const auto p = this->local_ptr(name);
+    const auto p = this.local_ptr(name);
     auto registered = false;
-    for (auto sc : this->scopes) { for (auto ov : sc.owned) { if (ov.ptr == p) { registered = true; } } }
-    if (!registered || state_has(this->moved.slice(), p, 4)) { return; }
-    this->err(line);
+    for (auto sc : scopes) { for (auto ov : sc.owned) { if (ov.ptr == p) { registered = true; } } }
+    if (!registered || state_has(moved.slice(), p, 4)) { return; }
+    this.err(line);
     eprintln("'{name}' still holds a '{ty.si.decl.name}' that has not been consumed, and this assignment would lose it; consume it first");
     return error.CompileFailed;
 }
 
 str Gen::consumer_of(str tname) {
     auto found = "";
-    for (auto e : this->methods.entries) {
+    for (auto e : methods.entries) {
         if (!e.used) { continue; }
         const auto f = e.value;
         if (f.receiver == tname && f.params.len > 0 && f.params.get(0).move) {
@@ -865,13 +884,13 @@ str Gen::consumer_of(str tname) {
 }
 
 !void Gen::check_owned(i64 hi, i64 lo) {
-    if (this->terminated) { return; }
+    if (terminated) { return; }
     auto i = lo;
     while (i <= hi) {
-        for (auto ov : this->scopes.items[i].owned) {
-            if (!state_has(this->moved.slice(), ov.ptr, 4)) {
-                this->err(ov.line);
-                const auto cons = this->consumer_of(ov.tname);
+        for (auto ov : scopes.items[i].owned) {
+            if (!state_has(moved.slice(), ov.ptr, 4)) {
+                this.err(ov.line);
+                const auto cons = this.consumer_of(ov.tname);
                 if (cons.len > 0) {
                     eprintln("'{ov.name}' holds a '{ov.tname}' that is not consumed on every path out of its scope; call {ov.name}.{cons}(), pass it on, or write `defer {ov.name}.{cons}();` right after creating it");
                 } else {
@@ -886,24 +905,24 @@ str Gen::consumer_of(str tname) {
 
 !void Gen::taint_owned(str slot, Expr* init, i64 line) {
     auto e = init;
-    while (e.k == .Try || e.k == .Catch || e.k == .Orelse) { e = e.l; }
-    if (e.k != .Call) { return; }
+    while (e.k == EK::Try || e.k == EK::Catch || e.k == EK::Orelse) { e = e.l; }
+    if (e.k != EK::Call) { return; }
     for (auto x : e.args) {
-        if (x.k == .Closure) {
+        if (x.k == EK::Closure) {
             for (auto cn : x.func.captures) {
-                if (this->local_ptr(cn).len > 0) { this->add_rec(MoveRec{ .ptr = slot, .by = cn, .line = line, .kind = 1 })?; }
+                if (this.local_ptr(cn).len > 0) { this.add_rec(MoveRec{ .ptr = slot, .by = cn, .line = line, .kind = 1 })?; }
             }
         } else {
-            const auto o = this->origin_of(x)?;
-            if (o.kind == 1) { this->add_rec(MoveRec{ .ptr = slot, .by = o.name, .line = line, .kind = 1 })?; }
+            const auto o = this.origin_of(x)?;
+            if (o.kind == 1) { this.add_rec(MoveRec{ .ptr = slot, .by = o.name, .line = line, .kind = 1 })?; }
         }
     }
 }
 
 !List<Cold> Gen::colds_copy() {
-    auto out = List<Cold>::init(this->a);
-    for (auto c : this->colds) {
-        auto ins = List<ColdIn>::init(this->a);
+    auto out = List<Cold>::init(a);
+    for (auto c : colds) {
+        auto ins = List<ColdIn>::init(a);
         for (auto xi : 0..c.ins.len) { ins.push(move_out(&c.ins.items[xi]))?; }
         out.push(Cold{ .helper = c.helper, .label = c.label, .nlead = c.nlead, .ins = ins })?;
     }

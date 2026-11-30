@@ -10,23 +10,23 @@ union Expr {
 struct Bin { Expr* l; Expr* r; }
 
 i64 eval(Expr* e, i64 x) {
-    match *e {
-        .Num(n) => return n;
-        .Neg(inner) => return -eval(inner, x);
-        .Add(b) => return eval(b.l, x) + eval(b.r, x);
-        .Mul(b) => return eval(b.l, x) * eval(b.r, x);
-        .Var => return x;
+    match (*e) {
+        Expr::Num(n) => return n;
+        Expr::Neg(inner) => return -eval(inner, x);
+        Expr::Add(b) => return eval(b.l, x) + eval(b.r, x);
+        Expr::Mul(b) => return eval(b.l, x) * eval(b.r, x);
+        Expr::Var => return x;
     }
     return 0;
 }
 
 void show(Expr* e) {
-    match *e {
-        .Num(n) => print(n);
-        .Var => print("x");
-        .Neg(inner) => { print("-"); show(inner); }
-        .Add(b) => { print("("); show(b.l); print(" + "); show(b.r); print(")"); }
-        .Mul(b) => { show(b.l); print(" * "); show(b.r); }
+    match (*e) {
+        Expr::Num(n) => print("{n}");
+        Expr::Var => print("x");
+        Expr::Neg(inner) => { print("-"); show(inner); }
+        Expr::Add(b) => { print("("); show(b.l); print(" + "); show(b.r); print(")"); }
+        Expr::Mul(b) => { show(b.l); print(" * "); show(b.r); }
     }
 }
 
@@ -43,11 +43,11 @@ void show(Expr* e) {
 
     // 3 * (x + -2)
     const auto x = node(a, Expr::Var)?;
-    const auto two = node(a, .Num(2))?;
-    const auto neg = node(a, .Neg(two))?;
-    const auto sum = node(a, .Add(Bin{ .l = x, .r = neg }))?;
-    const auto three = node(a, .Num(3))?;
-    const auto root = node(a, .Mul(Bin{ .l = three, .r = sum }))?;
+    const auto two = node(a, Expr::Num(2))?;
+    const auto neg = node(a, Expr::Neg(two))?;
+    const auto sum = node(a, Expr::Add(Bin{ .l = x, .r = neg }))?;
+    const auto three = node(a, Expr::Num(3))?;
+    const auto root = node(a, Expr::Mul(Bin{ .l = three, .r = sum }))?;
 
     show(root);
     println("");
@@ -55,6 +55,6 @@ void show(Expr* e) {
     println("as value: {*two}");
 
     const auto some = Option<i64>::Some(42);
-    const Option<i64> none = .None;
+    const Option<i64> none = Option::None;
     println("{some} {none} unwrap_or: {some.unwrap_or(0)} {none.unwrap_or(-1)}");
 }

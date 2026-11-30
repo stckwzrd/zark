@@ -26,7 +26,7 @@ Which container to choose:
     xs.push(5)?;
     xs.push(1)?;
     xs.push(3)?;
-    println(xs.slice(), xs.len);
+    println("{xs.slice()} {xs.len}");
 }
 ```
 
@@ -77,20 +77,20 @@ So `xs.len` is the number of elements, and `xs.items.len` is the capacity. The b
     xs.push(1)?;
     xs.push(3)?;
     xs.append([9, 7])?;
-    println(xs.slice(), xs.len, xs.is_empty());
-    println(xs.contains(3), xs.contains(4));
+    println("{xs.slice()} {xs.len} {xs.is_empty()}");
+    println("{xs.contains(3)} {xs.contains(4)}");
 
-    println(xs.get(1), xs.last()?, xs.pop()?);
+    println("{xs.get(1)} {xs.last()?} {xs.pop()?}");
     xs.set(0, 50);
     xs.sort();
-    println(xs.slice());
+    println("{xs.slice()}");
     xs.reverse();
-    println(xs.slice());
+    println("{xs.slice()}");
 
     xs.reserve(100)?;
-    println(xs.len, xs.items.len);
+    println("{xs.len} {xs.items.len}");
     xs.clear();
-    println(xs.len, xs.pop() catch -1);
+    println("{xs.len} {xs.pop() catch -1}");
 }
 ```
 
@@ -104,12 +104,12 @@ So `xs.len` is the number of elements, and `xs.items.len` is the capacity. The b
     defer xs.deinit();
     for (auto i : 1..5) { xs.push(i * 10)?; }
 
-    for (auto x : xs) { println(x); }
+    for (auto x : xs) { println("{x}"); }
     for (auto [i, x] : xs) { println("{i}: {x}"); }
 
     auto total = 0;
     for (auto x : xs.slice()) { total += x; }
-    println(total);
+    println("{total}");
 }
 ```
 
@@ -128,14 +128,14 @@ struct Player { str name; i64 score; }
 
     auto copy = ps.get(0);
     copy.score = 100;
-    println(ps.get(0).score);
+    println("{ps.get(0).score}");
 
     const auto p = &ps.items[0];
     p.score = 99;
-    println(ps.get(0).score);
+    println("{ps.get(0).score}");
 
     for (auto i : 0..ps.len) { ps.items[i].score += 1; }
-    for (auto p : ps) { println(p.name, p.score); }
+    for (auto p : ps) { println("{p.name} {p.score}"); }
 }
 ```
 
@@ -153,7 +153,7 @@ A stack is `push` + `pop`:
     st.push(2)?;
     st.push(3)?;
     while (!st.is_empty()) {
-        println(st.pop()?);
+        println("{st.pop()?}");
     }
 }
 ```
@@ -174,7 +174,7 @@ A slice of a list (`xs.slice()`) can be sliced further too (`xs.slice()[1..3]`),
         for (auto c : 0..3) { row.push(r * 3 + c)?; }
         rows.push(row)?;
     }
-    for (auto r : rows) { println(r.slice()); }
+    for (auto r : rows) { println("{r.slice()}"); }
 }
 ```
 
@@ -193,9 +193,9 @@ The key is always a `str`, and the value is any type `V`.
     m.put("two", 2)?;
     m.put("one", 11)?;
 
-    println(m.get("one")?);
-    println(m.get("zzz") catch -1);
-    println(m.has("two"), m.has("x"), m.len);
+    println("{m.get("one")?}");
+    println("{m.get("zzz") catch -1}");
+    println("{m.has("two")} {m.has("x")} {m.len}");
 }
 ```
 
@@ -230,7 +230,7 @@ There is no special iterator, but the table is an array of records `entries`, an
             total += e.value;
         }
     }
-    println(total, m.len);
+    println("{total} {m.len}");
 
     for (auto e : m.entries) {
         if (e.used && e.key == "b") { println("found {e.key} = {e.value}"); }
@@ -261,7 +261,7 @@ A typical task: count how many times each word occurs.
             start = i + 1;
         }
     }
-    println(counts.get("to")?, counts.get("be")?, counts.get("or")?, counts.len);
+    println("{counts.get("to")?} {counts.get("be")?} {counts.get("or")?} {counts.len}");
 }
 ```
 
@@ -277,7 +277,7 @@ struct Stat { i64 count; i64 sum; }
     defer m.deinit();
     m.put("a", Stat{ .count = 1, .sum = 10 })?;
     const auto s = m.get("a")?;
-    println(s.count, s.sum);
+    println("{s.count} {s.sum}");
 }
 ```
 
@@ -287,10 +287,10 @@ struct Stat { i64 count; i64 sum; }
 
 ```zark run
 void main() {
-    const ?i64 a = .Some(5);
-    const ?i64 b = .None;
-    println(a.is_some(), b.is_some(), b.unwrap_or(9));
-    println(a orelse 0, b orelse 0);
+    const ?i64 a = Option::Some(5);
+    const ?i64 b = Option::None;
+    println("{a.is_some()} {b.is_some()} {b.unwrap_or(9)}");
+    println("{a orelse 0} {b orelse 0}");
 }
 ```
 
@@ -307,15 +307,15 @@ void main() {
 void main() {
     auto xs = [5, 2, 9, 1];
     sort(xs[..]);
-    println(xs);
+    println("{xs}");
     auto fs = [3.5, 1.5, 2.5];
     sort(fs[..]);
-    println(fs);
-    println(min(3, 4), max(3.5, 1.0), abs(-5), abs(-2.5));
+    println("{fs}");
+    println("{min(3, 4)} {max(3.5, 1.0)} {abs(-5)} {abs(-2.5)}");
     auto a = 1;
     auto b = 2;
     swap(&a, &b);
-    println(a, b);
+    println("{a} {b}");
 }
 ```
 
@@ -339,7 +339,7 @@ void sort_by_age(P[] ps) {
 void main() {
     auto ps = [P{ .name = "a", .age = 30 }, P{ .name = "b", .age = 20 }, P{ .name = "c", .age = 25 }];
     sort_by_age(ps[..]);
-    for (auto p : ps) { println(p.name, p.age); }
+    for (auto p : ps) { println("{p.name} {p.age}"); }
 }
 ```
 
@@ -355,8 +355,8 @@ void main() {
             grid[r][c] = r * 3 + c;
         }
     }
-    println(grid);
-    println(grid[1][2], grid.len, grid[0].len);
+    println("{grid}");
+    println("{grid[1][2]} {grid.len} {grid[0].len}");
 }
 ```
 
@@ -374,7 +374,7 @@ i64 total(i64[] xs) {
     auto list = List<i64>::init(c_allocator());
     defer list.deinit();
     list.append([10, 20])?;
-    println(total(arr[..]), total(list.slice()));
+    println("{total(arr[..])} {total(list.slice())}");
 }
 ```
 

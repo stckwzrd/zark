@@ -19,11 +19,11 @@ import "std/thread" as thread;
         })?;
     }
     for (auto i : 0..4) { ts[i].join(); }
-    println(hits.load());
+    println("{hits.load()}");
 
     i64[8] squares;
     thread::parallel_for(8, 0, [&squares](i64 i) -> void { squares[i] = i * i; })?;
-    println(squares);
+    println("{squares}");
 }
 ```
 
@@ -57,7 +57,7 @@ import "std/thread" as thread;
     errdefer t.join();
     work()?;
     t.join();
-    println(hits.load());
+    println("{hits.load()}");
 }
 ```
 
@@ -98,7 +98,7 @@ import "std/thread" as thread;
         defer jobs.close();
         for (auto i : 1..11) { jobs.send(i)?; }
     }
-    println(total.load());
+    println("{total.load()}");
 }
 ```
 
@@ -125,7 +125,7 @@ import "std/thread" as thread;
     c.write_all("Zark\n")?;
     u8[256] buf;
     auto r = net::Reader::init(&c, buf[..]);
-    println(r.read_line()?);
+    println("{r.read_line()?}");
     c.close();
     server.join();
     l.close();
@@ -148,7 +148,7 @@ import "std/http" as http;
     const auto a = c_allocator();
     auto r = http::get(a, "https://example.com/")?;
     defer r.deinit();
-    println(r.status, r.header("content-type"), r.body.len);
+    println("{r.status} {r.header("content-type")} {r.body.len}");
 
     auto p = http::post(a, "https://httpbin.org/post", "application/json", "{{\"x\": 1}")?;
     defer p.deinit();
@@ -187,7 +187,7 @@ import "std/thread" as thread;
 
     u8[128] url;
     auto r = http::get(c_allocator(), bprint(url[..], "http://127.0.0.1:{port}/hello?name=web")?)?;
-    println(r.status, r.body);
+    println("{r.status} {r.body}");
     r.deinit();
     srv.stop();
     t.join();

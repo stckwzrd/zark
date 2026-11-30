@@ -61,7 +61,7 @@ struct CLexer {
     !void marker(str line) {
         auto j = 0;
         while (j < line.len && is_digit(line[j])) { j += 1; }
-        this->line = parse_int(line[0..j])? - 1;
+        this.line = parse_int(line[0..j])? - 1;
         while (j < line.len && line[j] == ' ') { j += 1; }
         if (j >= line.len || line[j] != '"') { return; }
         const auto start = j + 1;
@@ -71,36 +71,36 @@ struct CLexer {
             j += 1;
         }
         j = min(j, line.len);
-        const auto file = cb_unquote(this->a, line[start..j])?;
+        const auto file = cb_unquote(a, line[start..j])?;
         auto sys = false;
         auto it = str_fields(line[min(j + 1, line.len)..]);
         while (it.next()) { if (it.part == "3") { sys = true; } }
-        const auto prev = this->file;
-        this->file = file;
-        const auto was_stub = this->in_stub;
-        this->in_stub = file == this->stub;
-        if (this->in_stub || (file.len > 0 && file[0] == '<')) {
-            this->rel = false;
+        const auto prev = this.file;
+        this.file = file;
+        const auto was_stub = in_stub;
+        in_stub = file == stub;
+        if (in_stub || (file.len > 0 && file[0] == '<')) {
+            rel = false;
             return;
         }
-        if (this->out.header.len == 0 && was_stub) {
-            this->out.header = file;
-            this->hsys = sys;
+        if (out.header.len == 0 && was_stub) {
+            out.header = file;
+            hsys = sys;
         }
-        if (!this->seen.has(file)) {
-            this->seen.put(file, true)?;
-            this->out.deps.push(file)?;
-            this->out.from.push(prev)?;
+        if (!seen.has(file)) {
+            seen.put(file, true)?;
+            out.deps.push(file)?;
+            out.from.push(prev)?;
         }
-        const auto top = this->hsys && str_find(this->name, "/") < 0;
-        this->rel = file == this->out.header || !sys || (!top && path::dir(file) == path::dir(this->out.header));
+        const auto top = hsys && str_find(name, "/") < 0;
+        rel = file == out.header || !sys || (!top && path::dir(file) == path::dir(out.header));
     }
 
     !void define(str rest, bool undef) {
         auto j = 0;
         while (j < rest.len && cb_ident_char(rest[j])) { j += 1; }
         const auto func_like = !undef && j < rest.len && rest[j] == '(';
-        this->out.defs.push(CDef{ .at = this->out.toks.len, .name = rest[0..j], .body = str_trim(rest[j..]), .func_like = func_like, .undef = undef, .rel = this->rel })?;
+        out.defs.push(CDef{ .at = out.toks.len, .name = rest[0..j], .body = str_trim(rest[j..]), .func_like = func_like, .undef = undef, .rel = rel })?;
     }
 
     !void set_pack(str s) {
@@ -118,84 +118,84 @@ struct CLexer {
             if (w.len > 0 && is_digit(w[0])) { n = cb_int(w)?; }
         }
         if (op == "push") {
-            this->packs.push(this->pack)?;
+            packs.push(pack)?;
         } else if (op == "pop") {
-            this->pack = this->packs.pop() catch 0;
+            pack = packs.pop() catch 0;
         } else if (op == "") {
-            this->pack = 0;
+            pack = 0;
         }
-        if (n >= 0) { this->pack = n; }
+        if (n >= 0) { pack = n; }
     }
 
     !void directive(str line) {
         const auto s = str_trim_start(line);
         if (s.len > 0 && is_digit(s[0])) {
-            this->marker(s)?;
+            this.marker(s)?;
         } else if (str_starts_with(s, "define ")) {
-            this->define(str_trim_start(s[7..]), false)?;
+            this.define(str_trim_start(s[7..]), false)?;
         } else if (str_starts_with(s, "undef ")) {
-            this->define(str_trim_start(s[6..]), true)?;
+            this.define(str_trim_start(s[6..]), true)?;
         } else if (str_starts_with(s, "pragma ") && str_starts_with(str_trim_start(s[7..]), "pack")) {
-            this->set_pack(s)?;
+            this.set_pack(s)?;
         }
     }
 
     !void run() {
-        const auto src = this->src;
+        const auto src = src;
         auto bol = true;
-        while (this->i < src.len) {
-            const auto c = src[this->i];
+        while (i < src.len) {
+            const auto c = src[i];
             if (c == '\n') {
                 bol = true;
-                this->line += 1;
-                this->i += 1;
+                line += 1;
+                i += 1;
                 continue;
             }
             if (c == ' ' || c == '\t' || c == '\r' || c == 11 || c == 12) {
-                this->i += 1;
+                i += 1;
                 continue;
             }
             if (c == '#' && bol) {
-                auto e = this->i;
+                auto e = i;
                 while (e < src.len && src[e] != '\n') { e += 1; }
-                this->directive(src[this->i + 1..e])?;
-                this->i = e;
+                this.directive(src[i + 1..e])?;
+                i = e;
                 continue;
             }
             bol = false;
-            const auto st = this->i;
-            CTK k = .Punct;
+            const auto st = i;
+            CTK k = CTK::Punct;
             if (is_alpha(c) || c == '_' || c == '$') {
-                while (this->i < src.len && cb_ident_char(src[this->i])) { this->i += 1; }
-                k = .Ident;
-            } else if (is_digit(c) || (c == '.' && this->i + 1 < src.len && is_digit(src[this->i + 1]))) {
-                while (this->i < src.len) {
-                    const auto d = src[this->i];
+                while (i < src.len && cb_ident_char(src[i])) { i += 1; }
+                k = CTK::Ident;
+            } else if (is_digit(c) || (c == '.' && i + 1 < src.len && is_digit(src[i + 1]))) {
+                while (i < src.len) {
+                    const auto d = src[i];
                     auto p = c;
-                    if (this->i > st) { p = src[this->i - 1]; }
+                    if (i > st) { p = src[i - 1]; }
                     if ((d == '+' || d == '-') && (p == 'e' || p == 'E' || p == 'p' || p == 'P')) {
-                        this->i += 1;
+                        i += 1;
                         continue;
                     }
                     if (!cb_ident_char(d) && d != '.') { break; }
-                    this->i += 1;
+                    i += 1;
                 }
-                k = .Num;
+                k = CTK::Num;
             } else if (c == '"' || c == '\'') {
-                this->i += 1;
-                while (this->i < src.len && src[this->i] != c && src[this->i] != '\n') {
-                    if (src[this->i] == '\\') { this->i += 1; }
-                    this->i += 1;
+                i += 1;
+                while (i < src.len && src[i] != c && src[i] != '\n') {
+                    if (src[i] == '\\') { i += 1; }
+                    i += 1;
                 }
-                this->i = min(this->i + 1, src.len);
-                k = .Str;
-                if (c == '\'') { k = .Chr; }
+                i = min(i + 1, src.len);
+                k = CTK::Str;
+                if (c == '\'') { k = CTK::Chr; }
             } else {
-                this->i += cb_punct_len(src[this->i..]);
+                i += cb_punct_len(src[i..]);
             }
-            this->out.toks.push(CTok{ .k = k, .text = src[st..this->i], .rel = this->rel, .packed = this->pack > 0, .file = this->file, .line = this->line })?;
+            out.toks.push(CTok{ .k = k, .text = src[st..i], .rel = rel, .packed = pack > 0, .file = file, .line = line })?;
         }
-        this->out.toks.push(CTok{ .k = .Eof, .text = "" })?;
+        out.toks.push(CTok{ .k = CTK::Eof, .text = "" })?;
     }
 }
 
@@ -498,7 +498,7 @@ bool cb_fits(CVal x, i64 width, bool signed) {
             const auto e = s[i];
             i += 1;
             c = -1;
-            match e {
+            match (e) {
                 'n' => c = 10;
                 't' => c = 9;
                 'r' => c = 13;
@@ -646,28 +646,28 @@ struct CParser {
     Map<CVal> enums;
     Map<CMac*> macs;
 
-    CTok peek() { return this->toks[this->pos]; }
-    CTok peek_at(i64 n) { return this->toks[min(this->pos + n, this->toks.len - 1)]; }
-    bool at(str s) { return this->toks[this->pos].text == s; }
-    bool at_eof() { return this->toks[this->pos].k == .Eof; }
+    CTok peek() { return toks[pos]; }
+    CTok peek_at(i64 n) { return toks[min(pos + n, toks.len - 1)]; }
+    bool at(str s) { return toks[pos].text == s; }
+    bool at_eof() { return toks[pos].k == CTK::Eof; }
     CTok next() {
-        const auto t = this->toks[this->pos];
-        if (this->pos < this->toks.len - 1) { this->pos += 1; }
+        const auto t = toks[pos];
+        if (pos < toks.len - 1) { pos += 1; }
         return t;
     }
     bool eat(str s) {
-        if (!this->at(s)) { return false; }
-        this->pos += 1;
+        if (!this.at(s)) { return false; }
+        pos += 1;
         return true;
     }
     !void expect(str s) {
-        if (!this->eat(s)) { return error.ParseFailed; }
+        if (!this.eat(s)) { return error.ParseFailed; }
     }
 
     void skip_group() {
         auto depth = 0;
-        while (!this->at_eof()) {
-            const auto t = this->next().text;
+        while (!this.at_eof()) {
+            const auto t = this.next().text;
             if (t == "(" || t == "[" || t == "{{") { depth += 1; }
             if (t == ")" || t == "]" || t == "}") {
                 depth -= 1;
@@ -677,78 +677,78 @@ struct CParser {
     }
 
     void skip_until_comma() {
-        while (!this->at_eof() && !this->at(",") && !this->at(";")) {
-            if (this->at("(") || this->at("[") || this->at("{{")) { this->skip_group(); } else { _ = this->next(); }
+        while (!this.at_eof() && !this.at(",") && !this.at(";")) {
+            if (this.at("(") || this.at("[") || this.at("{{")) { this.skip_group(); } else { _ = this.next(); }
         }
     }
 
     !CType* mk(CK k) {
-        const auto t = this->a.create<CType>()?;
+        const auto t = a.create<CType>()?;
         t.k = k;
         return t;
     }
     !CType* bad(str why) {
-        const auto t = this->mk(.Bad)?;
+        const auto t = this.mk(CK::Bad)?;
         t.name = why;
         return t;
     }
     !CType* ptr(CType* e) {
-        const auto t = this->mk(.Ptr)?;
+        const auto t = this.mk(CK::Ptr)?;
         t.elem = e;
         return t;
     }
     !CType* int_ty(i64 width, bool signed) {
-        const auto t = this->mk(.Int)?;
+        const auto t = this.mk(CK::Int)?;
         t.width = width;
         t.signed = signed;
         return t;
     }
     !CDecl* decl(CDK k, str name, bool rel) {
-        const auto d = this->a.create<CDecl>()?;
+        const auto d = a.create<CDecl>()?;
         d.k = k;
         d.name = name;
         d.rel = rel;
-        d.fields = List<CField>::init(this->a);
-        d.subs = List<CDecl*>::init(this->a);
+        d.fields = List<CField>::init(a);
+        d.subs = List<CDecl*>::init(a);
         return d;
     }
 
     void skip_noise() {
         while (true) {
-            const auto t = this->peek().text;
+            const auto t = this.peek().text;
             if (t == "__attribute__" || t == "__attribute" || t == "__declspec" || t == "_Alignas" || t == "alignas" || t == "__asm__" || t == "__asm" || t == "asm") {
-                _ = this->next();
-                if (!this->at("(")) { continue; }
-                const auto from = this->pos;
-                this->skip_group();
+                _ = this.next();
+                if (!this.at("(")) { continue; }
+                const auto from = pos;
+                this.skip_group();
                 if (t == "_Alignas" || t == "alignas") {
-                    this->attr_layout = true;
-                    this->layout_why = "aligned";
-                    this->attr_why = "aligned attribute";
-                    this->attr_bad = this->attr_why;
+                    attr_layout = true;
+                    layout_why = "aligned";
+                    attr_why = "aligned attribute";
+                    attr_bad = attr_why;
                 }
-                if (t == "__asm__" || t == "__asm" || t == "asm") { this->asm_label = true; }
-                for (auto k : from..this->pos) {
-                    const auto w = this->toks[k].text;
-                    if (w == "packed" || w == "__packed__" || w == "aligned" || w == "__aligned__") { this->attr_layout = true; }
-                    if (w == "packed" || w == "__packed__") { this->layout_why = "packed"; }
-                    if (w == "aligned" || w == "__aligned__") { this->layout_why = "aligned"; }
-                    if (w == "packed" || w == "__packed__") { this->attr_why = "packed attribute"; }
-                    if ((w == "aligned" || w == "__aligned__") && this->attr_why.len == 0) { this->attr_why = "aligned attribute"; }
-                    if (w == "vector_size" || w == "__vector_size__" || w == "ext_vector_type") { this->attr_why = "vector_size attribute"; }
-                    if (w == "mode" || w == "__mode__") { this->attr_why = "mode attribute"; }
-                    if (w == "target" || w == "__target__") { this->nowrap = "target attribute"; }
-                    if (w == "unavailable" || w == "__unavailable__") { this->nowrap = "unavailable attribute"; }
-                    if (w == "error" || w == "__error__") { this->nowrap = "error attribute"; }
-                    if (w == "warning" || w == "__warning__") { this->nowrap = "warning attribute"; }
-                    if (w == "diagnose_if" || w == "__diagnose_if__") { this->nowrap = "diagnose_if attribute"; }
-                    if (w == "aligned" || w == "__aligned__" || w == "vector_size" || w == "__vector_size__" || w == "ext_vector_type" || w == "mode" || w == "__mode__") { this->attr_bad = this->attr_why; }
+                if (t == "__asm__" || t == "__asm" || t == "asm") { asm_label = true; }
+                for (auto k : from..pos) {
+                    const auto w = toks[k].text;
+                    if (w == "packed" || w == "__packed__" || w == "aligned" || w == "__aligned__") { attr_layout = true; }
+                    if (w == "packed" || w == "__packed__") { layout_why = "packed"; }
+                    if (w == "aligned" || w == "__aligned__") { layout_why = "aligned"; }
+                    if (w == "packed" || w == "__packed__") { attr_why = "packed attribute"; }
+                    if ((w == "aligned" || w == "__aligned__") && attr_why.len == 0) { attr_why = "aligned attribute"; }
+                    if (w == "vector_size" || w == "__vector_size__" || w == "ext_vector_type") { attr_why = "vector_size attribute"; }
+                    if (w == "mode" || w == "__mode__") { attr_why = "mode attribute"; }
+                    if (w == "target" || w == "__target__") { nowrap = "target attribute"; }
+                    if (w == "unavailable" || w == "__unavailable__") { nowrap = "unavailable attribute"; }
+                    if (w == "error" || w == "__error__") { nowrap = "error attribute"; }
+                    if (w == "warning" || w == "__warning__") { nowrap = "warning attribute"; }
+                    if (w == "diagnose_if" || w == "__diagnose_if__") { nowrap = "diagnose_if attribute"; }
+                    if (w == "aligned" || w == "__aligned__" || w == "vector_size" || w == "__vector_size__" || w == "ext_vector_type" || w == "mode" || w == "__mode__") { attr_bad = attr_why; }
                 }
                 continue;
             }
             if (!cb_is_qualifier(t)) { return; }
-            if (t == "volatile" || t == "__volatile" || t == "__volatile__") { this->vols += 1; }
-            _ = this->next();
+            if (t == "volatile" || t == "__volatile" || t == "__volatile__") { vols += 1; }
+            _ = this.next();
         }
     }
 
@@ -764,11 +764,11 @@ struct CParser {
         auto why = "";
         auto any = false;
         while (true) {
-            const auto v0 = this->vols;
-            this->skip_noise();
-            if (this->vols > v0) { s.vol = true; }
-            const auto t = this->peek();
-            if (t.k != .Ident) { break; }
+            const auto v0 = vols;
+            this.skip_noise();
+            if (vols > v0) { s.vol = true; }
+            const auto t = this.peek();
+            if (t.k != CTK::Ident) { break; }
             const auto w = t.text;
             if (w == "typedef") {
                 s.is_typedef = true;
@@ -796,8 +796,8 @@ struct CParser {
             } else if (w == "_Atomic" || w == "typeof" || w == "__typeof__" || w == "__typeof" || w == "typeof_unqual") {
                 why = w;
                 if (w != "_Atomic") { why = "typeof"; }
-                _ = this->next();
-                if (this->at("(")) { this->skip_group(); }
+                _ = this.next();
+                if (this.at("(")) { this.skip_group(); }
                 any = true;
                 continue;
             } else if (w == "__int128" || w == "__int128_t" || w == "__uint128_t") {
@@ -807,111 +807,111 @@ struct CParser {
             } else if (w == "__builtin_va_list") {
                 why = "va_list";
             } else if (w == "struct" || w == "union") {
-                _ = this->next();
-                named = this->record(w == "union")?;
+                _ = this.next();
+                named = this.record(w == "union")?;
                 any = true;
                 continue;
             } else if (w == "enum") {
-                _ = this->next();
-                named = this->enum_spec()?;
+                _ = this.next();
+                named = this.enum_spec()?;
                 any = true;
                 continue;
-            } else if (named == null && base.len == 0 && nlong + nshort + nsigned + nunsigned == 0 && !complex && why.len == 0 && this->typedefs.has(w)) {
-                named = this->mk(.Named)?;
+            } else if (named == null && base.len == 0 && nlong + nshort + nsigned + nunsigned == 0 && !complex && why.len == 0 && typedefs.has(w)) {
+                named = this.mk(CK::Named)?;
                 named.name = w;
             } else {
                 break;
             }
-            _ = this->next();
+            _ = this.next();
             any = true;
         }
         if (!any) { return error.ParseFailed; }
         if (why.len > 0) {
-            s.ty = this->bad(why)?;
+            s.ty = this.bad(why)?;
         } else if (named != null) {
             s.ty = named;
         } else if (complex) {
-            s.ty = this->bad("_Complex")?;
+            s.ty = this.bad("_Complex")?;
         } else if (base == "void") {
-            s.ty = this->mk(.Void)?;
+            s.ty = this.mk(CK::Void)?;
         } else if (base == "_Bool" || base == "bool") {
-            s.ty = this->mk(.Bool)?;
+            s.ty = this.mk(CK::Bool)?;
         } else if (base == "float") {
-            s.ty = this->mk(.Float)?;
+            s.ty = this.mk(CK::Float)?;
             s.ty.width = 32;
         } else if (base == "double") {
             if (nlong > 0) {
-                s.ty = this->bad("long double")?;
+                s.ty = this.bad("long double")?;
             } else {
-                s.ty = this->mk(.Float)?;
+                s.ty = this.mk(CK::Float)?;
                 s.ty.width = 64;
             }
         } else if (base == "char") {
-            s.ty = this->int_ty(8, nsigned > 0 || (nunsigned == 0 && !this->uchar))?;
+            s.ty = this.int_ty(8, nsigned > 0 || (nunsigned == 0 && !uchar))?;
             s.ty.plain = nsigned + nunsigned == 0;
         } else if (nshort > 0) {
-            s.ty = this->int_ty(16, nunsigned == 0)?;
+            s.ty = this.int_ty(16, nunsigned == 0)?;
         } else if (nlong > 0) {
-            s.ty = this->int_ty(64, nunsigned == 0)?;
+            s.ty = this.int_ty(64, nunsigned == 0)?;
         } else {
-            s.ty = this->int_ty(32, nunsigned == 0)?;
+            s.ty = this.int_ty(32, nunsigned == 0)?;
         }
         return s;
     }
 
     !CType* record(bool is_union) {
-        const auto saved = this->attr_layout;
-        const auto saved_why = this->attr_why;
-        const auto saved_lwhy = this->layout_why;
-        defer this->attr_why = saved_why;
-        defer this->layout_why = saved_lwhy;
-        const auto kw = this->toks[this->pos - 1];
-        this->attr_layout = false;
-        this->skip_noise();
-        const auto rel = this->peek().rel;
+        const auto saved = attr_layout;
+        const auto saved_why = attr_why;
+        const auto saved_lwhy = layout_why;
+        defer attr_why = saved_why;
+        defer layout_why = saved_lwhy;
+        const auto kw = toks[pos - 1];
+        attr_layout = false;
+        this.skip_noise();
+        const auto rel = this.peek().rel;
         auto tag = "";
-        if (this->peek().k == .Ident) { tag = this->next().text; }
-        this->skip_noise();
-        const auto t = this->mk(.Named)?;
+        if (this.peek().k == CTK::Ident) { tag = this.next().text; }
+        this.skip_noise();
+        const auto t = this.mk(CK::Named)?;
         t.name = tag;
         t.tag = 1;
         if (is_union) { t.tag = 2; }
-        if (!this->at("{{")) {
-            this->attr_layout = saved;
+        if (!this.at("{{")) {
+            attr_layout = saved;
             if (tag.len == 0) { return error.ParseFailed; }
-            if (!this->tags.has(tag)) {
-                this->tags.put(tag, true)?;
-                const auto d = this->decl(.Struct, tag, rel)?;
+            if (!tags.has(tag)) {
+                tags.put(tag, true)?;
+                const auto d = this.decl(CDK::Struct, tag, rel)?;
                 d.is_union = is_union;
-                this->decls.push(d)?;
+                decls.push(d)?;
             }
             return t;
         }
-        const auto d = this->decl(.Struct, tag, rel)?;
+        const auto d = this.decl(CDK::Struct, tag, rel)?;
         d.complete = true;
-        const auto packed = this->peek().packed;
+        const auto packed = this.peek().packed;
         d.is_union = is_union;
         if (tag.len == 0) {
             d.file = kw.file;
             d.line = kw.line;
-            d.seq = this->seq;
-            this->seq += 1;
+            d.seq = seq;
+            seq += 1;
         }
-        if (tag.len > 0) { this->tags.put(tag, true)?; }
-        _ = this->next();
-        while (!this->at("}")) {
-            if (this->at_eof()) { return error.ParseFailed; }
-            this->field(d)?;
+        if (tag.len > 0) { tags.put(tag, true)?; }
+        _ = this.next();
+        while (!this.at("}")) {
+            if (this.at_eof()) { return error.ParseFailed; }
+            this.field(d)?;
         }
-        d.inner_attr = this->attr_layout;
-        _ = this->next();
-        this->skip_noise();
-        d.layout_attr = this->attr_layout || packed;
-        d.attr = this->layout_why;
+        d.inner_attr = attr_layout;
+        _ = this.next();
+        this.skip_noise();
+        d.layout_attr = attr_layout || packed;
+        d.attr = layout_why;
         if (packed) { d.attr = "packed"; }
-        this->attr_layout = saved;
+        attr_layout = saved;
         if (tag.len > 0) {
-            this->decls.push(d)?;
+            decls.push(d)?;
         } else {
             t.rec = d;
         }
@@ -919,52 +919,52 @@ struct CParser {
     }
 
     !void field(CDecl* d) {
-        this->attr_why = "";
-        this->skip_noise();
-        if (this->eat(";")) { return; }
-        if (this->at("_Static_assert") || this->at("static_assert")) {
-            _ = this->next();
-            this->skip_group();
-            _ = this->eat(";");
+        attr_why = "";
+        this.skip_noise();
+        if (this.eat(";")) { return; }
+        if (this.at("_Static_assert") || this.at("static_assert")) {
+            _ = this.next();
+            this.skip_group();
+            _ = this.eat(";");
             return;
         }
-        const auto s = this->specs()?;
+        const auto s = this.specs()?;
         if (s.ty.rec != null) {
             d.subs.push(s.ty.rec)?;
-            if (this->eat(";")) {
+            if (this.eat(";")) {
                 const auto n = d.subs.len - 1;
-                auto b = List<u8>::init(this->a);
+                auto b = List<u8>::init(a);
                 sprint(&b, "__anon{n}")?;
                 d.fields.push(CField{ .name = b.slice(), .ty = s.ty })?;
                 return;
             }
         }
-        if (this->eat(";")) { return; }
+        if (this.eat(";")) { return; }
         while (true) {
-            auto f = this->declarator(s.ty)?;
-            if (this->eat(":")) {
+            auto f = this.declarator(s.ty)?;
+            if (this.eat(":")) {
                 d.bitfields = true;
                 f.bits = true;
-                this->skip_until_comma();
+                this.skip_until_comma();
             }
-            this->skip_noise();
-            if (this->attr_why.len > 0 && this->attr_why != "aligned attribute") { f.ty = this->bad(this->attr_why)?; }
+            this.skip_noise();
+            if (attr_why.len > 0 && attr_why != "aligned attribute") { f.ty = this.bad(attr_why)?; }
             d.fields.push(f)?;
-            if (!this->eat(",")) { break; }
+            if (!this.eat(",")) { break; }
         }
-        this->expect(";")?;
+        this.expect(";")?;
     }
 
     !void enum_values(CType* fixed, List<str>* names, List<CVal>* vals) {
-        _ = this->next();
+        _ = this.next();
         auto v = CVal{ .v = 0 };
-        while (!this->eat("}")) {
-            const auto t = this->next();
-            if (t.k != .Ident) { return error.ParseFailed; }
-            this->skip_noise();
+        while (!this.eat("}")) {
+            const auto t = this.next();
+            if (t.k != CTK::Ident) { return error.ParseFailed; }
+            this.skip_noise();
             names.push(t.text)?;
-            if (this->eat("=")) {
-                v = this->eval_const()?;
+            if (this.eat("=")) {
+                v = this.eval_const()?;
             } else if (names.len > 1) {
                 v = cb_next(v)?;
             }
@@ -975,9 +975,9 @@ struct CParser {
                 v = cb_cast(v, 32, true);
             }
             vals.push(v)?;
-            this->enums.put(t.text, v)?;
-            if (!this->eat(",")) {
-                this->expect("}")?;
+            enums.put(t.text, v)?;
+            if (!this.eat(",")) {
+                this.expect("}")?;
                 return;
             }
         }
@@ -994,226 +994,226 @@ struct CParser {
             if (!cb_fits(v, 32, true)) { int_ok = false; }
             if (!cb_fits(v, 32, false)) { u32_ok = false; }
         }
-        if (neg && big) { return this->bad("enum value range"); }
+        if (neg && big) { return this.bad("enum value range"); }
         if (packed) {
             for (auto w : [8, 16, 32, 64]) {
                 auto ok = true;
                 for (auto v : vals) { if (!cb_fits(v, w, neg)) { ok = false; } }
-                if (ok) { return this->int_ty(w, neg); }
+                if (ok) { return this.int_ty(w, neg); }
             }
         }
         if (int_ok) {
-            const auto t = this->int_ty(32, true)?;
+            const auto t = this.int_ty(32, true)?;
             t.c_unsigned = !neg;
             return t;
         }
-        if (u32_ok) { return this->int_ty(32, false); }
+        if (u32_ok) { return this.int_ty(32, false); }
         if (!big) {
-            const auto t = this->int_ty(64, true)?;
+            const auto t = this.int_ty(64, true)?;
             t.c_unsigned = !neg;
             return t;
         }
-        return this->int_ty(64, false);
+        return this.int_ty(64, false);
     }
 
     !CType* enum_spec() {
-        const auto saved = this->attr_layout;
-        const auto saved_why = this->attr_why;
-        const auto saved_bad = this->attr_bad;
-        defer this->attr_layout = saved;
-        defer this->attr_why = saved_why;
-        defer this->attr_bad = saved_bad;
-        this->attr_layout = false;
-        this->attr_bad = "";
-        const auto rel = this->peek().rel;
-        this->skip_noise();
+        const auto saved = attr_layout;
+        const auto saved_why = attr_why;
+        const auto saved_bad = attr_bad;
+        defer attr_layout = saved;
+        defer attr_why = saved_why;
+        defer attr_bad = saved_bad;
+        attr_layout = false;
+        attr_bad = "";
+        const auto rel = this.peek().rel;
+        this.skip_noise();
         auto tag = "";
-        if (this->peek().k == .Ident) { tag = this->next().text; }
-        this->skip_noise();
+        if (this.peek().k == CTK::Ident) { tag = this.next().text; }
+        this.skip_noise();
         auto why = "";
         CType* fixed = null;
-        if (this->eat(":")) {
-            fixed = this->resolve(this->specs()?.ty);
-            if (fixed.k != .Int) {
+        if (this.eat(":")) {
+            fixed = this.resolve(this.specs()?.ty);
+            if (fixed.k != CK::Int) {
                 why = "enum with fixed underlying type";
                 fixed = null;
             }
         }
-        auto names = List<str>::init(this->a);
-        auto vals = List<CVal>::init(this->a);
-        const auto body = this->at("{{");
+        auto names = List<str>::init(a);
+        auto vals = List<CVal>::init(a);
+        const auto body = this.at("{{");
         if (body) {
-            const auto from = this->pos;
-            this->enum_values(fixed, &names, &vals) catch |e| {
+            const auto from = pos;
+            this.enum_values(fixed, &names, &vals) catch |e| {
                 if (e != error.ParseFailed && e != error.OutOfRange) { return e; }
                 if (why.len == 0 && e == error.OutOfRange) { why = "enum value range"; }
                 if (why.len == 0) { why = "enum value not evaluated"; }
-                this->pos = from;
-                this->skip_group();
+                pos = from;
+                this.skip_group();
             };
         }
-        this->skip_noise();
-        if (why.len == 0 && this->attr_bad.len > 0) { why = this->attr_bad; }
+        this.skip_noise();
+        if (why.len == 0 && attr_bad.len > 0) { why = attr_bad; }
         CType* t = null;
         if (why.len > 0) {
-            t = this->bad(why)?;
+            t = this.bad(why)?;
         } else if (fixed != null) {
             t = fixed;
         } else if (body) {
-            t = this->enum_type(vals.slice(), this->attr_layout || this->short_enums)?;
+            t = this.enum_type(vals.slice(), attr_layout || short_enums)?;
         } else {
-            if (tag.len > 0 && this->enum_tys.has(tag)) { return this->enum_tys.get(tag); }
-            return this->bad("incomplete enum");
+            if (tag.len > 0 && enum_tys.has(tag)) { return enum_tys.get(tag); }
+            return this.bad("incomplete enum");
         }
-        if (tag.len > 0) { this->enum_tys.put(tag, t)?; }
+        if (tag.len > 0) { enum_tys.put(tag, t)?; }
         if (!body) { return t; }
-        if (t.k == .Bad) {
-            for (auto n : names.slice()) { _ = this->enums.remove(n); }
+        if (t.k == CK::Bad) {
+            for (auto n : names.slice()) { _ = enums.remove(n); }
             if (tag.len > 0) {
-                const auto d = this->decl(.Enum, tag, rel)?;
+                const auto d = this.decl(CDK::Enum, tag, rel)?;
                 d.ty = t;
-                this->decls.push(d)?;
+                decls.push(d)?;
             } else {
-                const auto d = this->decl(.Skip, names.last() catch "?", rel)?;
+                const auto d = this.decl(CDK::Skip, names.last() catch "?", rel)?;
                 d.reason = t.name;
-                this->decls.push(d)?;
+                decls.push(d)?;
             }
             return t;
         }
         if (tag.len > 0) {
-            const auto d = this->decl(.Enum, tag, rel)?;
+            const auto d = this.decl(CDK::Enum, tag, rel)?;
             d.ty = t;
-            this->decls.push(d)?;
+            decls.push(d)?;
         }
         for (auto [i, n] : names.slice()) {
             auto v = vals.get(i);
             if (fixed == null && !cb_fits(v, 32, true)) { v = cb_cast(v, t.width, t.signed && !t.c_unsigned); }
-            this->enums.put(n, v)?;
-            const auto d = this->decl(.Const, n, rel)?;
-            d.body = cb_num(this->a, v)?;
-            if (cb_big(v)) { d.ty = this->int_ty(64, false)?; }
-            this->decls.push(d)?;
+            enums.put(n, v)?;
+            const auto d = this.decl(CDK::Const, n, rel)?;
+            d.body = cb_num(a, v)?;
+            if (cb_big(v)) { d.ty = this.int_ty(64, false)?; }
+            decls.push(d)?;
         }
         return t;
     }
 
     bool grouped() {
-        const auto n = this->peek_at(1);
+        const auto n = this.peek_at(1);
         if (n.text == "*" || n.text == "^" || n.text == "(") { return true; }
-        if (n.k != .Ident) { return false; }
+        if (n.k != CTK::Ident) { return false; }
         if (n.text == "__attribute__" || n.text == "__attribute") { return true; }
-        return !this->typedefs.has(n.text) && !cb_is_spec_word(n.text);
+        return !typedefs.has(n.text) && !cb_is_spec_word(n.text);
     }
 
     !CField declarator(CType* base) {
-        this->skip_noise();
+        this.skip_noise();
         auto t = base;
-        while (this->at("*") || this->at("^")) {
-            if (this->next().text == "^") {
-                t = this->bad("block pointer")?;
+        while (this.at("*") || this.at("^")) {
+            if (this.next().text == "^") {
+                t = this.bad("block pointer")?;
             } else {
-                t = this->ptr(t)?;
+                t = this.ptr(t)?;
             }
-            const auto v0 = this->vols;
-            this->skip_noise();
-            t.vol = this->vols > v0;
+            const auto v0 = vols;
+            this.skip_noise();
+            t.vol = vols > v0;
         }
-        if (this->at("(") && this->grouped()) {
-            const auto inner = this->pos + 1;
-            this->skip_group();
-            const auto outer = this->suffixes(t)?;
-            const auto end = this->pos;
-            this->pos = inner;
-            const auto f = this->declarator(outer)?;
-            this->expect(")")?;
-            this->pos = end;
-            this->skip_noise();
+        if (this.at("(") && this.grouped()) {
+            const auto inner = pos + 1;
+            this.skip_group();
+            const auto outer = this.suffixes(t)?;
+            const auto end = pos;
+            pos = inner;
+            const auto f = this.declarator(outer)?;
+            this.expect(")")?;
+            pos = end;
+            this.skip_noise();
             return f;
         }
         auto name = "";
         auto at = -1;
-        if (this->peek().k == .Ident) {
-            at = this->pos;
-            name = this->next().text;
+        if (this.peek().k == CTK::Ident) {
+            at = pos;
+            name = this.next().text;
         }
-        this->skip_noise();
-        t = this->suffixes(t)?;
-        this->skip_noise();
+        this.skip_noise();
+        t = this.suffixes(t)?;
+        this.skip_noise();
         return CField{ .name = name, .ty = t, .at = at };
     }
 
     !CType* suffixes(CType* t) {
-        if (this->eat("[")) {
-            while (this->at("static") || cb_is_qualifier(this->peek().text)) { _ = this->next(); }
+        if (this.eat("[")) {
+            while (this.at("static") || cb_is_qualifier(this.peek().text)) { _ = this.next(); }
             i64 n = -1;
-            if (this->at("]")) {
-                _ = this->next();
+            if (this.at("]")) {
+                _ = this.next();
             } else {
-                const auto start = this->pos;
-                n = (this->eval_const() catch |e| {
+                const auto start = pos;
+                n = (this.eval_const() catch |e| {
                     if (e != error.ParseFailed && e != error.OutOfRange) { return e; }
                     CVal{ .v = -2 };
                 }).v;
-                if (n < 0 || !this->at("]")) {
+                if (n < 0 || !this.at("]")) {
                     n = -2;
-                    this->pos = start - 1;
-                    this->skip_group();
+                    pos = start - 1;
+                    this.skip_group();
                 } else {
-                    _ = this->next();
+                    _ = this.next();
                 }
             }
-            const auto r = this->mk(.Array)?;
+            const auto r = this.mk(CK::Array)?;
             r.n = n;
-            r.elem = this->suffixes(t)?;
+            r.elem = this.suffixes(t)?;
             return r;
         }
-        if (this->at("(")) {
-            const auto f = this->params()?;
-            f.elem = this->suffixes(t)?;
+        if (this.at("(")) {
+            const auto f = this.params()?;
+            f.elem = this.suffixes(t)?;
             return f;
         }
         return t;
     }
 
     !CType* params() {
-        this->expect("(")?;
-        const auto f = this->mk(.Func)?;
-        f.params = List<CField>::init(this->a);
-        if (this->eat(")")) { return f; }
-        if (this->at("void") && this->peek_at(1).text == ")") {
-            _ = this->next();
-            _ = this->next();
+        this.expect("(")?;
+        const auto f = this.mk(CK::Func)?;
+        f.params = List<CField>::init(a);
+        if (this.eat(")")) { return f; }
+        if (this.at("void") && this.peek_at(1).text == ")") {
+            _ = this.next();
+            _ = this.next();
             return f;
         }
         while (true) {
-            if (this->eat("...")) {
+            if (this.eat("...")) {
                 f.varargs = true;
                 break;
             }
-            const auto from = this->pos;
-            const auto s = this->specs()?;
-            auto p = this->declarator(s.ty)?;
+            const auto from = pos;
+            const auto s = this.specs()?;
+            auto p = this.declarator(s.ty)?;
             p.from = from;
-            p.to = this->pos;
-            const auto rt = this->resolve(p.ty);
-            if (rt.k == .Array) {
-                p.ty = this->ptr(rt.elem)?;
-            } else if (rt.k == .Func) {
-                p.ty = this->ptr(p.ty)?;
+            p.to = pos;
+            const auto rt = this.resolve(p.ty);
+            if (rt.k == CK::Array) {
+                p.ty = this.ptr(rt.elem)?;
+            } else if (rt.k == CK::Func) {
+                p.ty = this.ptr(p.ty)?;
             }
             f.params.push(p)?;
-            if (!this->eat(",")) { break; }
+            if (!this.eat(",")) { break; }
         }
-        this->expect(")")?;
+        this.expect(")")?;
         return f;
     }
 
     !CVal eval_const() {
-        const auto c = this->cbin(1)?;
-        if (!this->eat("?")) { return c; }
-        const auto x = this->eval_const()?;
-        this->expect(":")?;
-        const auto y = this->eval_const()?;
+        const auto c = this.cbin(1)?;
+        if (!this.eat("?")) { return c; }
+        const auto x = this.eval_const()?;
+        this.expect(":")?;
+        const auto y = this.eval_const()?;
         const auto w = x.w || y.w;
         auto u = x.u || y.u;
         if (w) { u = (x.w && x.u) || (y.w && y.u); }
@@ -1222,78 +1222,78 @@ struct CParser {
     }
 
     !CVal cbin(i64 lo) {
-        auto l = this->cunary()?;
+        auto l = this.cunary()?;
         while (true) {
-            const auto op = this->peek().text;
+            const auto op = this.peek().text;
             const auto p = cb_prec(op);
             if (p == 0 || p < lo) { return l; }
-            _ = this->next();
-            const auto r = this->cbin(p + 1)?;
+            _ = this.next();
+            const auto r = this.cbin(p + 1)?;
             l = cb_bin(op, l, r)?;
         }
     }
 
     bool at_type() {
-        const auto t = this->peek();
-        if (t.k != .Ident || t.text == "struct" || t.text == "union") { return false; }
-        return this->typedefs.has(t.text) || cb_is_spec_word(t.text);
+        const auto t = this.peek();
+        if (t.k != CTK::Ident || t.text == "struct" || t.text == "union") { return false; }
+        return typedefs.has(t.text) || cb_is_spec_word(t.text);
     }
 
     !CType* type_name() {
-        const auto s = this->specs()?;
+        const auto s = this.specs()?;
         if (s.is_typedef || s.is_extern || s.is_static || s.is_inline) { return error.ParseFailed; }
-        const auto f = this->declarator(s.ty)?;
+        const auto f = this.declarator(s.ty)?;
         if (f.name.len > 0) { return error.ParseFailed; }
-        this->expect(")")?;
-        return this->resolve(f.ty);
+        this.expect(")")?;
+        return this.resolve(f.ty);
     }
 
     !CVal cunary() {
-        const auto t = this->next();
-        if (t.text == "(" && this->at_type()) {
-            const auto ty = this->type_name()?;
-            const auto x = this->cunary()?;
-            if (ty.k == .Bool) { return cb_bool(x.v != 0); }
-            if (ty.k != .Int) { return error.ParseFailed; }
-            if (ty.plain) { return cb_cast(x, 8, !this->uchar); }
+        const auto t = this.next();
+        if (t.text == "(" && this.at_type()) {
+            const auto ty = this.type_name()?;
+            const auto x = this.cunary()?;
+            if (ty.k == CK::Bool) { return cb_bool(x.v != 0); }
+            if (ty.k != CK::Int) { return error.ParseFailed; }
+            if (ty.plain) { return cb_cast(x, 8, !uchar); }
             return cb_cast(x, ty.width, ty.signed && !ty.c_unsigned);
         }
         if (t.text == "(") {
-            const auto v = this->eval_const()?;
-            this->expect(")")?;
+            const auto v = this.eval_const()?;
+            this.expect(")")?;
             return v;
         }
         if (t.text == "sizeof") {
-            this->expect("(")?;
-            if (!this->at_type()) { return error.ParseFailed; }
-            const auto ty = this->type_name()?;
+            this.expect("(")?;
+            if (!this.at_type()) { return error.ParseFailed; }
+            const auto ty = this.type_name()?;
             auto n = 0;
-            if (ty.k == .Int || ty.k == .Float) { n = ty.width / 8; }
-            if (ty.k == .Bool) { n = 1; }
-            if (ty.k == .Ptr) { n = 8; }
+            if (ty.k == CK::Int || ty.k == CK::Float) { n = ty.width / 8; }
+            if (ty.k == CK::Bool) { n = 1; }
+            if (ty.k == CK::Ptr) { n = 8; }
             if (n == 0) { return error.ParseFailed; }
             return CVal{ .v = n, .u = true, .w = true };
         }
-        if (t.text == "-") { return cb_neg(this->cunary()?); }
-        if (t.text == "+") { return this->cunary(); }
+        if (t.text == "-") { return cb_neg(this.cunary()?); }
+        if (t.text == "+") { return this.cunary(); }
         if (t.text == "~") {
-            const auto x = this->cunary()?;
+            const auto x = this.cunary()?;
             return cb_norm(~x.v, x.u, x.w);
         }
         if (t.text == "!") {
-            const auto x = this->cunary()?;
+            const auto x = this.cunary()?;
             return cb_bool(x.v == 0);
         }
-        if (t.k == .Num) { return cb_lit(t.text); }
-        if (t.k == .Chr) { return cb_chr(this->a, t.text, this->uchar); }
-        if (t.k == .Ident && this->enums.has(t.text)) { return this->enums.get(t.text); }
+        if (t.k == CTK::Num) { return cb_lit(t.text); }
+        if (t.k == CTK::Chr) { return cb_chr(a, t.text, uchar); }
+        if (t.k == CTK::Ident && enums.has(t.text)) { return enums.get(t.text); }
         return error.ParseFailed;
     }
 
     CType* resolve(CType* t) {
         auto x = t;
-        while (x.k == .Named && x.tag == 0) {
-            const auto n = this->typedefs.get_or(x.name, null);
+        while (x.k == CK::Named && x.tag == 0) {
+            const auto n = typedefs.get_or(x.name, null);
             if (n == null) { return x; }
             x = n;
         }
@@ -1302,102 +1302,102 @@ struct CParser {
 
     bool is_vol(CType* t, CSpecs s) {
         auto x = t;
-        while (x.k == .Array) { x = x.elem; }
-        if (x.k == .Ptr) { return x.vol; }
+        while (x.k == CK::Array) { x = x.elem; }
+        if (x.k == CK::Ptr) { return x.vol; }
         if (x != s.ty) { return false; }
-        return s.vol || (x.k == .Named && x.tag == 0 && this->vol_tds.has(x.name));
+        return s.vol || (x.k == CK::Named && x.tag == 0 && vol_tds.has(x.name));
     }
 
     !void typedef_decl(CField f, CType* base, bool rel) {
-        if (!this->typedefs.has(f.name)) { this->typedefs.put(f.name, f.ty)?; }
+        if (!typedefs.has(f.name)) { typedefs.put(f.name, f.ty)?; }
         if (base.rec != null && base.rec.name.len == 0 && f.ty == base) {
             base.rec.name = f.name;
             base.rec.rel = rel;
-            this->decls.push(base.rec)?;
+            decls.push(base.rec)?;
             return;
         }
-        const auto d = this->decl(.Typedef, f.name, rel)?;
+        const auto d = this.decl(CDK::Typedef, f.name, rel)?;
         d.ty = f.ty;
-        this->decls.push(d)?;
+        decls.push(d)?;
     }
 
     !void top() {
-        this->attr_why = "";
-        this->nowrap = "";
-        const auto rel = this->peek().rel;
-        const auto from = this->pos;
-        const auto s = this->specs()?;
-        if (this->eat(";")) { return; }
+        attr_why = "";
+        nowrap = "";
+        const auto rel = this.peek().rel;
+        const auto from = pos;
+        const auto s = this.specs()?;
+        if (this.eat(";")) { return; }
         while (true) {
-            this->asm_label = false;
-            auto f = this->declarator(s.ty)?;
+            asm_label = false;
+            auto f = this.declarator(s.ty)?;
             if (f.name.len == 0) { return error.ParseFailed; }
             if (s.is_typedef) {
-                if (this->is_vol(f.ty, s)) { this->vol_tds.put(f.name, true)?; }
-                if (this->attr_why.len > 0) {
+                if (this.is_vol(f.ty, s)) { vol_tds.put(f.name, true)?; }
+                if (attr_why.len > 0) {
                     const auto orig = f.ty;
-                    f.ty = this->bad(this->attr_why)?;
-                    if (this->attr_why == "aligned attribute") { f.ty.elem = orig; }
+                    f.ty = this.bad(attr_why)?;
+                    if (attr_why == "aligned attribute") { f.ty.elem = orig; }
                 }
-                this->typedef_decl(f, s.ty, rel)?;
+                this.typedef_decl(f, s.ty, rel)?;
             } else {
-                const auto rt = this->resolve(f.ty);
-                if (rt.k == .Func) {
-                    const auto d = this->decl(.Func, f.name, rel)?;
+                const auto rt = this.resolve(f.ty);
+                if (rt.k == CK::Func) {
+                    const auto d = this.decl(CDK::Func, f.name, rel)?;
                     d.ty = rt;
                     d.is_static = s.is_static;
                     d.is_inline = s.is_inline;
                     d.is_extern = s.is_extern;
-                    d.asm_label = this->asm_label;
-                    d.reason = this->attr_why;
-                    d.nowrap = this->nowrap;
+                    d.asm_label = asm_label;
+                    d.reason = attr_why;
+                    d.nowrap = nowrap;
                     d.from = from;
                     d.at = f.at;
-                    this->decls.push(d)?;
-                    if (this->at("{{")) {
+                    decls.push(d)?;
+                    if (this.at("{{")) {
                         d.has_body = true;
-                        this->skip_group();
+                        this.skip_group();
                         return;
                     }
                 } else {
-                    const auto d = this->decl(.Var, f.name, rel)?;
+                    const auto d = this.decl(CDK::Var, f.name, rel)?;
                     d.ty = f.ty;
-                    if (this->attr_why.len > 0 && this->attr_why != "aligned attribute") { d.ty = this->bad(this->attr_why)?; }
+                    if (attr_why.len > 0 && attr_why != "aligned attribute") { d.ty = this.bad(attr_why)?; }
                     d.is_extern = s.is_extern;
                     d.is_static = s.is_static;
                     d.is_tls = s.is_tls;
-                    d.vol = this->is_vol(f.ty, s);
-                    d.nowrap = this->nowrap;
-                    this->decls.push(d)?;
-                    if (this->eat("=")) { this->skip_until_comma(); }
+                    d.vol = this.is_vol(f.ty, s);
+                    d.nowrap = nowrap;
+                    decls.push(d)?;
+                    if (this.eat("=")) { this.skip_until_comma(); }
                 }
             }
-            if (!this->eat(",")) { break; }
+            if (!this.eat(",")) { break; }
         }
-        this->expect(";")?;
+        this.expect(";")?;
     }
 
     void recover() {
         auto prev = "";
-        while (!this->at_eof()) {
-            const auto t = this->peek().text;
+        while (!this.at_eof()) {
+            const auto t = this.peek().text;
             if (t == ";") {
-                _ = this->next();
+                _ = this.next();
                 return;
             }
             if (t == "{{") {
                 const auto body = prev == ")" || prev == "";
-                this->skip_group();
+                this.skip_group();
                 if (body) { return; }
                 prev = "}";
             } else if (t == "(") {
-                this->skip_group();
+                this.skip_group();
                 prev = ")";
             } else if (t == "[") {
-                this->skip_group();
+                this.skip_group();
                 prev = "]";
             } else {
-                prev = this->next().text;
+                prev = this.next().text;
             }
         }
     }
@@ -1405,20 +1405,20 @@ struct CParser {
     str guess(i64 start) {
         auto name = "?";
         auto i = start;
-        while (i < this->pos) {
-            const auto t = this->toks[i];
+        while (i < pos) {
+            const auto t = toks[i];
             if (t.text == "(" || t.text == ";" || t.text == "=" || t.text == "[" || t.text == "{{") { break; }
-            if (t.k == .Ident) { name = t.text; }
+            if (t.k == CTK::Ident) { name = t.text; }
             i += 1;
         }
         return name;
     }
 
     !void flush(i64 upto) {
-        while (this->di < this->defs.len && this->defs.get(this->di).at <= upto) {
-            const auto m = this->defs.get(this->di);
-            this->di += 1;
-            const auto x = this->macs.get_or(m.name, null);
+        while (di < defs.len && defs.get(di).at <= upto) {
+            const auto m = defs.get(di);
+            di += 1;
+            const auto x = macs.get_or(m.name, null);
             if (m.undef) {
                 if (x != null && x.live) {
                     x.live = false;
@@ -1435,16 +1435,16 @@ struct CParser {
                 continue;
             }
             if (x != null) { x.d.rel = false; }
-            const auto d = this->decl(.Macro, m.name, m.rel)?;
+            const auto d = this.decl(CDK::Macro, m.name, m.rel)?;
             d.func_like = m.func_like;
             d.body = m.body;
-            this->decls.push(d)?;
-            const auto y = this->a.create<CMac>()?;
+            decls.push(d)?;
+            const auto y = a.create<CMac>()?;
             y.body = m.body;
             y.live = true;
             y.func_like = m.func_like;
             y.d = d;
-            this->macs.put(m.name, y)?;
+            macs.put(m.name, y)?;
         }
     }
 
@@ -1452,20 +1452,20 @@ struct CParser {
         if (hide.len > 64) { return error.TooDeep; }
         if (!c.lexed) {
             if (c.body.len > 0 && c.body[0] == '#') { return error.ParseFailed; }
-            auto lx = CLexer{ .a = this->a, .src = c.body, .packs = List<i64>::init(this->a), .seen = Map<bool>::init(this->a), .out = CLex{ .toks = List<CTok>::init(this->a), .defs = List<CDef>::init(this->a), .deps = List<str>::init(this->a), .from = List<str>::init(this->a) } };
+            auto lx = CLexer{ .a = a, .src = c.body, .packs = List<i64>::init(a), .seen = Map<bool>::init(a), .out = CLex{ .toks = List<CTok>::init(a), .defs = List<CDef>::init(a), .deps = List<str>::init(a), .from = List<str>::init(a) } };
             lx.run()?;
             c.toks = lx.out.toks;
             c.lexed = true;
         }
         for (auto t : c.toks.slice()) {
-            if (t.k == .Eof) { break; }
+            if (t.k == CTK::Eof) { break; }
             if (out.len > 10000) { return error.ParseFailed; }
-            const auto m = this->macs.get_or(t.text, null);
-            if (t.k == .Ident && m != null && m.live && !cb_has(hide, t.text)) {
+            const auto m = macs.get_or(t.text, null);
+            if (t.k == CTK::Ident && m != null && m.live && !cb_has(hide, t.text)) {
                 if (m.bad) { return error.ParseFailed; }
                 if (!m.func_like) {
                     hide.push(t.text)?;
-                    this->expand(m, hide, out)?;
+                    this.expand(m, hide, out)?;
                     hide.len -= 1;
                     continue;
                 }
@@ -1476,10 +1476,10 @@ struct CParser {
 
     !void macro_value(CDecl* d) {
         d.reason = "not a constant";
-        auto hide = List<str>::init(this->a);
+        auto hide = List<str>::init(a);
         hide.push(d.name)?;
-        auto ts = List<CTok>::init(this->a);
-        this->expand(this->macs.get_or(d.name, null), &hide, &ts) catch |e| {
+        auto ts = List<CTok>::init(a);
+        this.expand(macs.get_or(d.name, null), &hide, &ts) catch |e| {
             if (e == error.TooDeep) {
                 d.reason = "expansion too deep";
                 return;
@@ -1492,17 +1492,17 @@ struct CParser {
             return;
         }
         auto strs = true;
-        for (auto t : ts.slice()) { if (t.k != .Str || t.text.len < 2 || t.text[t.text.len - 1] != '"') { strs = false; } }
+        for (auto t : ts.slice()) { if (t.k != CTK::Str || t.text.len < 2 || t.text[t.text.len - 1] != '"') { strs = false; } }
         if (strs) {
-            auto b = List<u8>::init(this->a);
+            auto b = List<u8>::init(a);
             for (auto t : ts.slice()) {
-                const auto x = cb_decode(this->a, t.text[1..t.text.len - 1]) catch |e| {
+                const auto x = cb_decode(a, t.text[1..t.text.len - 1]) catch |e| {
                     if (e != error.ParseFailed) { return e; }
                     return;
                 };
                 sprint(&b, "{x}")?;
             }
-            d.body = cb_zstr(this->a, b.slice())?;
+            d.body = cb_zstr(a, b.slice())?;
             d.reason = "";
             return;
         }
@@ -1518,66 +1518,66 @@ struct CParser {
             i += 1;
         }
         const auto f = ts.get(i).text;
-        if (j - i == 1 && ts.get(i).k == .Num && cb_zfloat(f)) {
-            auto b = List<u8>::init(this->a);
+        if (j - i == 1 && ts.get(i).k == CTK::Num && cb_zfloat(f)) {
+            auto b = List<u8>::init(a);
             sprint(&b, "{sign}{f}")?;
             d.body = b.slice();
             d.reason = "";
             return;
         }
-        ts.push(CTok{ .k = .Eof, .text = "" })?;
-        const auto toks = this->toks;
-        const auto pos = this->pos;
-        defer this->toks = toks;
-        defer this->pos = pos;
-        this->toks = ts.slice();
-        this->pos = 0;
-        const auto v = this->eval_const() catch |e| {
+        ts.push(CTok{ .k = CTK::Eof, .text = "" })?;
+        const auto toks = toks;
+        const auto pos = pos;
+        defer this.toks = toks;
+        defer this.pos = pos;
+        this.toks = ts.slice();
+        this.pos = 0;
+        const auto v = this.eval_const() catch |e| {
             if (e != error.ParseFailed && e != error.OutOfRange) { return e; }
             return;
         };
-        if (!this->at_eof()) { return; }
-        d.body = cb_num(this->a, v)?;
-        if (cb_big(v)) { d.ty = this->int_ty(64, false)?; }
+        if (!this.at_eof()) { return; }
+        d.body = cb_num(a, v)?;
+        if (cb_big(v)) { d.ty = this.int_ty(64, false)?; }
         d.reason = "";
     }
 
     !void macros() {
-        for (auto d : this->decls.slice()) {
-            if (d.k != .Macro || !d.rel || d.reason.len > 0) { continue; }
+        for (auto d : decls.slice()) {
+            if (d.k != CDK::Macro || !d.rel || d.reason.len > 0) { continue; }
             if (d.func_like) {
                 d.reason = "function-like macro";
             } else {
-                this->macro_value(d)?;
+                this.macro_value(d)?;
             }
         }
     }
 
     !void parse_all() {
         while (true) {
-            this->flush(this->pos)?;
-            if (this->at_eof()) { break; }
-            if (this->eat(";")) { continue; }
-            if (this->at("_Static_assert") || this->at("static_assert")) {
-                _ = this->next();
-                this->skip_group();
-                _ = this->eat(";");
+            this.flush(pos)?;
+            if (this.at_eof()) { break; }
+            if (this.eat(";")) { continue; }
+            if (this.at("_Static_assert") || this.at("static_assert")) {
+                _ = this.next();
+                this.skip_group();
+                _ = this.eat(";");
                 continue;
             }
-            const auto start = this->pos;
-            this->top() catch |e| {
+            const auto start = pos;
+            this.top() catch |e| {
                 if (e != error.ParseFailed) { return e; }
-                this->pos = start;
-                this->recover();
-                if (this->toks[start].rel) {
-                    const auto d = this->decl(.Skip, this->guess(start), true)?;
+                pos = start;
+                this.recover();
+                if (toks[start].rel) {
+                    const auto d = this.decl(CDK::Skip, this.guess(start), true)?;
                     d.reason = "cannot parse";
-                    this->decls.push(d)?;
+                    decls.push(d)?;
                 }
             };
         }
-        this->flush(this->toks.len)?;
-        this->macros()?;
+        this.flush(toks.len)?;
+        this.macros()?;
     }
 }
 
@@ -1589,7 +1589,7 @@ bool cb_is_prim(str w) {
 }
 
 str cb_known(str name) {
-    match name {
+    match (name) {
         "size_t" => return "usize";
         "int8_t" => return "i8";
         "int16_t" => return "i16";
@@ -1652,13 +1652,13 @@ struct CAbi {
         if (size <= 0) { return; }
         const auto w = off / 8;
         if (w != (off + size - 1) / 8 || w > 1) {
-            this->bad = true;
+            bad = true;
             return;
         }
-        if (z && w == 0 && (cls == 1 || this->z0 == 0)) { this->z0 = cls; }
-        if (z && w == 1 && (cls == 1 || this->z1 == 0)) { this->z1 = cls; }
-        if (!z && w == 0 && (cls == 1 || this->c0 == 0)) { this->c0 = cls; }
-        if (!z && w == 1 && (cls == 1 || this->c1 == 0)) { this->c1 = cls; }
+        if (z && w == 0 && (cls == 1 || z0 == 0)) { z0 = cls; }
+        if (z && w == 1 && (cls == 1 || z1 == 0)) { z1 = cls; }
+        if (!z && w == 0 && (cls == 1 || c0 == 0)) { c0 = cls; }
+        if (!z && w == 1 && (cls == 1 || c1 == 0)) { c1 = cls; }
     }
 }
 
@@ -1712,82 +1712,82 @@ struct CEmit {
     str hid;
 
     void fail(str why) {
-        if (this->why.len == 0) { this->why = why; }
+        if (this.why.len == 0) { this.why = why; }
     }
     !void uses(str name) {
-        const auto n = this->cxn.get_or(name, name);
-        auto b = List<u8>::init(this->a);
+        const auto n = cxn.get_or(name, name);
+        auto b = List<u8>::init(a);
         sprint(&b, "uses skipped {n}")?;
-        this->fail(b.slice());
+        this.fail(b.slice());
     }
     !void warn(str name, str why) {
-        auto b = List<u8>::init(this->a);
+        auto b = List<u8>::init(a);
         sprint(&b, "skipped {name}: {why}")?;
-        if (this->warned.has(b.slice())) { return; }
-        this->warned.put(b.slice(), true)?;
-        this->warnings.push(b.slice())?;
+        if (warned.has(b.slice())) { return; }
+        warned.put(b.slice(), true)?;
+        warnings.push(b.slice())?;
     }
     !void skip(str name, str why) {
-        this->warn(name, why)?;
-        this->bad.put(name, true)?;
+        this.warn(name, why)?;
+        bad.put(name, true)?;
     }
     !void note(str name, str why) {
-        auto b = List<u8>::init(this->a);
+        auto b = List<u8>::init(a);
         sprint(&b, "opaque {name}: {why}")?;
-        if (this->warned.has(b.slice())) { return; }
-        this->warned.put(b.slice(), true)?;
-        this->warnings.push(b.slice())?;
+        if (warned.has(b.slice())) { return; }
+        warned.put(b.slice(), true)?;
+        warnings.push(b.slice())?;
     }
     !str ename(str name) {
-        if (keyword(name) == .ident && name != "type" && !cb_is_prim(name)) { return name; }
-        auto b = List<u8>::init(this->a);
+        if (keyword(name) == Tag::ident && name != "type" && !cb_is_prim(name)) { return name; }
+        auto b = List<u8>::init(a);
         sprint(&b, "{name}_")?;
         return b.slice();
     }
     !void esc(List<u8>* b, str name) {
-        const auto n = this->ename(name)?;
+        const auto n = this.ename(name)?;
         sprint(b, "{n}")?;
     }
     !bool claim(str name, i64 kind) {
-        const auto key = this->ename(name)?;
+        const auto key = this.ename(name)?;
         auto lab = name;
-        if (kind == 2) { lab = this->cxn.get_or(name, name); }
-        if (this->owner.get_or(key, name) != name) {
-            this->warn(lab, "name clash")?;
-            this->bad.put(name, true)?;
+        if (kind == 2) { lab = cxn.get_or(name, name); }
+        if (owner.get_or(key, name) != name) {
+            this.warn(lab, "name clash")?;
+            bad.put(name, true)?;
             return false;
         }
-        const auto k = this->done.get_or(key, 0);
+        const auto k = done.get_or(key, 0);
         if (k == kind) { return false; }
         if (k != 0) {
-            this->warn(lab, "name clash")?;
+            this.warn(lab, "name clash")?;
             return false;
         }
         return true;
     }
     !bool line(str name, i64 kind, str text) {
-        if (this->why.len > 0) {
+        if (why.len > 0) {
             if (kind == 3) {
-                this->warn(name, this->why)?;
+                this.warn(name, why)?;
             } else if (kind == 2) {
-                this->warn(this->cxn.get_or(name, name), this->why)?;
-                this->bad.put(name, true)?;
+                this.warn(cxn.get_or(name, name), why)?;
+                bad.put(name, true)?;
             } else {
-                this->skip(name, this->why)?;
+                this.skip(name, why)?;
             }
             return false;
         }
-        const auto key = this->ename(name)?;
-        this->done.put(key, kind)?;
-        this->owner.put(key, name)?;
-        sprint(&this->out, "{text}\n")?;
+        const auto key = this.ename(name)?;
+        done.put(key, kind)?;
+        owner.put(key, name)?;
+        sprint(&out, "{text}\n")?;
         return true;
     }
 
     CType* expand(CType* t) {
         auto x = t;
-        while (x.k == .Named && x.tag == 0 && cb_known(x.name).len == 0 && !this->typed.has(x.name)) {
-            const auto n = this->typedefs.get_or(x.name, null);
+        while (x.k == CK::Named && x.tag == 0 && cb_known(x.name).len == 0 && !typed.has(x.name)) {
+            const auto n = typedefs.get_or(x.name, null);
             if (n == null) { return x; }
             x = n;
         }
@@ -1795,21 +1795,21 @@ struct CEmit {
     }
 
     i64 align(CType* t) {
-        match t.k {
-            .Int, .Float => { return t.width / 8; }
-            .Ptr, .Func => { return 8; }
-            .Array => { return this->align(t.elem); }
-            .Named => {
-                const auto z = this->size(t);
+        match (t.k) {
+            CK::Int, CK::Float => { return t.width / 8; }
+            CK::Ptr, CK::Func => { return 8; }
+            CK::Array => { return this.align(t.elem); }
+            CK::Named => {
+                const auto z = this.size(t);
                 if (z.size >= 0) { return z.align; }
-                if (t.rec != null) { return this->rec_align(t.rec); }
+                if (t.rec != null) { return this.rec_align(t.rec); }
                 if (t.tag == 0) {
-                    const auto x = this->typedefs.get_or(t.name, null);
-                    if (x != null) { return this->align(x); }
+                    const auto x = typedefs.get_or(t.name, null);
+                    if (x != null) { return this.align(x); }
                     return 8;
                 }
-                const auto r = this->records.get_or(t.name, null);
-                if (r != null) { return this->rec_align(r); }
+                const auto r = records.get_or(t.name, null);
+                if (r != null) { return this.rec_align(r); }
             }
             _ => {}
         }
@@ -1818,50 +1818,50 @@ struct CEmit {
     i64 rec_align(CDecl* d) {
         auto al = 1;
         for (auto f : d.fields.slice()) {
-            if (!(f.ty.k == .Array && f.ty.n == -1)) { al = max(al, this->align(f.ty)); }
+            if (!(f.ty.k == CK::Array && f.ty.n == -1)) { al = max(al, this.align(f.ty)); }
         }
         return al;
     }
 
     !void ty(List<u8>* b, CType* t) {
         if (t.stdk == 1 || t.stdk == 2) { sprint(b, "str")?; return; }
-        if (t.stdk == 3) { this->ty(b, t.arg)?; sprint(b, "[]")?; return; }
-        if (t.stdk == 4) { this->ty(b, t.arg)?; sprint(b, "_own")?; return; }
-        if (t.stdk == 5) { this->fail(t.why); return; }
-        match t.k {
-            .Int => {
+        if (t.stdk == 3) { this.ty(b, t.arg)?; sprint(b, "[]")?; return; }
+        if (t.stdk == 4) { this.ty(b, t.arg)?; sprint(b, "_own")?; return; }
+        if (t.stdk == 5) { this.fail(t.why); return; }
+        match (t.k) {
+            CK::Int => {
                 if (t.signed) { sprint(b, "i{t.width}")?; } else { sprint(b, "u{t.width}")?; }
             }
-            .Float => { sprint(b, "f{t.width}")?; }
-            .Bool => { sprint(b, "bool")?; }
-            .Void => { sprint(b, "void")?; }
-            .Bad => {
-                this->fail(t.name);
+            CK::Float => { sprint(b, "f{t.width}")?; }
+            CK::Bool => { sprint(b, "bool")?; }
+            CK::Void => { sprint(b, "void")?; }
+            CK::Bad => {
+                this.fail(t.name);
                 sprint(b, "?")?;
             }
-            .Ptr => { this->ptr_ty(b, t)?; }
-            .Array => { this->array_ty(b, t)?; }
-            .Func => { this->fn_ty(b, t)?; }
-            .Named => { this->named_ty(b, t)?; }
+            CK::Ptr => { this.ptr_ty(b, t)?; }
+            CK::Array => { this.array_ty(b, t)?; }
+            CK::Func => { this.fn_ty(b, t)?; }
+            CK::Named => { this.named_ty(b, t)?; }
         }
     }
 
     !void ptr_ty(List<u8>* b, CType* t) {
-        const auto e = this->expand(t.elem);
-        if (e.k == .Func) {
-            this->fn_ty(b, e)?;
+        const auto e = this.expand(t.elem);
+        if (e.k == CK::Func) {
+            this.fn_ty(b, e)?;
             return;
         }
         auto c = e;
-        while (c.k == .Named && c.tag == 0 && this->typedefs.has(c.name)) { c = this->typedefs.get_or(c.name, c); }
-        if (c.k == .Int && c.plain) {
+        while (c.k == CK::Named && c.tag == 0 && typedefs.has(c.name)) { c = typedefs.get_or(c.name, c); }
+        if (c.k == CK::Int && c.plain) {
             sprint(b, "u8*")?;
             return;
         }
-        this->behind += 1;
-        defer this->behind -= 1;
-        auto inner = List<u8>::init(this->a);
-        this->ty(&inner, t.elem)?;
+        behind += 1;
+        defer behind -= 1;
+        auto inner = List<u8>::init(a);
+        this.ty(&inner, t.elem)?;
         const auto s = inner.slice();
         if (str_starts_with(s, "fn(") || str_starts_with(s, "*")) {
             sprint(b, "*{s}")?;
@@ -1871,53 +1871,53 @@ struct CEmit {
     }
 
     !void array_ty(List<u8>* b, CType* t) {
-        auto dims = List<i64>::init(this->a);
+        auto dims = List<i64>::init(a);
         auto x = t;
         while (true) {
-            x = this->expand(x);
-            if (x.k != .Array) { break; }
+            x = this.expand(x);
+            if (x.k != CK::Array) { break; }
             dims.push(x.n)?;
             x = x.elem;
         }
-        auto inner = List<u8>::init(this->a);
-        this->ty(&inner, x)?;
+        auto inner = List<u8>::init(a);
+        this.ty(&inner, x)?;
         const auto s = inner.slice();
-        if (str_starts_with(s, "fn(") || str_starts_with(s, "*")) { this->fail("array of function pointers"); }
+        if (str_starts_with(s, "fn(") || str_starts_with(s, "*")) { this.fail("array of function pointers"); }
         sprint(b, "{s}")?;
         for (auto n : dims.slice()) {
-            if (n == -2) { this->fail("array size"); }
-            if (n == -1) { this->fail("incomplete array"); }
+            if (n == -2) { this.fail("array size"); }
+            if (n == -1) { this.fail("incomplete array"); }
             sprint(b, "[{n}]")?;
         }
     }
 
     !void fn_ty(List<u8>* b, CType* f) {
-        const auto behind = this->behind;
-        defer this->behind = behind;
-        this->behind = 0;
-        if (f.varargs) { this->fail("variadic function pointer"); }
+        const auto behind = behind;
+        defer this.behind = behind;
+        this.behind = 0;
+        if (f.varargs) { this.fail("variadic function pointer"); }
         sprint(b, "fn(")?;
         for (auto [i, p] : f.params.slice()) {
             if (i > 0) { sprint(b, ", ")?; }
-            this->ty(b, p.ty)?;
+            this.ty(b, p.ty)?;
         }
         sprint(b, ") -> ")?;
-        this->ty(b, f.elem)?;
-        if (this->rec_of(f.elem) != null) { this->fail("record by value in function pointer"); }
-        for (auto p : f.params.slice()) { if (this->rec_of(p.ty) != null) { this->fail("record by value in function pointer"); } }
+        this.ty(b, f.elem)?;
+        if (this.rec_of(f.elem) != null) { this.fail("record by value in function pointer"); }
+        for (auto p : f.params.slice()) { if (this.rec_of(p.ty) != null) { this.fail("record by value in function pointer"); } }
     }
 
     !void named_ty(List<u8>* b, CType* t) {
         if (t.rec != null) {
-            if (t.rec.name.len == 0) { this->fail("anonymous record"); }
-            if (this->bad.has(t.rec.name) && t.rec.name != this->cur) { this->uses(t.rec.name)?; }
-            this->esc(b, t.rec.name)?;
+            if (t.rec.name.len == 0) { this.fail("anonymous record"); }
+            if (bad.has(t.rec.name) && t.rec.name != cur) { this.uses(t.rec.name)?; }
+            this.esc(b, t.rec.name)?;
             return;
         }
         if (t.tag != 0) {
-            if (this->bad.has(t.name) && t.name != this->cur) { this->uses(t.name)?; }
-            if (this->behind == 0 && !this->defined.has(t.name)) { this->fail("incomplete record by value"); }
-            this->esc(b, t.name)?;
+            if (bad.has(t.name) && t.name != cur) { this.uses(t.name)?; }
+            if (behind == 0 && !defined.has(t.name)) { this.fail("incomplete record by value"); }
+            this.esc(b, t.name)?;
             return;
         }
         const auto wk = cb_known(t.name);
@@ -1925,52 +1925,52 @@ struct CEmit {
             sprint(b, "{wk}")?;
             return;
         }
-        if (this->typed.has(t.name)) {
-            if (this->behind == 0 && this->incomplete(t)) { this->fail("incomplete record by value"); }
-            this->esc(b, t.name)?;
+        if (typed.has(t.name)) {
+            if (behind == 0 && this.incomplete(t)) { this.fail("incomplete record by value"); }
+            this.esc(b, t.name)?;
             return;
         }
-        if (this->bad.has(t.name)) { this->uses(t.name)?; }
-        const auto x = this->typedefs.get_or(t.name, null);
+        if (bad.has(t.name)) { this.uses(t.name)?; }
+        const auto x = typedefs.get_or(t.name, null);
         if (x == null) {
-            this->fail("unknown type");
+            this.fail("unknown type");
             return;
         }
-        this->ty(b, x)?;
+        this.ty(b, x)?;
     }
 
     !void func(CDecl* d) {
         if (d.cxx.len > 0 && !d.is_extern) { return cx_shim(this, d); }
-        if (d.asm_label) { this->relabeled.put(d.name, true)?; }
+        if (d.asm_label) { relabeled.put(d.name, true)?; }
         if (d.is_inline && !d.is_extern && !d.has_body) { return; }
-        if (d.is_static && !d.is_inline && this->inl.has(d.name)) { return; }
-        if (d.is_static && !d.is_inline) { return this->warn(d.name, "static function"); }
-        if (this->relabeled.has(d.name)) { return this->warn(d.name, "asm label"); }
-        if (d.reason.len > 0) { return this->warn(d.name, d.reason); }
-        if (keyword(d.name) != .ident || d.name == "type") { return this->warn(d.name, "Zark keyword"); }
-        if (cb_is_prim(d.name)) { return this->warn(d.name, "Zark type name"); }
-        if (d.is_inline && d.has_body) { return this->inline_fn(d); }
-        if (d.cxx.len > 0 && (this->bad.has(d.name) || this->done.get_or(d.name, 0) == 3)) {
-            this->bad.put(d.name, true)?;
-            return this->warn(d.cxx, "name clash");
+        if (d.is_static && !d.is_inline && inl.has(d.name)) { return; }
+        if (d.is_static && !d.is_inline) { return this.warn(d.name, "static function"); }
+        if (relabeled.has(d.name)) { return this.warn(d.name, "asm label"); }
+        if (d.reason.len > 0) { return this.warn(d.name, d.reason); }
+        if (keyword(d.name) != Tag::ident || d.name == "type") { return this.warn(d.name, "Zark keyword"); }
+        if (cb_is_prim(d.name)) { return this.warn(d.name, "Zark type name"); }
+        if (d.is_inline && d.has_body) { return this.inline_fn(d); }
+        if (d.cxx.len > 0 && (bad.has(d.name) || done.get_or(d.name, 0) == 3)) {
+            bad.put(d.name, true)?;
+            return this.warn(d.cxx, "name clash");
         }
-        if (!this->claim(d.name, 3)?) { return; }
+        if (!this.claim(d.name, 3)?) { return; }
         const auto f = d.ty;
-        auto b = List<u8>::init(this->a);
+        auto b = List<u8>::init(a);
         sprint(&b, "extern ")?;
-        this->ty(&b, f.elem)?;
+        this.ty(&b, f.elem)?;
         sprint(&b, " ")?;
-        this->esc(&b, d.name)?;
+        this.esc(&b, d.name)?;
         sprint(&b, "(")?;
         for (auto [i, p] : f.params.slice()) {
             if (i > 0) { sprint(&b, ", ")?; }
-            this->ty(&b, p.ty)?;
+            this.ty(&b, p.ty)?;
             if (p.name.len == 0) {
-                const auto pn = cb_pname(this->a, f.params.slice(), i)?;
+                const auto pn = cb_pname(a, f.params.slice(), i)?;
                 sprint(&b, " {pn}")?;
             } else {
                 sprint(&b, " ")?;
-                this->esc(&b, p.name)?;
+                this.esc(&b, p.name)?;
             }
         }
         if (f.varargs) {
@@ -1978,9 +1978,9 @@ struct CEmit {
             sprint(&b, "...")?;
         }
         sprint(&b, ");")?;
-        if (!this->abi_ok(f.elem, true)?) { this->fail("opaque record by value"); }
-        for (auto p : f.params.slice()) { if (!this->abi_ok(p.ty, false)?) { this->fail("opaque record by value"); } }
-        _ = this->line(d.name, 3, b.slice())?;
+        if (!this.abi_ok(f.elem, true)?) { this.fail("opaque record by value"); }
+        for (auto p : f.params.slice()) { if (!this.abi_ok(p.ty, false)?) { this.fail("opaque record by value"); } }
+        _ = this.line(d.name, 3, b.slice())?;
     }
 
     !void spell(List<u8>* b, i64 from, i64 to, i64 at, str nm, CField[] ps, List<str>* ids) {
@@ -1988,12 +1988,12 @@ struct CEmit {
         auto k = from;
         auto grouped = false;
         while (k < to) {
-            const auto t = this->toks[k];
+            const auto t = toks[k];
             k += 1;
             if (ret && (t.text == "__attribute__" || t.text == "__attribute" || t.text == "__declspec")) {
                 auto depth = 0;
                 while (k < to) {
-                    const auto x = this->toks[k].text;
+                    const auto x = toks[k].text;
                     k += 1;
                     if (x == "(") { depth += 1; }
                     if (x == ")") {
@@ -2009,59 +2009,59 @@ struct CEmit {
             if (k - 1 == at) {
                 w = nm;
                 ids.push(nm)?;
-            } else if (t.k == .Ident) {
-                for (auto p : ps) { if (p.name == w) { this->fail("parameter used in a type"); } }
-                if (cb_wrap_name(w)) { this->fail("name used by the wrapper"); }
+            } else if (t.k == CTK::Ident) {
+                for (auto p : ps) { if (p.name == w) { this.fail("parameter used in a type"); } }
+                if (cb_wrap_name(w)) { this.fail("name used by the wrapper"); }
                 ids.push(w)?;
             }
-            cb_tok(b, w, this->toks[min(k, this->toks.len - 1)].text)?;
+            cb_tok(b, w, toks[min(k, toks.len - 1)].text)?;
         }
-        if (ret && grouped) { this->fail("cannot wrap"); }
+        if (ret && grouped) { this.fail("cannot wrap"); }
         if (!ret && at < 0) {
-            if (grouped) { this->fail("unnamed parameter"); }
+            if (grouped) { this.fail("unnamed parameter"); }
             ids.push(nm)?;
             cb_tok(b, nm, "")?;
         }
     }
 
     !void inline_fn(CDecl* d) {
-        if (!this->claim(d.name, 3)?) { return; }
+        if (!this.claim(d.name, 3)?) { return; }
         const auto f = d.ty;
-        if (f.varargs) { this->fail("variadic inline function"); }
-        const auto nw = this->nowrap.get_or(d.name, "");
-        if (nw.len > 0) { this->fail(nw); }
-        if (cb_wrap_name(d.name)) { this->fail("name used by the wrapper"); }
-        auto ids = List<str>::init(this->a);
+        if (f.varargs) { this.fail("variadic inline function"); }
+        const auto nw = nowrap.get_or(d.name, "");
+        if (nw.len > 0) { this.fail(nw); }
+        if (cb_wrap_name(d.name)) { this.fail("name used by the wrapper"); }
+        auto ids = List<str>::init(a);
         ids.push(d.name)?;
         auto r = f.elem;
-        while (r.k == .Named && r.tag == 0) {
-            const auto x = this->typedefs.get_or(r.name, null);
+        while (r.k == CK::Named && r.tag == 0) {
+            const auto x = typedefs.get_or(r.name, null);
             if (x == null) { break; }
             r = x;
         }
         auto ret = "return ";
-        if (r.k == .Void) { ret = ""; }
-        auto wn = List<u8>::init(this->a);
-        sprint(&wn, "zark_inl_{this->hid}_{d.name}")?;
+        if (r.k == CK::Void) { ret = ""; }
+        auto wn = List<u8>::init(a);
+        sprint(&wn, "zark_inl_{hid}_{d.name}")?;
         const auto inl = wn.slice();
         ids.push(inl)?;
-        auto c = List<u8>::init(this->a);
+        auto c = List<u8>::init(a);
         if (!d.is_static && !d.is_extern) { sprint(&c, "#pragma weak {d.name}\nextern __typeof__({d.name}) {d.name};\n")?; }
-        this->spell(&c, d.from, d.at, -1, "", f.params.slice(), &ids)?;
+        this.spell(&c, d.from, d.at, -1, "", f.params.slice(), &ids)?;
         cb_tok(&c, inl, "(")?;
         sprint(&c, "(")?;
-        auto zp = List<u8>::init(this->a);
-        auto args = List<u8>::init(this->a);
+        auto zp = List<u8>::init(a);
+        auto args = List<u8>::init(a);
         for (auto [i, p] : f.params.slice()) {
             if (i > 0) {
                 sprint(&c, ", ")?;
                 sprint(&zp, ", ")?;
                 sprint(&args, ", ")?;
             }
-            auto nb = List<u8>::init(this->a);
+            auto nb = List<u8>::init(a);
             sprint(&nb, "a{i}")?;
-            this->spell(&c, p.from, p.to, p.at, nb.slice(), f.params.slice(), &ids)?;
-            this->ty(&zp, p.ty)?;
+            this.spell(&c, p.from, p.to, p.at, nb.slice(), f.params.slice(), &ids)?;
+            this.ty(&zp, p.ty)?;
             sprint(&zp, " a{i}")?;
             sprint(&args, "a{i}")?;
         }
@@ -2069,169 +2069,169 @@ struct CEmit {
         const auto zps = zp.slice();
         const auto argss = args.slice();
         sprint(&c, ") {{ {ret}{d.name}({argss}); }}\n")?;
-        auto rt = List<u8>::init(this->a);
-        this->ty(&rt, f.elem)?;
+        auto rt = List<u8>::init(a);
+        this.ty(&rt, f.elem)?;
         const auto rts = rt.slice();
-        const auto zn = this->ename(d.name)?;
-        auto b = List<u8>::init(this->a);
+        const auto zn = this.ename(d.name)?;
+        auto b = List<u8>::init(a);
         sprint(&b, "extern {rts} {inl}({zps});\n{rts} {zn}({zps}) {{ {ret}{inl}({argss}); }}")?;
-        if (!this->abi_ok(f.elem, true)?) { this->fail("opaque record by value"); }
-        for (auto p : f.params.slice()) { if (!this->abi_ok(p.ty, false)?) { this->fail("opaque record by value"); } }
-        if (!this->line(d.name, 3, b.slice())?) { return; }
+        if (!this.abi_ok(f.elem, true)?) { this.fail("opaque record by value"); }
+        for (auto p : f.params.slice()) { if (!this.abi_ok(p.ty, false)?) { this.fail("opaque record by value"); } }
+        if (!this.line(d.name, 3, b.slice())?) { return; }
         const auto cs = c.slice();
-        sprint(&this->c, "{cs}")?;
+        sprint(&this.c, "{cs}")?;
         for (auto id : ids.slice()) {
-            const auto m = this->macs.get_or(id, null);
-            if (m == null || !m.live || this->undone.has(id)) { continue; }
-            this->undone.put(id, true)?;
-            sprint(&this->undefs, "#undef {id}\n")?;
+            const auto m = macs.get_or(id, null);
+            if (m == null || !m.live || undone.has(id)) { continue; }
+            undone.put(id, true)?;
+            sprint(&undefs, "#undef {id}\n")?;
         }
     }
 
     !void var(CDecl* d) {
-        if (d.is_tls) { return this->warn(d.name, "thread-local variable"); }
-        if (d.is_static) { return this->warn(d.name, "static variable"); }
-        if (!d.is_extern) { return this->warn(d.name, "variable"); }
-        if (d.vol) { return this->warn(d.name, "volatile variable"); }
-        const auto nw = this->nowrap.get_or(d.name, "");
-        if (nw.len > 0) { return this->warn(d.name, nw); }
-        auto nb = List<u8>::init(this->a);
+        if (d.is_tls) { return this.warn(d.name, "thread-local variable"); }
+        if (d.is_static) { return this.warn(d.name, "static variable"); }
+        if (!d.is_extern) { return this.warn(d.name, "variable"); }
+        if (d.vol) { return this.warn(d.name, "volatile variable"); }
+        const auto nw = nowrap.get_or(d.name, "");
+        if (nw.len > 0) { return this.warn(d.name, nw); }
+        auto nb = List<u8>::init(a);
         sprint(&nb, "{d.name}_ptr")?;
         const auto name = nb.slice();
-        const auto k = this->done.get_or(name, 0);
+        const auto k = done.get_or(name, 0);
         if (k == 5) { return; }
-        if (k != 0) { return this->warn(d.name, "name clash"); }
-        const auto pt = this->a.create<CType>()?;
-        pt.k = .Ptr;
+        if (k != 0) { return this.warn(d.name, "name clash"); }
+        const auto pt = a.create<CType>()?;
+        pt.k = CK::Ptr;
         pt.elem = d.ty;
-        const auto x = this->expand(d.ty);
-        if (x.k == .Array && x.n == -1) { pt.elem = x.elem; }
-        auto tb = List<u8>::init(this->a);
+        const auto x = this.expand(d.ty);
+        if (x.k == CK::Array && x.n == -1) { pt.elem = x.elem; }
+        auto tb = List<u8>::init(a);
         auto c = pt.elem;
-        while (c.k == .Named && c.tag == 0 && this->typedefs.has(c.name)) { c = this->typedefs.get_or(c.name, c); }
-        if (c.k == .Int && c.plain) {
-            this->ty(&tb, pt.elem)?;
+        while (c.k == CK::Named && c.tag == 0 && typedefs.has(c.name)) { c = typedefs.get_or(c.name, c); }
+        if (c.k == CK::Int && c.plain) {
+            this.ty(&tb, pt.elem)?;
             sprint(&tb, "*")?;
         } else {
-            this->ty(&tb, pt)?;
+            this.ty(&tb, pt)?;
         }
-        if (this->why.len > 0) { return this->warn(d.name, this->why); }
+        if (why.len > 0) { return this.warn(d.name, why); }
         const auto ts = tb.slice();
-        auto wn = List<u8>::init(this->a);
-        sprint(&wn, "zark_var_{this->hid}_{d.name}")?;
+        auto wn = List<u8>::init(a);
+        sprint(&wn, "zark_var_{hid}_{d.name}")?;
         const auto w = wn.slice();
-        auto b = List<u8>::init(this->a);
+        auto b = List<u8>::init(a);
         sprint(&b, "extern {ts} {w}();\n{ts} {name}() {{ return {w}(); }}")?;
-        if (!this->line(name, 5, b.slice())?) { return; }
-        sprint(&this->c, "#if !defined(ZARK_PICK) || defined(ZARK_USE_{this->hid}_{d.name})\nvoid* {w}(void) {{ return (void*)&{d.name}; }}\n#endif\n")?;
+        if (!this.line(name, 5, b.slice())?) { return; }
+        sprint(&this.c, "#if !defined(ZARK_PICK) || defined(ZARK_USE_{hid}_{d.name})\nvoid* {w}(void) {{ return (void*)&{d.name}; }}\n#endif\n")?;
     }
 
     !void typedef_out(CDecl* d) {
         const auto t = d.ty;
         if (cb_known(d.name).len > 0) { return; }
-        if (t.k == .Named && (t.tag == 1 || t.tag == 2) && t.name == d.name) { return; }
-        if (t.k == .Named && t.rec != null && t.rec.name == d.name) { return; }
-        if (this->expand(t).k == .Func) { return; }
-        if (!this->claim(d.name, 2)?) { return; }
-        auto b = List<u8>::init(this->a);
+        if (t.k == CK::Named && (t.tag == 1 || t.tag == 2) && t.name == d.name) { return; }
+        if (t.k == CK::Named && t.rec != null && t.rec.name == d.name) { return; }
+        if (this.expand(t).k == CK::Func) { return; }
+        if (!this.claim(d.name, 2)?) { return; }
+        auto b = List<u8>::init(a);
         sprint(&b, "type ")?;
-        this->esc(&b, d.name)?;
+        this.esc(&b, d.name)?;
         sprint(&b, " = ")?;
-        this->behind += 1;
-        this->ty(&b, t)?;
-        this->behind -= 1;
+        behind += 1;
+        this.ty(&b, t)?;
+        behind -= 1;
         sprint(&b, ";")?;
-        if (this->line(d.name, 2, b.slice())?) { this->typed.put(d.name, true)?; }
+        if (this.line(d.name, 2, b.slice())?) { typed.put(d.name, true)?; }
     }
 
     !void record(CDecl* d) {
         if (d.cx != null) { return cx_record(this, d); }
         if (!d.complete) {
-            if (this->defined.has(d.name) || this->bad.has(d.name)) { return; }
-            if (!this->claim(d.name, 1)?) { return; }
-            auto e = List<u8>::init(this->a);
+            if (defined.has(d.name) || bad.has(d.name)) { return; }
+            if (!this.claim(d.name, 1)?) { return; }
+            auto e = List<u8>::init(a);
             sprint(&e, "struct ")?;
-            this->esc(&e, d.name)?;
+            this.esc(&e, d.name)?;
             sprint(&e, " {{ }}")?;
-            _ = this->line(d.name, 1, e.slice())?;
+            _ = this.line(d.name, 1, e.slice())?;
             return;
         }
-        if (!this->claim(d.name, 1)?) { return; }
-        const auto saved = this->cur;
-        defer this->cur = saved;
-        this->cur = d.name;
+        if (!this.claim(d.name, 1)?) { return; }
+        const auto saved = cur;
+        defer cur = saved;
+        cur = d.name;
         for (auto [i, s] : d.subs.slice()) {
-            auto nb = List<u8>::init(this->a);
+            auto nb = List<u8>::init(a);
             sprint(&nb, "{d.name}__anon{i}")?;
             s.name = nb.slice();
         }
-        if (d.is_union) { return this->union_out(d); }
+        if (d.is_union) { return this.union_out(d); }
         auto why = "";
         auto over = 0;
         if (d.bitfields) {
             why = "bitfields";
         } else if (d.layout_attr) {
             why = d.attr;
-            const auto l = this->layout(d);
+            const auto l = this.layout(d);
             if (d.attr == "aligned" && l != null && l.align > 8) {
                 why = "";
                 over = l.align;
             }
         }
-        auto b = List<u8>::init(this->a);
+        auto b = List<u8>::init(a);
         if (why.len == 0) {
-            this->why = "";
+            this.why = "";
             if (over > 0) { sprint(&b, "align({over}) ")?; }
             sprint(&b, "struct ")?;
-            this->esc(&b, d.name)?;
+            this.esc(&b, d.name)?;
             sprint(&b, " {{ ")?;
             for (auto f : d.fields.slice()) {
-                if (f.ty.k == .Array && f.ty.n == -1) {
-                    if (this->align(f.ty.elem) > this->rec_align(d)) {
-                        this->fail("flexible array member");
+                if (f.ty.k == CK::Array && f.ty.n == -1) {
+                    if (this.align(f.ty.elem) > this.rec_align(d)) {
+                        this.fail("flexible array member");
                         continue;
                     }
-                    auto fb = List<u8>::init(this->a);
+                    auto fb = List<u8>::init(a);
                     sprint(&fb, "{d.name}.{f.name}")?;
-                    this->warn(fb.slice(), "flexible array member")?;
+                    this.warn(fb.slice(), "flexible array member")?;
                     continue;
                 }
-                this->ty(&b, f.ty)?;
+                this.ty(&b, f.ty)?;
                 sprint(&b, " ")?;
-                this->esc(&b, f.name)?;
+                this.esc(&b, f.name)?;
                 sprint(&b, "; ")?;
             }
             sprint(&b, "}")?;
-            why = this->why;
-            this->why = "";
-            if (why.len == 0) { why = this->natural(d, over); }
+            why = this.why;
+            this.why = "";
+            if (why.len == 0) { why = this.natural(d, over); }
         }
-        if (why.len > 0) { return this->opaque(d, why); }
+        if (why.len > 0) { return this.opaque(d, why); }
         for (auto s : d.subs.slice()) {
-            this->why = "";
-            this->record(s)?;
+            this.why = "";
+            this.record(s)?;
         }
-        this->why = "";
-        _ = this->line(d.name, 1, b.slice())?;
+        this.why = "";
+        _ = this.line(d.name, 1, b.slice())?;
     }
 
     CLayout* layout(CDecl* d) {
         if (d.key.len == 0) { return null; }
-        const auto l = this->lay.recs.get_or(d.key, null);
+        const auto l = lay.recs.get_or(d.key, null);
         if (l == null || l.bad || l.offs.len != d.fields.len) { return null; }
         if (l.kind.len > 0 && (l.kind == "union") != d.is_union) { return null; }
         return l;
     }
 
     CSize rec_size(CDecl* d) {
-        const auto l = this->layout(d);
+        const auto l = this.layout(d);
         if (l != null) { return CSize{ .size = l.size, .align = l.align }; }
         if (d.is_union || d.opaque || !d.complete) { return CSize{ .size = -1 }; }
         auto o = 0;
         auto al = 1;
         for (auto f : d.fields.slice()) {
-            if (f.ty.k == .Array && f.ty.n == -1) { continue; }
-            const auto z = this->size(f.ty);
+            if (f.ty.k == CK::Array && f.ty.n == -1) { continue; }
+            const auto z = this.size(f.ty);
             if (z.size < 0) { return z; }
             o = (o + z.align - 1) / z.align * z.align + z.size;
             al = max(al, z.align);
@@ -2241,40 +2241,40 @@ struct CEmit {
 
     bool incomplete(CType* t) {
         auto x = t;
-        while (x.k == .Named && x.tag == 0) {
-            x = this->typedefs.get_or(x.name, null);
+        while (x.k == CK::Named && x.tag == 0) {
+            x = typedefs.get_or(x.name, null);
             if (x == null) { return false; }
         }
-        return x.k == .Named && x.tag != 0 && x.rec == null && !this->defined.has(x.name);
+        return x.k == CK::Named && x.tag != 0 && x.rec == null && !defined.has(x.name);
     }
 
     CDecl* rec_of(CType* t) {
         auto x = t;
-        while (x.k == .Named && x.tag == 0) {
-            x = this->typedefs.get_or(x.name, null);
+        while (x.k == CK::Named && x.tag == 0) {
+            x = typedefs.get_or(x.name, null);
             if (x == null) { return null; }
         }
-        if (x.k != .Named) { return null; }
+        if (x.k != CK::Named) { return null; }
         if (x.rec != null) { return x.rec; }
-        return this->records.get_or(x.name, null);
+        return records.get_or(x.name, null);
     }
 
     CSize size(CType* t) {
-        match t.k {
-            .Int, .Float => { return CSize{ .size = t.width / 8, .align = t.width / 8 }; }
-            .Bool => { return CSize{ .size = 1, .align = 1 }; }
-            .Ptr, .Func => { return CSize{ .size = 8, .align = 8 }; }
-            .Array => {
-                const auto e = this->size(t.elem);
+        match (t.k) {
+            CK::Int, CK::Float => { return CSize{ .size = t.width / 8, .align = t.width / 8 }; }
+            CK::Bool => { return CSize{ .size = 1, .align = 1 }; }
+            CK::Ptr, CK::Func => { return CSize{ .size = 8, .align = 8 }; }
+            CK::Array => {
+                const auto e = this.size(t.elem);
                 if (e.size < 0 || t.n < 0) { return CSize{ .size = -1 }; }
                 return CSize{ .size = e.size * t.n, .align = e.align };
             }
-            .Named => {
-                const auto r = this->rec_of(t);
-                if (r != null) { return this->rec_size(r); }
+            CK::Named => {
+                const auto r = this.rec_of(t);
+                if (r != null) { return this.rec_size(r); }
                 if (t.tag == 0) {
-                    const auto x = this->typedefs.get_or(t.name, null);
-                    if (x != null) { return this->size(x); }
+                    const auto x = typedefs.get_or(t.name, null);
+                    if (x != null) { return this.size(x); }
                 }
             }
             _ => {}
@@ -2283,17 +2283,17 @@ struct CEmit {
     }
 
     str natural(CDecl* d, i64 over) {
-        const auto l = this->layout(d);
+        const auto l = this.layout(d);
         if (l == null) { return "layout not found"; }
         auto o = 0;
         auto al = max(over, 1);
         for (auto [i, f] : d.fields.slice()) {
-            auto z = this->size(f.ty);
-            if (f.ty.k == .Array && f.ty.n == -1) { z = this->size(f.ty.elem); }
+            auto z = this.size(f.ty);
+            if (f.ty.k == CK::Array && f.ty.n == -1) { z = this.size(f.ty.elem); }
             if (z.size < 0) { return "layout not found"; }
             o = (o + z.align - 1) / z.align * z.align;
             if (l.offs.get(i) != o) { return "layout differs"; }
-            if (!(f.ty.k == .Array && f.ty.n == -1)) { o += z.size; }
+            if (!(f.ty.k == CK::Array && f.ty.n == -1)) { o += z.size; }
             al = max(al, z.align);
         }
         if ((o + al - 1) / al * al != l.size || al != l.align) { return "layout differs"; }
@@ -2302,7 +2302,7 @@ struct CEmit {
 
     !bool storage(List<u8>* b, CDecl* d, CLayout* l) {
         if (l.size == 0) {
-            this->skip(d.name, "empty record")?;
+            this.skip(d.name, "empty record")?;
             return false;
         }
         auto el = "u8";
@@ -2311,15 +2311,15 @@ struct CEmit {
         if (l.align >= 8) { el = "u64"; }
         if (l.align > 8) { sprint(b, "align({l.align}) ")?; }
         sprint(b, "struct ")?;
-        this->esc(b, d.name)?;
-        const auto u = this->uclass(d, l)?;
+        this.esc(b, d.name)?;
+        const auto u = this.uclass(d, l)?;
         if (u.bad || (u.c0 != 2 && u.c1 != 2)) {
             sprint(b, " {{ {el}[{l.size / min(l.align, 8)}] storage; ")?;
             return true;
         }
-        const auto lo = this->word_el(u.c0, l, el);
+        const auto lo = this.word_el(u.c0, l, el);
         auto hi = lo;
-        if (l.size > 8) { hi = this->word_el(u.c1, l, el); }
+        if (l.size > 8) { hi = this.word_el(u.c1, l, el); }
         const auto w = min(l.align, 8);
         if (lo == hi) {
             sprint(b, " {{ {lo}[{l.size / w}] storage; ")?;
@@ -2341,71 +2341,71 @@ struct CEmit {
             r.bad = true;
             return r;
         }
-        const auto t = this->a.create<CType>()?;
-        t.k = .Named;
+        const auto t = a.create<CType>()?;
+        t.k = CK::Named;
         t.tag = 2;
         t.rec = d;
-        this->mark(&r, t, 0, false, true)?;
+        this.mark(&r, t, 0, false, true)?;
         return r;
     }
 
     !void opaque(CDecl* d, str why) {
-        const auto l = this->layout(d);
-        if (l == null) { return this->skip(d.name, why); }
-        auto b = List<u8>::init(this->a);
-        if (!this->storage(&b, d, l)?) { return; }
+        const auto l = this.layout(d);
+        if (l == null) { return this.skip(d.name, why); }
+        auto b = List<u8>::init(a);
+        if (!this.storage(&b, d, l)?) { return; }
         d.opaque = true;
-        auto ext = List<u8>::init(this->a);
-        auto c = List<u8>::init(this->a);
-        if (d.bitfields) { this->bit_access(d, &ext, &b, &c)?; }
+        auto ext = List<u8>::init(a);
+        auto c = List<u8>::init(a);
+        if (d.bitfields) { this.bit_access(d, &ext, &b, &c)?; }
         sprint(&b, "}")?;
         ext.append(b.slice())?;
-        if (this->line(d.name, 1, ext.slice())?) {
-            this->note(d.name, why)?;
-            this->c.append(c.slice())?;
+        if (this.line(d.name, 1, ext.slice())?) {
+            this.note(d.name, why)?;
+            this.c.append(c.slice())?;
         }
     }
 
     !void bit_access(CDecl* d, List<u8>* ext, List<u8>* m, List<u8>* c) {
         auto rt = "";
         if (d.file.len == 0) {
-            rt = str_concat(this->a, ["struct ", d.name])?;
+            rt = str_concat(a, ["struct ", d.name])?;
         } else {
-            const auto td = this->typedefs.get_or(d.name, null);
+            const auto td = typedefs.get_or(d.name, null);
             if (td != null && td.rec == d) { rt = d.name; }
         }
-        const auto zr = this->ename(d.name)?;
-        for (auto s : d.subs.slice()) { this->sub_bits(d, s)?; }
+        const auto zr = this.ename(d.name)?;
+        for (auto s : d.subs.slice()) { this.sub_bits(d, s)?; }
         for (auto [i, f] : d.fields.slice()) {
             if (!f.bits || f.name.len == 0) { continue; }
-            auto fb = List<u8>::init(this->a);
+            auto fb = List<u8>::init(a);
             sprint(&fb, "{d.name}.{f.name}")?;
             if (rt.len == 0) {
-                this->warn(fb.slice(), "bitfield in anonymous record")?;
+                this.warn(fb.slice(), "bitfield in anonymous record")?;
                 continue;
             }
             auto x = f.ty;
-            while (x.k == .Named && x.tag == 0 && this->typedefs.has(x.name)) { x = this->typedefs.get_or(x.name, x); }
+            while (x.k == CK::Named && x.tag == 0 && typedefs.has(x.name)) { x = typedefs.get_or(x.name, x); }
             auto ct = "_Bool";
-            if (x.k == .Int) {
+            if (x.k == CK::Int) {
                 ct = cb_cint(x.width, x.signed && !x.c_unsigned);
-            } else if (x.k != .Bool) {
-                this->warn(fb.slice(), "bitfield type")?;
+            } else if (x.k != CK::Bool) {
+                this.warn(fb.slice(), "bitfield type")?;
                 continue;
             }
-            this->why = "";
-            auto zb = List<u8>::init(this->a);
-            this->ty(&zb, f.ty)?;
-            if (this->why.len > 0) {
-                this->warn(fb.slice(), this->why)?;
-                this->why = "";
+            why = "";
+            auto zb = List<u8>::init(a);
+            this.ty(&zb, f.ty)?;
+            if (why.len > 0) {
+                this.warn(fb.slice(), why)?;
+                why = "";
                 continue;
             }
             const auto zt = zb.slice();
-            auto gb = List<u8>::init(this->a);
-            sprint(&gb, "zark_bf_{this->hid}_get_{d.name}_{i}")?;
-            auto sb = List<u8>::init(this->a);
-            sprint(&sb, "zark_bf_{this->hid}_set_{d.name}_{i}")?;
+            auto gb = List<u8>::init(a);
+            sprint(&gb, "zark_bf_{hid}_get_{d.name}_{i}")?;
+            auto sb = List<u8>::init(a);
+            sprint(&sb, "zark_bf_{hid}_set_{d.name}_{i}")?;
             const auto g = gb.slice();
             const auto st = sb.slice();
             sprint(ext, "extern {zt} {g}({zr}* p);\nextern void {st}({zr}* p, {zt} v);\n")?;
@@ -2417,11 +2417,11 @@ struct CEmit {
     !void sub_bits(CDecl* d, CDecl* s) {
         for (auto f : s.fields.slice()) {
             if (!f.bits || f.name.len == 0) { continue; }
-            auto fb = List<u8>::init(this->a);
+            auto fb = List<u8>::init(a);
             sprint(&fb, "{d.name}.{f.name}")?;
-            this->warn(fb.slice(), "bitfield in anonymous record")?;
+            this.warn(fb.slice(), "bitfield in anonymous record")?;
         }
-        for (auto x : s.subs.slice()) { this->sub_bits(d, x)?; }
+        for (auto x : s.subs.slice()) { this.sub_bits(d, x)?; }
     }
 
     bool union_fits(CDecl* d, CLayout* l) {
@@ -2429,7 +2429,7 @@ struct CEmit {
         auto n = 0;
         auto al = 1;
         for (auto f : d.fields.slice()) {
-            const auto z = this->size(f.ty);
+            const auto z = this.size(f.ty);
             if (z.size < 0) { return true; }
             n = max(n, z.size);
             al = max(al, z.align);
@@ -2438,70 +2438,70 @@ struct CEmit {
     }
 
     !void union_out(CDecl* d) {
-        const auto l = this->layout(d);
-        if (l == null) { return this->skip(d.name, "layout not found"); }
-        if (!this->union_fits(d, l)) { return this->skip(d.name, "layout differs"); }
-        auto b = List<u8>::init(this->a);
-        if (!this->storage(&b, d, l)?) { return; }
+        const auto l = this.layout(d);
+        if (l == null) { return this.skip(d.name, "layout not found"); }
+        if (!this.union_fits(d, l)) { return this.skip(d.name, "layout differs"); }
+        auto b = List<u8>::init(a);
+        if (!this.storage(&b, d, l)?) { return; }
         for (auto s : d.subs.slice()) {
-            this->why = "";
-            this->record(s)?;
+            why = "";
+            this.record(s)?;
         }
         for (auto f : d.fields.slice()) {
             if (f.name.len == 0) { continue; }
-            auto fb = List<u8>::init(this->a);
+            auto fb = List<u8>::init(a);
             sprint(&fb, "{d.name}.{f.name}")?;
             if (f.bits) {
-                this->warn(fb.slice(), "bitfield")?;
+                this.warn(fb.slice(), "bitfield")?;
                 continue;
             }
-            if (this->size(f.ty).align > l.align) {
-                this->warn(fb.slice(), "underaligned member")?;
+            if (this.size(f.ty).align > l.align) {
+                this.warn(fb.slice(), "underaligned member")?;
                 continue;
             }
-            const auto pt = this->a.create<CType>()?;
-            pt.k = .Ptr;
+            const auto pt = a.create<CType>()?;
+            pt.k = CK::Ptr;
             pt.elem = f.ty;
-            this->why = "";
-            auto pb = List<u8>::init(this->a);
-            this->ty(&pb, pt)?;
-            if (this->why.len > 0) {
-                this->warn(fb.slice(), this->why)?;
+            why = "";
+            auto pb = List<u8>::init(a);
+            this.ty(&pb, pt)?;
+            if (why.len > 0) {
+                this.warn(fb.slice(), why)?;
                 continue;
             }
             sprint(&b, "{pb.slice()} as_{f.name}() {{ void* p = this; return p; }} ")?;
         }
-        this->why = "";
+        why = "";
         sprint(&b, "}")?;
-        _ = this->line(d.name, 1, b.slice())?;
+        _ = this.line(d.name, 1, b.slice())?;
     }
 
     !void mark(CAbi* r, CType* t, i64 off, bool z, bool c) {
-        match t.k {
-            .Int, .Bool, .Ptr, .Func => {
-                const auto n = this->size(t).size;
+        match (t.k) {
+            CK::Int, CK::Bool, CK::Ptr, CK::Func => {
+                const auto n = this.size(t).size;
                 if (z) { r.put(true, off, n, 1); }
                 if (c) { r.put(false, off, n, 1); }
             }
-            .Float => {
+            CK::Float => {
                 if (z) { r.put(true, off, t.width / 8, 2); }
                 if (c) { r.put(false, off, t.width / 8, 2); }
             }
-            .Array => {
-                const auto e = this->size(t.elem).size;
+            CK::Array => {
+                const auto e = this.size(t.elem).size;
                 if (t.n < 0 || e < 0) {
                     r.bad = true;
                     return;
                 }
                 if (e == 0) { return; }
-                for (auto i : 0..t.n) { this->mark(r, t.elem, off + i * e, z, c)?; }
+                for (auto i : 0..t.n) { this.mark(r, t.elem, off + i * e, z, c)?; }
             }
-            .Named => {
-                const auto d = this->rec_of(t);
+            CK::Named => {
+                const auto d = this.rec_of(t);
                 if (d == null) {
                     if (t.tag == 0) {
-                        const auto x = this->typedefs.get_or(t.name, null);
-                        if (x != null) { return this->mark(r, x, off, z, c); }
+                        const auto x = typedefs.get_or(t.name, null);
+                        if (x != null) { return this.mark(r, x, off, z, c); }
                     }
                     r.bad = true;
                     return;
@@ -2509,25 +2509,25 @@ struct CEmit {
                 if (!d.is_union && !d.opaque) {
                     auto o = 0;
                     for (auto f : d.fields.slice()) {
-                        const auto fz = this->size(f.ty);
-                        if (f.ty.k == .Array && f.ty.n == -1) { continue; }
+                        const auto fz = this.size(f.ty);
+                        if (f.ty.k == CK::Array && f.ty.n == -1) { continue; }
                         if (fz.size < 0) {
                             r.bad = true;
                             return;
                         }
                         o = (o + fz.align - 1) / fz.align * fz.align;
-                        this->mark(r, f.ty, off + o, z, c)?;
+                        this.mark(r, f.ty, off + o, z, c)?;
                         o += fz.size;
                     }
                     return;
                 }
-                const auto l = this->layout(d);
+                const auto l = this.layout(d);
                 if (l == null) {
                     r.bad = true;
                     return;
                 }
                 if (z) {
-                    const auto u = this->uclass(d, l)?;
+                    const auto u = this.uclass(d, l)?;
                     auto o = 0;
                     while (o < l.size) {
                         auto cls = 1;
@@ -2548,12 +2548,12 @@ struct CEmit {
                         r.put(false, off + fo, 1, 1);
                         continue;
                     }
-                    const auto fz = this->size(f.ty);
+                    const auto fz = this.size(f.ty);
                     if (fz.size < 0 || fo % fz.align != 0) {
                         r.bad = true;
                         return;
                     }
-                    this->mark(r, f.ty, off + fo, false, true)?;
+                    this.mark(r, f.ty, off + fo, false, true)?;
                 }
             }
             _ => { r.bad = true; }
@@ -2562,8 +2562,8 @@ struct CEmit {
 
     !void hfa(CHfa* r, CType* t, bool z) {
         if (r.no || r.unk) { return; }
-        match t.k {
-            .Float => {
+        match (t.k) {
+            CK::Float => {
                 const auto w = t.width / 8;
                 if ((w != 4 && w != 8) || (r.base != 0 && r.base != w)) {
                     r.no = true;
@@ -2573,24 +2573,24 @@ struct CEmit {
                 r.n += 1;
                 if (r.n > 4) { r.no = true; }
             }
-            .Array => {
+            CK::Array => {
                 if (t.n <= 0) {
                     r.no = true;
                     return;
                 }
-                for (auto _i : 0..t.n) { this->hfa(r, t.elem, z)?; }
+                for (auto _i : 0..t.n) { this.hfa(r, t.elem, z)?; }
             }
-            .Named => {
-                const auto d = this->rec_of(t);
+            CK::Named => {
+                const auto d = this.rec_of(t);
                 if (d == null) {
                     if (t.tag == 0) {
-                        const auto x = this->typedefs.get_or(t.name, null);
-                        if (x != null) { return this->hfa(r, x, z); }
+                        const auto x = typedefs.get_or(t.name, null);
+                        if (x != null) { return this.hfa(r, x, z); }
                     }
                     r.unk = true;
                     return;
                 }
-                const auto rz = this->size(t);
+                const auto rz = this.size(t);
                 if (rz.size < 0) {
                     r.unk = true;
                     return;
@@ -2598,12 +2598,12 @@ struct CEmit {
                 if (rz.size == 0) { return; }
                 const auto n0 = r.n;
                 if (z && (d.is_union || d.opaque)) {
-                    const auto l = this->layout(d);
+                    const auto l = this.layout(d);
                     if (l == null) {
                         r.unk = true;
                         return;
                     }
-                    const auto u = this->uclass(d, l)?;
+                    const auto u = this.uclass(d, l)?;
                     const auto w = min(l.align, 8);
                     if (u.bad || u.c0 != 2 || (l.size > 8 && u.c1 != 2) || (r.base != 0 && r.base != w)) {
                         r.no = true;
@@ -2618,7 +2618,7 @@ struct CEmit {
                     auto most = 0;
                     for (auto f : d.fields.slice()) {
                         auto m = CHfa{ .base = r.base };
-                        if (f.bits) { m.no = true; } else { this->hfa(&m, f.ty, z)?; }
+                        if (f.bits) { m.no = true; } else { this.hfa(&m, f.ty, z)?; }
                         if (m.unk) { r.unk = true; }
                         if (m.no) { r.no = true; }
                         if (r.no || r.unk) { return; }
@@ -2628,7 +2628,7 @@ struct CEmit {
                     r.n += most;
                 } else {
                     for (auto f : d.fields.slice()) {
-                        if (f.ty.k == .Array && f.ty.n == -1) {
+                        if (f.ty.k == CK::Array && f.ty.n == -1) {
                             if (!z) { r.no = true; }
                             continue;
                         }
@@ -2636,14 +2636,14 @@ struct CEmit {
                             r.no = true;
                             return;
                         }
-                        this->hfa(r, f.ty, z)?;
+                        this.hfa(r, f.ty, z)?;
                     }
                 }
                 if (r.n > 4) { r.no = true; }
                 if (!r.no && !r.unk && (r.base == 0 || (r.n - n0) * r.base != rz.size)) { r.no = true; }
             }
-            .Bad => {
-                if (t.elem != null) { return this->hfa(r, t.elem, z); }
+            CK::Bad => {
+                if (t.elem != null) { return this.hfa(r, t.elem, z); }
                 if (t.name == "__int128") { r.no = true; } else { r.unk = true; }
             }
             _ => { r.no = true; }
@@ -2652,116 +2652,116 @@ struct CEmit {
 
     bool has_vec(CType* t) {
         auto x = t;
-        while (x.k == .Named && x.tag == 0) {
-            x = this->typedefs.get_or(x.name, null);
+        while (x.k == CK::Named && x.tag == 0) {
+            x = typedefs.get_or(x.name, null);
             if (x == null) { return false; }
         }
-        if (x.k == .Bad) { return x.name == "vector_size attribute" || (x.elem != null && this->has_vec(x.elem)); }
-        if (x.k == .Array) { return this->has_vec(x.elem); }
-        const auto d = this->rec_of(x);
+        if (x.k == CK::Bad) { return x.name == "vector_size attribute" || (x.elem != null && this.has_vec(x.elem)); }
+        if (x.k == CK::Array) { return this.has_vec(x.elem); }
+        const auto d = this.rec_of(x);
         if (d == null) { return false; }
-        for (auto f : d.fields.slice()) { if (this->has_vec(f.ty)) { return true; } }
+        for (auto f : d.fields.slice()) { if (this.has_vec(f.ty)) { return true; } }
         return false;
     }
 
     !bool abi_ok(CType* t, bool ret) {
-        if (this->rec_of(t) == null) { return true; }
-        if (this->has_vec(t)) {
-            this->fail("vector in a record by value");
+        if (this.rec_of(t) == null) { return true; }
+        if (this.has_vec(t)) {
+            this.fail("vector in a record by value");
             return false;
         }
-        const auto z = this->size(t);
+        const auto z = this.size(t);
         if (z.align > 8 && z.size > 16 && c_arch != 1) {
-            this->fail("over-aligned record by value");
+            this.fail("over-aligned record by value");
             return false;
         }
         if (c_arch == 1) {
             auto zh = CHfa{};
             auto ch = CHfa{};
-            this->hfa(&zh, t, true)?;
-            this->hfa(&ch, t, false)?;
+            this.hfa(&zh, t, true)?;
+            this.hfa(&ch, t, false)?;
             if (zh.unk || ch.unk) { return false; }
             if (zh.no != ch.no || (!zh.no && (zh.base != ch.base || zh.n != ch.n))) { return false; }
             if (c_apple || ret || z.align < 16 || (zh.no && z.size > 16)) { return true; }
-            const auto d = this->rec_of(t);
+            const auto d = this.rec_of(t);
             auto cu = 1;
             auto zu = 1;
             auto unk = false;
             for (auto f : d.fields.slice()) {
                 auto ft = f.ty;
-                if (ft.k == .Array && ft.n == -1) { ft = ft.elem; } else { zu = max(zu, this->size(ft).align); }
-                if (this->size(ft).size < 0) { unk = true; }
-                cu = max(cu, this->size(ft).align);
+                if (ft.k == CK::Array && ft.n == -1) { ft = ft.elem; } else { zu = max(zu, this.size(ft).align); }
+                if (this.size(ft).size < 0) { unk = true; }
+                cu = max(cu, this.size(ft).align);
             }
             if (d.is_union || d.opaque) { zu = min(z.align, 8); }
             if (d.inner_attr || unk || (cu >= 16) != (zu >= 16)) {
-                this->fail("over-aligned record by value");
+                this.fail("over-aligned record by value");
                 return false;
             }
             return true;
         }
         if (z.size > 16) { return true; }
         auto r = CAbi{};
-        this->mark(&r, t, 0, true, true)?;
+        this.mark(&r, t, 0, true, true)?;
         if (z.align > 8 && (r.c0 == 0 || r.c1 == 0)) {
-            this->fail("over-aligned record by value");
+            this.fail("over-aligned record by value");
             return false;
         }
         return !r.bad && r.c0 == r.z0 && r.c1 == r.z1;
     }
 
     !void konst(CDecl* d) {
-        if (d.reason.len > 0) { return this->warn(d.name, d.reason); }
-        const auto prev = this->consts.get_or(d.name, "");
-        if (prev.len > 0 && prev != d.body) { this->bad.put(d.name, true)?; }
-        if (this->bad.has(d.name)) { return this->warn(d.name, "name clash"); }
-        this->consts.put(d.name, d.body)?;
-        if (!this->claim(d.name, 4)?) { return; }
-        auto b = List<u8>::init(this->a);
+        if (d.reason.len > 0) { return this.warn(d.name, d.reason); }
+        const auto prev = consts.get_or(d.name, "");
+        if (prev.len > 0 && prev != d.body) { bad.put(d.name, true)?; }
+        if (bad.has(d.name)) { return this.warn(d.name, "name clash"); }
+        consts.put(d.name, d.body)?;
+        if (!this.claim(d.name, 4)?) { return; }
+        auto b = List<u8>::init(a);
         sprint(&b, "const ")?;
-        if (d.ty == null) { sprint(&b, "auto")?; } else { this->ty(&b, d.ty)?; }
+        if (d.ty == null) { sprint(&b, "auto")?; } else { this.ty(&b, d.ty)?; }
         sprint(&b, " ")?;
-        this->esc(&b, d.name)?;
+        this.esc(&b, d.name)?;
         sprint(&b, " = {d.body};")?;
-        _ = this->line(d.name, 4, b.slice())?;
+        _ = this.line(d.name, 4, b.slice())?;
     }
 
     !void decl(CDecl* d) {
         if (!d.rel) { return; }
-        this->why = "";
-        match d.k {
-            .Macro, .Const => { this->konst(d)?; }
-            .Enum => {
-                const auto x = this->typedefs.get_or(d.name, null);
-                if (x != null && x != d.ty) { this->warn(this->cxn.get_or(d.name, d.name), "name clash")?; } else { this->typedef_out(d)?; }
+        why = "";
+        match (d.k) {
+            CDK::Macro, CDK::Const => { this.konst(d)?; }
+            CDK::Enum => {
+                const auto x = typedefs.get_or(d.name, null);
+                if (x != null && x != d.ty) { this.warn(cxn.get_or(d.name, d.name), "name clash")?; } else { this.typedef_out(d)?; }
             }
-            .Var => { this->var(d)?; }
-            .Skip => { this->warn(d.name, d.reason)?; }
-            .Func => { this->func(d)?; }
-            .Typedef => { this->typedef_out(d)?; }
-            .Struct => { this->record(d)?; }
+            CDK::Var => { this.var(d)?; }
+            CDK::Skip => { this.warn(d.name, d.reason)?; }
+            CDK::Func => { this.func(d)?; }
+            CDK::Typedef => { this.typedef_out(d)?; }
+            CDK::Struct => { this.record(d)?; }
         }
     }
 
     !void need(CType* t) {
-        match t.k {
-            .Ptr, .Array => { this->need(t.elem)?; }
-            .Func => {
-                for (auto p : t.params.slice()) { this->need(p.ty)?; }
-                this->need(t.elem)?;
+        match (t.k) {
+            CK::Ptr, CK::Array => { this.need(t.elem)?; }
+            CK::Func => {
+                for (auto p : t.params.slice()) { this.need(p.ty)?; }
+                this.need(t.elem)?;
             }
-            .Named => {
-                if (t.rec != null) { return this->need_rec(t.rec); }
+            CK::Named => {
+                if (t.rec != null) { return this.need_rec(t.rec); }
                 if (t.tag == 0) {
-                    if (this->seen_td.has(t.name)) { return; }
-                    this->seen_td.put(t.name, true)?;
-                    const auto x = this->typedefs.get_or(t.name, null);
-                    if (x != null) { this->need(x)?; }
+                    if (seen_td.has(t.name)) { return; }
+                    seen_td.put(t.name, true)?;
+                    const auto x = typedefs.get_or(t.name, null);
+                    if (x != null) { this.need(x)?; }
                     return;
                 }
-                auto r = this->records.get_or(t.name, null);
-                if (r == null) { r = this->fwd.get_or(t.name, null); }
-                if (r != null) { this->need_rec(r)?; }
+                auto r = records.get_or(t.name, null);
+                if (r == null) { r = fwd.get_or(t.name, null); }
+                if (r != null) { this.need_rec(r)?; }
             }
             _ => {}
         }
@@ -2771,30 +2771,30 @@ struct CEmit {
         if (d.walked) { return; }
         d.walked = true;
         d.rel = true;
-        for (auto f : d.fields.slice()) { this->need(f.ty)?; }
-        for (auto s : d.subs.slice()) { this->need_rec(s)?; }
+        for (auto f : d.fields.slice()) { this.need(f.ty)?; }
+        for (auto s : d.subs.slice()) { this.need_rec(s)?; }
     }
 
     !void prep(CDecl*[] decls) {
         for (auto d : decls) {
-            if (d.k == .Struct && d.complete && d.name.len > 0) {
-                this->defined.put(d.name, true)?;
-                this->records.put(d.name, d)?;
+            if (d.k == CDK::Struct && d.complete && d.name.len > 0) {
+                defined.put(d.name, true)?;
+                records.put(d.name, d)?;
             }
-            if (d.k == .Struct && !d.complete && !this->fwd.has(d.name)) { this->fwd.put(d.name, d)?; }
+            if (d.k == CDK::Struct && !d.complete && !fwd.has(d.name)) { fwd.put(d.name, d)?; }
         }
         for (auto d : decls) {
             if (!d.rel) { continue; }
-            if (d.k == .Func && (!d.is_static || (d.is_inline && d.has_body)) && !d.asm_label) { this->need(d.ty)?; }
-            if (d.k == .Typedef) { this->need(d.ty)?; }
-            if (d.k == .Struct) { this->need_rec(d)?; }
-            if (d.k == .Var && d.is_extern && !d.is_tls && !d.is_static) { this->need(d.ty)?; }
+            if (d.k == CDK::Func && (!d.is_static || (d.is_inline && d.has_body)) && !d.asm_label) { this.need(d.ty)?; }
+            if (d.k == CDK::Typedef) { this.need(d.ty)?; }
+            if (d.k == CDK::Struct) { this.need_rec(d)?; }
+            if (d.k == CDK::Var && d.is_extern && !d.is_tls && !d.is_static) { this.need(d.ty)?; }
         }
     }
 
     !void force(List<u8>* b, CDecl*[] decls) {
         for (auto [i, d] : decls) {
-            if (d.k != .Struct || !d.complete || !d.rel || d.name.len == 0) { continue; }
+            if (d.k != CDK::Struct || !d.complete || !d.rel || d.name.len == 0) { continue; }
             auto kind = "struct ";
             if (d.is_union) { kind = "union "; }
             if (d.file.len > 0) { kind = ""; }
@@ -2804,61 +2804,61 @@ struct CEmit {
 
     !void anons(List<CDecl*>* out, CDecl* d) {
         if (d.file.len > 0 && d.key.len == 0) { out.push(d)?; }
-        for (auto s : d.subs.slice()) { this->anons(out, s)?; }
+        for (auto s : d.subs.slice()) { this.anons(out, s)?; }
     }
 
     !void keys(List<CDecl*> decls) {
-        auto list = List<CDecl*>::init(this->a);
+        auto list = List<CDecl*>::init(a);
         for (auto d : decls.slice()) {
-            if (d.k != .Struct || !d.complete || !d.rel) { continue; }
+            if (d.k != CDK::Struct || !d.complete || !d.rel) { continue; }
             if (d.file.len == 0) {
-                auto b = List<u8>::init(this->a);
+                auto b = List<u8>::init(a);
                 if (d.is_union) { sprint(&b, "union {d.name}")?; } else { sprint(&b, "struct {d.name}")?; }
                 d.key = b.slice();
-            } else if (this->lay.recs.has(d.name)) {
+            } else if (lay.recs.has(d.name)) {
                 d.key = d.name;
             }
-            this->anons(&list, d)?;
+            this.anons(&list, d)?;
         }
-        auto counts = Map<i64>::init(this->a);
-        auto locs = List<str>::init(this->a);
+        auto counts = Map<i64>::init(a);
+        auto locs = List<str>::init(a);
         for (auto d : list.slice()) {
-            auto b = List<u8>::init(this->a);
+            auto b = List<u8>::init(a);
             sprint(&b, "{d.file}:{d.line}")?;
             locs.push(b.slice())?;
             counts.put(b.slice(), counts.get_or(b.slice(), 0) + 1)?;
         }
         for (auto [i, d] : list.slice()) {
             const auto loc = locs.get(i);
-            if (counts.get_or(loc, 0) != this->lay.lines.get_or(loc, 0)) { continue; }
+            if (counts.get_or(loc, 0) != lay.lines.get_or(loc, 0)) { continue; }
             auto rank = 0;
             for (auto [j, e] : list.slice()) { if (locs.get(j) == loc && e.seq < d.seq) { rank += 1; } }
-            auto b = List<u8>::init(this->a);
+            auto b = List<u8>::init(a);
             sprint(&b, "{loc}#{rank}")?;
             d.key = b.slice();
         }
     }
 
     !void run(List<CDecl*> decls) {
-        this->nowrap = Map<str>::init(this->a);
-        this->inl = Map<bool>::init(this->a);
+        nowrap = Map<str>::init(a);
+        inl = Map<bool>::init(a);
         for (auto d : decls.slice()) {
-            if (d.k != .Func && d.k != .Var) { continue; }
-            if (d.nowrap.len > 0 && !this->nowrap.has(d.name)) { this->nowrap.put(d.name, d.nowrap)?; }
-            if (d.is_inline && d.has_body) { this->inl.put(d.name, true)?; }
+            if (d.k != CDK::Func && d.k != CDK::Var) { continue; }
+            if (d.nowrap.len > 0 && !nowrap.has(d.name)) { nowrap.put(d.name, d.nowrap)?; }
+            if (d.is_inline && d.has_body) { inl.put(d.name, true)?; }
         }
         for (auto pass : 0..2) {
-            this->out = List<u8>::init(this->a);
-            this->warnings = List<str>::init(this->a);
-            this->done = Map<i64>::init(this->a);
-            this->owner = Map<str>::init(this->a);
-            this->warned = Map<bool>::init(this->a);
-            this->typed = Map<bool>::init(this->a);
-            this->c = List<u8>::init(this->a);
-            this->undefs = List<u8>::init(this->a);
-            this->undone = Map<bool>::init(this->a);
-            for (auto d : decls.slice()) { if (d.k != .Var) { this->decl(d)?; } }
-            for (auto d : decls.slice()) { if (d.k == .Var) { this->decl(d)?; } }
+            out = List<u8>::init(a);
+            warnings = List<str>::init(a);
+            done = Map<i64>::init(a);
+            owner = Map<str>::init(a);
+            warned = Map<bool>::init(a);
+            typed = Map<bool>::init(a);
+            c = List<u8>::init(a);
+            undefs = List<u8>::init(a);
+            undone = Map<bool>::init(a);
+            for (auto d : decls.slice()) { if (d.k != CDK::Var) { this.decl(d)?; } }
+            for (auto d : decls.slice()) { if (d.k == CDK::Var) { this.decl(d)?; } }
         }
     }
 }
@@ -2930,7 +2930,7 @@ bool cb_same(CLayout* x, CLayout* y) {
         return error.CompileFailed;
     };
     if (r.code != 0) {
-        eprint(r.err);
+        eprint("{r.err}");
         return error.CompileFailed;
     }
     auto out = Layouts{ .recs = Map<CLayout*>::init(a), .lines = Map<i64>::init(a) };
@@ -3022,7 +3022,7 @@ bool cross_parse_x86() { return c_arch == 1 && vrt_arch() == 0 && vrt_os() == 1;
     };
     drop(stub);
     if (r.code != 0) {
-        eprint(r.err);
+        eprint("{r.err}");
         return error.CompileFailed;
     }
     auto lx = CLexer{ .a = a, .src = r.out, .stub = stub, .name = header, .packs = List<i64>::init(a), .seen = Map<bool>::init(a), .out = CLex{ .toks = List<CTok>::init(a), .defs = List<CDef>::init(a), .deps = List<str>::init(a), .from = List<str>::init(a) } };
@@ -3116,7 +3116,7 @@ bool cross_parse_x86() { return c_arch == 1 && vrt_arch() == 0 && vrt_os() == 1;
     if (out_path.len > 0) {
         write_file(out_path, b.zk)?;
     } else {
-        print(b.zk);
+        print("{b.zk}");
     }
     return 0;
 }
@@ -3260,7 +3260,7 @@ str c_header_name(str p) {
         };
         auto it = str_lines(r.out);
         if (r.code != 0 || !it.next()) {
-            eprint(r.err);
+            eprint("{r.err}");
             return error.CompileFailed;
         }
         const auto src = cb_hex(a, fnv64(0xcbf29ce484222325 as u64, CBIND_SRC))?;

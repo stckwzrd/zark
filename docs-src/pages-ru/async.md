@@ -31,10 +31,10 @@ struct Countdown {
     i64 n;
     void cancel() {}
     Poll<i64> poll(Context* cx) {
-        if (this->n == 0) { return .Ready(42); }
-        this->n -= 1;
+        if (n == 0) { return Poll::Ready(42); }
+        n -= 1;
         cx.waker.wake();
-        return .Pending;
+        return Poll::Pending;
     }
 }
 
@@ -42,7 +42,7 @@ struct Countdown {
     auto ex = async::Executor::init(c_allocator())?;
     defer ex.deinit();
     auto f = Countdown{ .n = 3 };
-    println(ex.block_on<Countdown, i64>(&f)?);
+    println("{ex.block_on<Countdown, i64>(&f)?}");
 }
 ```
 
@@ -60,12 +60,12 @@ import "std/async" as async;
 struct Ready {
     i64 v;
     void cancel() {}
-    Poll<i64> poll(Context* cx) { return .Ready(this->v); }
+    Poll<i64> poll(Context* cx) { return Poll::Ready(v); }
 }
 
 struct Never {
     void cancel() {}
-    Poll<i64> poll(Context* cx) { return .Pending; }
+    Poll<i64> poll(Context* cx) { return Poll::Pending; }
 }
 
 !void main() {
@@ -75,13 +75,13 @@ struct Never {
     auto b = ex.spawn(Ready{ .v = 22 })?;
     auto j = async::join(a, b);
     const auto p = ex.block_on(&j)?;
-    println(p.first + p.second);
+    println("{p.first + p.second}");
 
     auto s = async::select(ex.spawn(Ready{ .v = 7 })?, ex.spawn(Never{})?);
     const auto r = ex.block_on(&s)?;
     match (r) {
-        .First(v) => println(v),
-        .Second(_) => println(-1),
+        async::Select2Result::First(v) => println("{v}"),
+        async::Select2Result::Second(_) => println("{-1}"),
     }
 }
 ```
@@ -103,7 +103,7 @@ import "std/async" as async;
 
 struct Never {
     void cancel() {}
-    Poll<bool> poll(Context* cx) { return .Pending; }
+    Poll<bool> poll(Context* cx) { return Poll::Pending; }
 }
 
 i64 cleaned = 0;
@@ -120,11 +120,11 @@ async !void worker() {
         defer ex.deinit();
         auto h = ex.spawn(worker())?;
         ex.run_batch();
-        println(cleaned);
+        println("{cleaned}");
         h.cancel();
-        println(cleaned);
+        println("{cleaned}");
     }
-    println(cleaned);
+    println("{cleaned}");
 }
 ```
 
@@ -162,7 +162,7 @@ async i64 first(async::Channel<i64>* ch) {
     ch.send(21)?;
     ch.send(22)?;
     auto f = first(&ch);
-    println(ex.block_on(&f)?);
+    println("{ex.block_on(&f)?}");
 }
 ```
 
@@ -173,8 +173,8 @@ async i64 first(async::Channel<i64>* ch) {
 async !i64 pick(async::Channel<i64>* a, async::Channel<i64>* b) {
     const auto r = await async::select_recv(a.recv(), b.recv());
     match (r) {
-        .First(v) => return v?,
-        .Second(v) => return v?,
+        async::SelectRecvResult::First(v) => return v?,
+        async::SelectRecvResult::Second(v) => return v?,
     }
 }
 ```

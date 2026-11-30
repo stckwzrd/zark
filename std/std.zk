@@ -85,19 +85,19 @@ struct Allocator {
 
     template<T> !T[] alloc(i64 n) {
         if (n == 0) { return (null as *T)[0..0]; }
-        if (this->alloc_fn == null) { return error.NoAllocator; }
+        if (alloc_fn == null) { return error.NoAllocator; }
         if (n < 0 || (n as u64) > 0x4000000000000000 / max(sizeof(T), 1 as u64)) { return error.OutOfMemory; }
-        const auto p = this->alloc_fn(this->ctx, (n as u64) * sizeof(T), alignof(T));
+        const auto p = this.alloc_fn(ctx, (n as u64) * sizeof(T), alignof(T));
         if (p == null) { return error.OutOfMemory; }
         return (p as *T)[0..n];
     }
     template<T> !T[] grow(T[] old, i64 n) {
-        if (this->alloc_fn == null) { return error.NoAllocator; }
+        if (alloc_fn == null) { return error.NoAllocator; }
         if (n < 0 || (n as u64) > 0x4000000000000000 / max(sizeof(T), 1 as u64)) { return error.OutOfMemory; }
-        if (this->alloc_fn != __c_alloc || old.len == 0) {
-            const auto fresh = this->alloc<T>(n)?;
+        if (alloc_fn != __c_alloc || old.len == 0) {
+            const auto fresh = this.alloc<T>(n)?;
             if (old.len > 0) { memcpy(fresh.ptr, old.ptr, (old.len as u64) * sizeof(T)); }
-            this->free(old);
+            this.free(old);
             return fresh;
         }
         const auto p = realloc(old.ptr, (n as u64) * sizeof(T));
@@ -105,23 +105,23 @@ struct Allocator {
         return (p as *T)[0..n];
     }
     template<T> void free(move T[] s) {
-        if (s.len > 0 && this->free_fn != null) { this->free_fn(this->ctx, s.ptr, (s.len as u64) * sizeof(T)); }
+        if (s.len > 0 && free_fn != null) { this.free_fn(ctx, s.ptr, (s.len as u64) * sizeof(T)); }
     }
     /// one zeroed T
     template<T> !T* create() {
-        const auto s = this->alloc<T>(1)?;
+        const auto s = this.alloc<T>(1)?;
         return s.ptr;
     }
-    template<T> void destroy(move T* p) { if (this->free_fn != null) { this->free_fn(this->ctx, p, sizeof(T)); } }
+    template<T> void destroy(move T* p) { if (free_fn != null) { this.free_fn(ctx, p, sizeof(T)); } }
     /// copy a string into memory owned by this allocator
     !str dup(str s) {
-        const auto d = this->alloc<u8>(s.len)?;
+        const auto d = this.alloc<u8>(s.len)?;
         if (s.len > 0) { memcpy(d.ptr, s.ptr, s.len as u64); }
         return d;
     }
 
     !u8* dupz(str s) {
-        const auto d = this->alloc<u8>(s.len + 1)?;
+        const auto d = this.alloc<u8>(s.len + 1)?;
         if (s.len > 0) { memcpy(d.ptr, s.ptr, s.len as u64); }
         return d.ptr;
     }
@@ -150,8 +150,8 @@ struct FixedBuf {
     Allocator allocator() {
         return Allocator{ .ctx = this, .alloc_fn = __fixed_alloc, .free_fn = __fixed_free };
     }
-    void reset() { this->used = 0; }
-    i64 remaining() { return this->buf.len - this->used; }
+    void reset() { used = 0; }
+    i64 remaining() { return buf.len - used; }
 }
 
 void* __fixed_alloc(void* ctx, u64 n, u64 align) {
@@ -308,128 +308,128 @@ struct List<T> {
     static Self init(Allocator a) { return Self{ .a = a } };
 
     void deinit() move {
-        this->a.free(this->items);
-        this->items = (null as *T)[0..0];
-        this->len = 0;
+        a.free(items);
+        items = (null as *T)[0..0];
+        len = 0;
     }
 
     !void reserve(i64 n) invalidates {
-        if (n <= this->items.len) { return; }
-        auto cap = this->items.len * 2;
+        if (n <= items.len) { return; }
+        auto cap = items.len * 2;
         if (cap < 8) { cap = 8; }
         if (cap < n) { cap = n; }
-        this->items = this->a.grow<T>(this->items, cap)?;
+        items = a.grow<T>(items, cap)?;
     }
 
     !void push(T v) invalidates {
-        this->reserve(this->len + 1)?;
-        this->items[this->len] = v;
-        this->len += 1;
+        this.reserve(len + 1)?;
+        items[len] = v;
+        len += 1;
     }
 
     !void append(T[] xs) invalidates {
         const auto n = xs.len;
         if (n == 0) { return; }
         auto src = xs;
-        const auto base = this->items.ptr as u64;
+        const auto base = items.ptr as u64;
         const auto sp = xs.ptr as u64;
-        const auto inside = this->items.len > 0 && sp >= base && sp < base + (this->items.len as u64) * sizeof(T);
+        const auto inside = items.len > 0 && sp >= base && sp < base + (items.len as u64) * sizeof(T);
         const auto off = (sp - base) / max(sizeof(T), 1 as u64);
-        this->reserve(this->len + n)?;
-        if (inside) { src = this->items[off as i64..off as i64 + n]; }
-        for (auto i : 0..n) { this->items[this->len + i] = src[i]; }
-        this->len += n;
+        this.reserve(len + n)?;
+        if (inside) { src = items[off as i64..off as i64 + n]; }
+        for (auto i : 0..n) { items[len + i] = src[i]; }
+        len += n;
     }
 
     !T pop() invalidates {
-        if (this->len == 0) { return error.Empty; }
-        this->len -= 1;
-        return this->items[this->len];
+        if (len == 0) { return error.Empty; }
+        len -= 1;
+        return items[len];
     }
 
     !T last() {
-        if (this->len == 0) { return error.Empty; }
-        return *this->at(this->len - 1);
+        if (len == 0) { return error.Empty; }
+        return *this.at(len - 1);
     }
 
-    T get(i64 i) { return this->slice()[i]; }
-    void set(i64 i, T v) { this->slice()[i] = v; }
-    T[] slice() borrows { return this->items[0..this->len]; }
-    bool is_empty() { return this->len == 0; }
-    void clear() invalidates { this->len = 0; }
+    T get(i64 i) { return this.slice()[i]; }
+    void set(i64 i, T v) { this.slice()[i] = v; }
+    T[] slice() borrows { return items[0..len]; }
+    bool is_empty() { return this.len == 0; }
+    void clear() invalidates { len = 0; }
 
     bool contains(T v) {
-        for (auto x : this->slice()) { if (x == v) { return true; } }
+        for (auto x : this.slice()) { if (x == v) { return true; } }
         return false;
     }
 
     void reverse() {
         auto i = 0;
-        auto j = this->len - 1;
+        auto j = len - 1;
         while (i < j) {
-            swap(&this->items[i], &this->items[j]);
+            swap(&items[i], &items[j]);
             i += 1;
             j -= 1;
         }
     }
 
-    void sort() { sort(this->slice()); }
+    void sort() { sort(this.slice()); }
 
     /// a pointer to element i (valid until the next push or insert)
-    T* at(i64 i) borrows { return &this->slice()[i]; }
+    T* at(i64 i) borrows { return &this.slice()[i]; }
 
     /// index of the first element equal to v, or -1
     i64 index_of(T v) {
-        for (auto [i, x] : this->slice()) { if (x == v) { return i; } }
+        for (auto [i, x] : this.slice()) { if (x == v) { return i; } }
         return -1;
     }
 
     /// inserts v before position i (0 <= i <= len), shifting the rest
     !void insert(i64 i, T v) invalidates {
-        if (i < 0 || i > this->len) { return error.OutOfRange; }
-        this->reserve(this->len + 1)?;
-        auto j = this->len;
+        if (i < 0 || i > len) { return error.OutOfRange; }
+        this.reserve(len + 1)?;
+        auto j = len;
         while (j > i) {
-            this->items[j] = this->items[j - 1];
+            items[j] = items[j - 1];
             j -= 1;
         }
-        this->items[i] = v;
-        this->len += 1;
+        items[i] = v;
+        len += 1;
     }
 
     /// removes element i keeping the order of the rest
     !T remove_at(i64 i) invalidates {
-        if (i < 0 || i >= this->len) { return error.OutOfRange; }
-        const auto v = this->items[i];
-        for (auto j : i..this->len - 1) { this->items[j] = this->items[j + 1]; }
-        this->len -= 1;
+        if (i < 0 || i >= len) { return error.OutOfRange; }
+        const auto v = items[i];
+        for (auto j : i..len - 1) { items[j] = items[j + 1]; }
+        len -= 1;
         return v;
     }
 
     /// removes element i in O(1) by moving the last element into its place
     !T swap_remove(i64 i) invalidates {
-        if (i < 0 || i >= this->len) { return error.OutOfRange; }
-        const auto v = this->items[i];
-        this->items[i] = this->items[this->len - 1];
-        this->len -= 1;
+        if (i < 0 || i >= len) { return error.OutOfRange; }
+        const auto v = items[i];
+        items[i] = items[len - 1];
+        len -= 1;
         return v;
     }
 
     /// hands the elements over as an exactly sized slice (free it with the same allocator)
     /// and leaves the list empty
     !T[] take() invalidates {
-        auto r = this->a.alloc<T>(this->len)?;
-        for (auto i : 0..this->len) { r[i] = this->items[i]; }
-        this->deinit();
+        auto r = a.alloc<T>(len)?;
+        for (auto i : 0..len) { r[i] = items[i]; }
+        this.deinit();
         return r;
     }
 
-    void truncate(i64 n) { if (n < this->len) { this->len = max(n, 0); } }
+    void truncate(i64 n) { if (n < len) { len = max(n, 0); } }
 
     /// a copy with its own memory from the same allocator
     !Self clone() {
-        auto c = Self::init(this->a);
-        c.append(this->slice())?;
+        auto c = Self::init(a);
+        c.append(this.slice())?;
         return c;
     }
 }
@@ -447,27 +447,27 @@ struct Map<V> {
     static Self init(Allocator a) { return Self{ .a = a } };
 
     void deinit() move {
-        this->a.free(this->entries);
-        this->entries = (null as *MapEntry<V>)[0..0];
-        this->len = 0;
+        a.free(entries);
+        entries = (null as *MapEntry<V>)[0..0];
+        len = 0;
     }
 
     /// a copy with its own entry array; keys and values are copied as they are
     !Self clone() {
-        auto m = Self::init(this->a);
-        if (this->entries.len > 0) {
-            m.entries = this->a.alloc<MapEntry<V>>(this->entries.len)?;
-            for (auto i : 0..this->entries.len) { m.entries[i] = this->entries[i]; }
+        auto m = Self::init(this.a);
+        if (this.entries.len > 0) {
+            m.entries = this.a.alloc<MapEntry<V>>(this.entries.len)?;
+            for (auto i : 0..this.entries.len) { m.entries[i] = this.entries[i]; }
         }
-        m.len = this->len;
+        m.len = this.len;
         return m;
     }
 
     i64 __find(str key) {
-        const auto cap = this->entries.len;
+        const auto cap = entries.len;
         auto i = (hash_str(key) % (cap as u64)) as i64;
         while (true) {
-            const auto e = &this->entries[i];
+            const auto e = &entries[i];
             if (!e.used || e.key == key) { return i; }
             i = (i + 1) % cap;
         }
@@ -475,81 +475,81 @@ struct Map<V> {
     }
 
     void __insert(str key, V value) {
-        const auto e = &this->entries[this->__find(key)];
-        if (!e.used) { this->len += 1; }
+        const auto e = &entries[this.__find(key)];
+        if (!e.used) { len += 1; }
         e.key = key;
         e.value = value;
         e.used = true;
     }
 
     !void __grow() {
-        const auto old = this->entries;
+        const auto old = entries;
         auto nc = old.len * 2;
         if (nc < 16) { nc = 16; }
-        this->entries = this->a.alloc<MapEntry<V>>(nc)?;
-        this->len = 0;
+        entries = a.alloc<MapEntry<V>>(nc)?;
+        len = 0;
         for (auto ei : 0..old.len) {
             const auto e = &old[ei];
-            if (e.used) { this->__insert(e.key, move_out(&e.value)); }
+            if (e.used) { this.__insert(e.key, move_out(&e.value)); }
         }
-        this->a.free(old);
+        a.free(old);
     }
 
     !void put(str key, V value) invalidates {
-        if ((this->len + 1) * 4 > this->entries.len * 3) { this->__grow()?; }
-        this->__insert(key, value);
+        if ((len + 1) * 4 > entries.len * 3) { this.__grow()?; }
+        this.__insert(key, value);
     }
 
     !V get(str key) {
-        if (this->entries.len == 0) { return error.NotFound; }
-        const auto e = &this->entries[this->__find(key)];
+        if (entries.len == 0) { return error.NotFound; }
+        const auto e = &entries[this.__find(key)];
         if (!e.used) { return error.NotFound; }
         return e.value;
     }
 
     bool has(str key) {
-        if (this->entries.len == 0) { return false; }
-        return this->entries[this->__find(key)].used;
+        if (entries.len == 0) { return false; }
+        return entries[this.__find(key)].used;
     }
 
     /// a pointer to the value for in-place changes, or null
     V* get_ptr(str key) borrows {
-        if (this->entries.len == 0) { return null; }
-        const auto e = &this->entries[this->__find(key)];
+        if (entries.len == 0) { return null; }
+        const auto e = &entries[this.__find(key)];
         if (!e.used) { return null; }
         return &e.value;
     }
 
-    V get_or(str key, V d) { return this->get(key) catch d; }
+    V get_or(str key, V d) { return this.get(key) catch d; }
 
     /// removes the key; false when it was not there
     bool remove(str key) invalidates {
-        if (this->entries.len == 0) { return false; }
-        const auto cap = this->entries.len;
-        auto i = this->__find(key);
-        if (!this->entries[i].used) { return false; }
+        if (entries.len == 0) { return false; }
+        const auto cap = entries.len;
+        auto i = this.__find(key);
+        if (!entries[i].used) { return false; }
         auto j = i;
         while (true) {
             j = (j + 1) % cap;
-            if (!this->entries[j].used) { break; }
-            const auto home = (hash_str(this->entries[j].key) % (cap as u64)) as i64;
+            if (!entries[j].used) { break; }
+            const auto home = (hash_str(entries[j].key) % (cap as u64)) as i64;
             if (!__probe_between(i, home, j)) {
-                this->entries[i] = this->entries[j];
+                entries[i] = entries[j];
                 i = j;
             }
         }
-        this->entries[i] = MapEntry<V>{};
-        this->len -= 1;
+        entries[i] = MapEntry<V>{};
+        len -= 1;
         return true;
     }
 
     void clear() invalidates {
-        for (auto i : 0..this->entries.len) { this->entries[i] = MapEntry<V>{}; }
-        this->len = 0;
+        for (auto i : 0..this.entries.len) { this.entries[i] = MapEntry<V>{}; }
+        this.len = 0;
     }
 
     /// auto it = m.iter(); while (it.next()) { println(it.key(), it.value()); }
-    MapIter<V> iter() borrows { return MapIter<V>{ .entries = this->entries, .i = -1 }; }
+    MapIter<V> iter() borrows { return MapIter<V>{ .entries = entries, .i = -1 }; }
 }
 
 struct MapIter<V> {
@@ -557,13 +557,13 @@ struct MapIter<V> {
     i64 i;
 
     bool next() {
-        this->i += 1;
-        while (this->i < this->entries.len && !this->entries[this->i].used) { this->i += 1; }
-        return this->i < this->entries.len;
+        i += 1;
+        while (i < entries.len && !entries[i].used) { i += 1; }
+        return i < entries.len;
     }
-    str key() { return this->entries[this->i].key; }
-    V value() { return this->entries[this->i].value; }
-    V* value_ptr() { return &this->entries[this->i].value; }
+    str key() { return entries[i].key; }
+    V value() { return entries[i].value; }
+    V* value_ptr() { return &this.entries[this.i].value; }
 }
 
 /// is `home` cyclically in (i, j]? (linear probing: the entry at j may stay)
@@ -588,16 +588,16 @@ union Option<T> {
     None;
 
     bool is_some() {
-        match *this {
+        match (*this) {
             .Some(_) => return true;
             .None => return false;
         }
         return false;
     }
     T unwrap_or(T d) {
-        match *this {
-            .Some(v) => return v;
-            .None => return d;
+        match (*this) {
+            Option::Some(v) => return v;
+            Option::None => return d;
         }
         return d;
     }
@@ -614,7 +614,7 @@ struct Waker {
     fn(void*) wake_fn;
 
     void wake() {
-        if (this->wake_fn != null) { this->wake_fn(this->data); }
+        if (wake_fn != null) { this.wake_fn(data); }
     }
 }
 
@@ -754,15 +754,15 @@ struct Arena {
         return Allocator{ .ctx = this, .alloc_fn = __arena_alloc, .free_fn = __arena_free };
     }
     void deinit() move {
-        auto c = this->head;
+        auto c = head;
         while (c != null) {
             const auto prev = c.prev;
-            this->parent.free_fn(this->parent.ctx, c, c.size);
+            parent.free_fn(parent.ctx, c, c.size);
             c = prev;
         }
-        this->head = null;
-        this->used = 0;
-        this->cap = 0;
+        head = null;
+        used = 0;
+        cap = 0;
     }
 }
 
@@ -884,19 +884,19 @@ struct Writer {
     fn(void*, str) -> !void write_fn;
 
     !void write(str s) {
-        if (s.len > 0) { this->write_fn(this->ctx, s)?; }
+        if (s.len > 0) { this.write_fn(ctx, s)?; }
     }
 
     !void put(Fmt f) {
         for (auto i : 0..f.pieces.len) {
             const auto pc = &f.pieces[i];
-            this->write(pc.lit)?;
+            this.write(pc.lit)?;
             const auto r = pc.thunk(this, pc.value, pc.spec, 0);
             r catch |e| {
-                if (e == error.BadFormat) { this->write("<bad format>")? } else { return e; }
+                if (e == error.BadFormat) { this.write("<bad format>")? } else { return e; }
             }
         }
-        this->write(f.tail)?;
+        this.write(f.tail)?;
     }
 }
 
@@ -1308,7 +1308,7 @@ struct Spinlock {
 
 !i64 __sys_result(i64 r) {
     if (r >= 0) { return r; }
-    match -r {
+    match (-r) {
         1, 13 => return error.PermissionDenied;
         2 => return error.NotFound;
         3 => return error.NoProcess;
@@ -1400,58 +1400,58 @@ struct Mapping {
     }
 
     !void unmap() {
-        _ = Sys::munmap(this->base, this->len)?;
-        this->base = null;
-        this->len = 0;
+        _ = Sys::munmap(base, len)?;
+        base = null;
+        len = 0;
     }
 
     !void check(u64 off, u64 size) {
-        if (off + size > this->len || off + size < off) { return error.OutOfRange; }
+        if (off + size > len || off + size < off) { return error.OutOfRange; }
     }
 
     !u8 read8(u64 off) {
-        this->check(off, 1)?;
-        volatile u8* p = this->base + off;
+        this.check(off, 1)?;
+        volatile u8* p = base + off;
         return *p;
     }
     !u16 read16(u64 off) {
-        this->check(off, 2)?;
-        volatile u16* p = (this->base + off) as *u16;
+        this.check(off, 2)?;
+        volatile u16* p = (base + off) as *u16;
         return *p;
     }
     !u32 read32(u64 off) {
-        this->check(off, 4)?;
-        volatile u32* p = (this->base + off) as *u32;
+        this.check(off, 4)?;
+        volatile u32* p = (base + off) as *u32;
         return *p;
     }
     !u64 read64(u64 off) {
-        this->check(off, 8)?;
-        volatile u64* p = (this->base + off) as *u64;
+        this.check(off, 8)?;
+        volatile u64* p = (base + off) as *u64;
         return *p;
     }
     !void write8(u64 off, u8 v) {
-        this->check(off, 1)?;
-        volatile u8* p = this->base + off;
+        this.check(off, 1)?;
+        volatile u8* p = base + off;
         *p = v;
     }
     !void write16(u64 off, u16 v) {
-        this->check(off, 2)?;
-        volatile u16* p = (this->base + off) as *u16;
+        this.check(off, 2)?;
+        volatile u16* p = (base + off) as *u16;
         *p = v;
     }
     !void write32(u64 off, u32 v) {
-        this->check(off, 4)?;
-        volatile u32* p = (this->base + off) as *u32;
+        this.check(off, 4)?;
+        volatile u32* p = (base + off) as *u32;
         *p = v;
     }
     !void write64(u64 off, u64 v) {
-        this->check(off, 8)?;
-        volatile u64* p = (this->base + off) as *u64;
+        this.check(off, 8)?;
+        volatile u64* p = (base + off) as *u64;
         *p = v;
     }
     !u64 read_into(u64 off, u8[] out) {
-        this->check(off, out.len as u64)?;
-        volatile u8* src = this->base + off;
+        this.check(off, out.len as u64)?;
+        volatile u8* src = base + off;
         for (auto i : 0..out.len) { out[i] = src[i]; }
         return out.len as u64;
     }
@@ -1620,25 +1620,25 @@ struct Split {
     bool ws;       // split on runs of whitespace, skip empty parts
 
     bool next() {
-        if (this->ws) {
+        if (ws) {
             auto i = 0;
-            while (i < this->rest.len && __is_space(this->rest[i])) { i += 1; }
-            if (i == this->rest.len) { this->done = true; return false; }
+            while (i < rest.len && __is_space(rest[i])) { i += 1; }
+            if (i == rest.len) { done = true; return false; }
             auto j = i;
-            while (j < this->rest.len && !__is_space(this->rest[j])) { j += 1; }
-            this->part = this->rest[i..j];
-            this->rest = this->rest[j..];
+            while (j < rest.len && !__is_space(rest[j])) { j += 1; }
+            part = rest[i..j];
+            rest = rest[j..];
             return true;
         }
-        if (this->done) { return false; }
-        const auto i = str_find(this->rest, this->sep);
-        if (i < 0 || this->sep.len == 0) {
-            this->part = this->rest;
-            this->done = true;
+        if (done) { return false; }
+        const auto i = str_find(rest, sep);
+        if (i < 0 || sep.len == 0) {
+            part = rest;
+            done = true;
             return true;
         }
-        this->part = this->rest[0..i];
-        this->rest = this->rest[i + this->sep.len..];
+        part = rest[0..i];
+        rest = rest[i + sep.len..];
         return true;
     }
 }
@@ -1654,16 +1654,16 @@ struct Lines {
     str line;
 
     bool next() {
-        if (this->rest.len == 0) { return false; }
-        auto i = str_find_byte(this->rest, '\n');
+        if (rest.len == 0) { return false; }
+        auto i = str_find_byte(rest, '\n');
         if (i < 0) {
-            this->line = this->rest;
-            this->rest = this->rest[this->rest.len..];
+            line = rest;
+            rest = rest[rest.len..];
         } else {
-            this->line = this->rest[0..i];
-            this->rest = this->rest[i + 1..];
+            line = rest[0..i];
+            rest = rest[i + 1..];
         }
-        if (this->line.len > 0 && this->line[this->line.len - 1] == '\r') { this->line = this->line[0..this->line.len - 1]; }
+        if (line.len > 0 && line[line.len - 1] == '\r') { line = line[0..line.len - 1]; }
         return true;
     }
 }
@@ -1817,11 +1817,11 @@ struct Runes {
     u32 code;
 
     bool next() {
-        if (this->i >= this->s.len) { return false; }
-        const auto r = utf8_decode(this->s, this->i) catch Rune{ .code = 0xfffd, .size = 1 };
-        this->at = this->i;
-        this->code = r.code;
-        this->i += r.size;
+        if (i >= s.len) { return false; }
+        const auto r = utf8_decode(s, i) catch Rune{ .code = 0xfffd, .size = 1 };
+        at = i;
+        code = r.code;
+        i += r.size;
         return true;
     }
 }
@@ -1921,17 +1921,17 @@ struct HashMap<K, V> {
     static Self init(Allocator a) { return Self{ .a = a }; }
 
     void deinit() move {
-        this->a.free(this->entries);
-        this->entries = (null as *HashEntry<K, V>)[0..0];
-        this->len = 0;
+        a.free(entries);
+        entries = (null as *HashEntry<K, V>)[0..0];
+        len = 0;
     }
 
     i64 __slot(K key, u64 h) {
-        const auto cap = this->entries.len;
+        const auto cap = entries.len;
         const auto mask = (cap - 1) as u64;
         auto i = (h & mask) as i64;
         while (true) {
-            const auto e = &this->entries[i];
+            const auto e = &entries[i];
             if (!e.used) { return i; }
             if (e.hash == h && e.key == key) { return i; }
             i = ((i + 1) as u64 & mask) as i64;
@@ -1940,83 +1940,83 @@ struct HashMap<K, V> {
     }
 
     !void __grow() {
-        const auto old = this->entries;
+        const auto old = entries;
         auto nc = old.len * 2;
         if (nc < 16) { nc = 16; }
-        this->entries = this->a.alloc<HashEntry<K, V>>(nc)?;
+        entries = a.alloc<HashEntry<K, V>>(nc)?;
         for (auto e : old) {
-            if (e.used) { this->entries[this->__slot(e.key, e.hash)] = e; }
+            if (e.used) { entries[this.__slot(e.key, e.hash)] = e; }
         }
-        this->a.free(old);
+        a.free(old);
     }
 
     /// inserts or replaces
     !void put(K key, V value) invalidates {
-        if ((this->len + 1) * 4 > this->entries.len * 3) { this->__grow()?; }
-        const auto h = hash_of(key);
-        const auto e = &this->entries[this->__slot(key, h)];
-        if (!e.used) { this->len += 1; }
+        if ((len + 1) * 4 > entries.len * 3) { this.__grow()?; }
+        const auto h = hash_of("{key}");
+        const auto e = &entries[this.__slot(key, h)];
+        if (!e.used) { len += 1; }
         *e = HashEntry<K, V>{ .key = key, .value = value, .hash = h, .used = true };
     }
 
     /// a copy of the value, or error.NotFound
     !V get(K key) {
-        const auto p = this->get_ptr(key);
+        const auto p = this.get_ptr(key);
         if (p == null) { return error.NotFound; }
         return *p;
     }
 
     V get_or(K key, V d) {
-        const auto p = this->get_ptr(key);
+        const auto p = this.get_ptr(key);
         if (p == null) { return d; }
         return *p;
     }
 
     /// a pointer to the stored value for in-place changes, or null; valid until the next put
     V* get_ptr(K key) borrows {
-        if (this->len == 0) { return null; }
-        const auto e = &this->entries[this->__slot(key, hash_of(key))];
+        if (len == 0) { return null; }
+        const auto e = &entries[this.__slot(key, hash_of("{key}"))];
         if (!e.used) { return null; }
         return &e.value;
     }
 
-    bool has(K key) { return this->get_ptr(key) != null; }
+    bool has(K key) { return this.get_ptr(key) != null; }
 
     /// removes the key; false when it was not there
     bool remove(K key) invalidates {
-        if (this->len == 0) { return false; }
-        const auto cap = this->entries.len;
-        auto i = this->__slot(key, hash_of(key));
-        if (!this->entries[i].used) { return false; }
+        if (len == 0) { return false; }
+        const auto cap = entries.len;
+        auto i = this.__slot(key, hash_of("{key}"));
+        if (!entries[i].used) { return false; }
         auto j = i;
         while (true) {
             j = (j + 1) & (cap - 1);
-            if (!this->entries[j].used) { break; }
-            const auto home = (this->entries[j].hash & ((cap - 1) as u64)) as i64;
+            if (!entries[j].used) { break; }
+            const auto home = (entries[j].hash & ((cap - 1) as u64)) as i64;
             if (!__probe_between(i, home, j)) {
-                this->entries[i] = this->entries[j];
+                entries[i] = entries[j];
                 i = j;
             }
         }
-        this->entries[i] = HashEntry<K, V>{};
-        this->len -= 1;
+        entries[i] = HashEntry<K, V>{};
+        len -= 1;
         return true;
     }
 
     void clear() invalidates {
-        for (auto i : 0..this->entries.len) { this->entries[i] = HashEntry<K, V>{}; }
-        this->len = 0;
+        for (auto i : 0..this.entries.len) { this.entries[i] = HashEntry<K, V>{}; }
+        this.len = 0;
     }
 
     /// auto it = m.iter(); while (it.next()) { println(it.key(), it.value()); }
-    HashIter<K, V> iter() borrows { return HashIter<K, V>{ .entries = this->entries, .i = -1 }; }
+    HashIter<K, V> iter() borrows { return HashIter<K, V>{ .entries = entries, .i = -1 }; }
 
     /// the keys in a new list (in table order)
     !List<K> keys(Allocator a) {
         auto out = List<K>::init(a);
         errdefer out.deinit();
-        out.reserve(this->len)?;
-        for (auto e : this->entries) { if (e.used) { out.push(e.key)?; } }
+        out.reserve(len)?;
+        for (auto e : entries) { if (e.used) { out.push(e.key)?; } }
         return out;
     }
 }
@@ -2026,32 +2026,32 @@ struct HashIter<K, V> {
     i64 i;
 
     bool next() {
-        this->i += 1;
-        while (this->i < this->entries.len && !this->entries[this->i].used) { this->i += 1; }
-        return this->i < this->entries.len;
+        i += 1;
+        while (i < entries.len && !entries[i].used) { i += 1; }
+        return i < entries.len;
     }
-    K key() { return this->entries[this->i].key; }
-    V value() { return this->entries[this->i].value; }
-    V* value_ptr() { return &this->entries[this->i].value; }
+    K key() { return entries[i].key; }
+    V value() { return entries[i].value; }
+    V* value_ptr() { return &this.entries[this.i].value; }
 }
 
 struct HashSet<T> {
     HashMap<T, bool> m;
 
     static Self init(Allocator a) { return Self{ .m = HashMap<T, bool>::init(a) }; }
-    void deinit() move { this->m.deinit(); }
+    void deinit() move { m.deinit(); }
     /// true when the value was new
     !bool add(T v) invalidates {
-        if (this->m.has(v)) { return false; }
-        this->m.put(v, true)?;
+        if (m.has(v)) { return false; }
+        m.put(v, true)?;
         return true;
     }
-    bool has(T v) { return this->m.has(v); }
-    bool remove(T v) invalidates { return this->m.remove(v); }
-    i64 len() { return this->m.len; }
-    void clear() invalidates { this->m.clear(); }
-    HashIter<T, bool> iter() borrows { return this->m.iter(); }
-    !List<T> items(Allocator a) { return this->m.keys(a); }
+    bool has(T v) { return m.has(v); }
+    bool remove(T v) invalidates { return m.remove(v); }
+    i64 len() { return m.len; }
+    void clear() invalidates { this.m.clear(); }
+    HashIter<T, bool> iter() borrows { return this.m.iter(); }
+    !List<T> items(Allocator a) { return this.m.keys(a); }
 }
 
 // ================================================================ DebugAllocator
@@ -2088,20 +2088,20 @@ struct DebugAllocator {
     }
 
     Allocator allocator() {
-        if (!this->registered) {
-            this->next_dbg = __dbg_list;
+        if (!registered) {
+            next_dbg = __dbg_list;
             __dbg_list = this;
-            this->registered = true;
+            registered = true;
         }
         return Allocator{ .ctx = this, .alloc_fn = __dbg_alloc, .free_fn = __dbg_free };
     }
 
     /// makes the allocation after `n` more successful ones return out-of-memory
-    void fail_after_n(i64 n) { this->fail_after = n; }
+    void fail_after_n(i64 n) { fail_after = n; }
 
     !void deinit() move {
         auto leaks = 0;
-        auto it = this->blocks.iter();
+        auto it = blocks.iter();
         while (it.next()) {
             const auto b = it.value();
             if (!b.freed) {
@@ -2111,17 +2111,17 @@ struct DebugAllocator {
             _ = Sys::munmap(b.base as *void, b.map_len) catch 0;
         }
         if (leaks > 20) { eprintln("... and {leaks - 20} more"); }
-        if (leaks > 0) { eprintln("DebugAllocator: {leaks} block(s) leaked, {this->live_bytes} bytes (set trap_id to a block number to stop in gdb where it is allocated)"); }
-        this->blocks.deinit();
-        if (this->registered) {
+        if (leaks > 0) { eprintln("DebugAllocator: {leaks} block(s) leaked, {live_bytes} bytes (set trap_id to a block number to stop in gdb where it is allocated)"); }
+        blocks.deinit();
+        if (registered) {
             if (__dbg_list == this) {
-                __dbg_list = this->next_dbg;
+                __dbg_list = next_dbg;
             } else {
                 auto p = __dbg_list;
                 while (p != null && p.next_dbg != this) { p = p.next_dbg; }
-                if (p != null) { p.next_dbg = this->next_dbg; }
+                if (p != null) { p.next_dbg = next_dbg; }
             }
-            this->registered = false;
+            registered = false;
         }
         if (leaks > 0) { return error.MemoryLeak; }
     }
@@ -2220,7 +2220,7 @@ void __crash_handler(i32 sig, i64 code, u64 addr, u64 rip, u64 rsp, u64 bp) {
     _ = fflush(null);
     auto what = "crash";
     auto why = "";
-    match sig {
+    match (sig) {
         11 => {
             what = "segmentation fault";
             if (addr < 4096) { why = "null pointer dereference"; }

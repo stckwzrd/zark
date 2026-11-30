@@ -16,30 +16,30 @@ struct JP {
     i64 max;
 
     u8 cur() {
-        if (this->i < this->s.len) { return this->s[this->i]; }
+        if (i < s.len) { return s[i]; }
         return 0;
     }
 
     void ws() {
-        while (this->i < this->s.len) {
-            const auto c = this->s[this->i];
+        while (i < s.len) {
+            const auto c = s[i];
             if (c != ' ' && c != '\t' && c != '\n' && c != '\r') { return; }
-            this->i += 1;
+            i += 1;
         }
     }
 
     !Json* word(str w, Json* j) {
-        if (!str_starts_with(this->s[this->i..], w)) { return error.BadJson; }
-        this->i += w.len;
+        if (!str_starts_with(s[i..], w)) { return error.BadJson; }
+        i += w.len;
         return j;
     }
 
     i64 hex4(i64 at) {
-        if (at + 4 > this->s.len) { return -1; }
+        if (at + 4 > s.len) { return -1; }
         for (auto k : at..at + 4) {
-            if (!is_hex(this->s[k])) { return -1; }
+            if (!is_hex(s[k])) { return -1; }
         }
-        return (parse_int_radix(this->s[at..at + 4], 16) catch 0) as i64;
+        return (parse_int_radix(s[at..at + 4], 16) catch 0) as i64;
     }
 
     !void utf8(List<u8>*b, i64 cp) {
@@ -61,9 +61,9 @@ struct JP {
     }
 
     !void escape(List<u8>*b) {
-        const auto c = this->cur();
-        this->i += 1;
-        match c {
+        const auto c = this.cur();
+        i += 1;
+        match (c) {
             '"' => b.push('"')?;
             '\\' => b.push('\\')?;
             '/' => b.push('/')?;
@@ -73,83 +73,83 @@ struct JP {
             'r' => b.push('\r')?;
             't' => b.push('\t')?;
             'u' => {
-                auto cp = this->hex4(this->i);
+                auto cp = this.hex4(i);
                 if (cp < 0) { return error.BadJson; }
-                this->i += 4;
+                i += 4;
                 if (cp >= 0xD800 && cp < 0xDC00) {
                     i64 lo = -1;
-                    if (str_starts_with(this->s[this->i..], "\\u")) { lo = this->hex4(this->i + 2); }
+                    if (str_starts_with(s[i..], "\\u")) { lo = this.hex4(i + 2); }
                     if (lo >= 0xDC00 && lo < 0xE000) {
                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-                        this->i += 6;
+                        i += 6;
                     } else {
                         cp = 0xFFFD;
                     }
                 } else if (cp >= 0xDC00 && cp < 0xE000) {
                     cp = 0xFFFD;
                 }
-                this->utf8(b, cp)?;
+                this.utf8(b, cp)?;
             }
             _ => return error.BadJson;
         }
     }
 
     !str string() {
-        this->i += 1;
-        auto b = List<u8>::init(this->a);
+        i += 1;
+        auto b = List<u8>::init(a);
         defer b.deinit();
         while (true) {
-            if (this->i >= this->s.len) { return error.BadJson; }
-            const auto c = this->s[this->i];
+            if (i >= s.len) { return error.BadJson; }
+            const auto c = s[i];
             if (c == '"') { break; }
             if (c < 0x20) { return error.BadJson; }
-            this->i += 1;
-            if (c == '\\') { this->escape(&b)?; } else { b.push(c)?; }
+            i += 1;
+            if (c == '\\') { this.escape(&b)?; } else { b.push(c)?; }
         }
-        this->i += 1;
-        return this->a.dup(b.slice());
+        i += 1;
+        return a.dup(b.slice());
     }
 
     !Json* number() {
-        const auto st = this->i;
-        if (this->cur() == '-') { this->i += 1; }
-        if (this->cur() == '0') {
-            this->i += 1;
-        } else if (is_digit(this->cur())) {
-            while (is_digit(this->cur())) { this->i += 1; }
+        const auto st = i;
+        if (this.cur() == '-') { i += 1; }
+        if (this.cur() == '0') {
+            i += 1;
+        } else if (is_digit(this.cur())) {
+            while (is_digit(this.cur())) { i += 1; }
         } else {
             return error.BadJson;
         }
-        if (this->cur() == '.') {
-            this->i += 1;
-            if (!is_digit(this->cur())) { return error.BadJson; }
-            while (is_digit(this->cur())) { this->i += 1; }
+        if (this.cur() == '.') {
+            i += 1;
+            if (!is_digit(this.cur())) { return error.BadJson; }
+            while (is_digit(this.cur())) { i += 1; }
         }
-        if (this->cur() == 'e' || this->cur() == 'E') {
-            this->i += 1;
-            if (this->cur() == '+' || this->cur() == '-') { this->i += 1; }
-            if (!is_digit(this->cur())) { return error.BadJson; }
-            while (is_digit(this->cur())) { this->i += 1; }
+        if (this.cur() == 'e' || this.cur() == 'E') {
+            i += 1;
+            if (this.cur() == '+' || this.cur() == '-') { i += 1; }
+            if (!is_digit(this.cur())) { return error.BadJson; }
+            while (is_digit(this.cur())) { i += 1; }
         }
-        const auto j = new_json(this->a, .Num)?;
-        j.n = parse_float(this->s[st..this->i]) catch return error.BadJson;
+        const auto j = new_json(a, JK::Num)?;
+        j.n = parse_float(s[st..i]) catch return error.BadJson;
         return j;
     }
 
     !Json* arr(i64 depth) {
-        if (depth > this->max) { return error.BadJson; }
-        this->i += 1;
-        const auto j = new_json(this->a, .Arr)?;
-        this->ws();
-        if (this->cur() == ']') {
-            this->i += 1;
+        if (depth > max) { return error.BadJson; }
+        i += 1;
+        const auto j = new_json(a, JK::Arr)?;
+        this.ws();
+        if (this.cur() == ']') {
+            i += 1;
             return j;
         }
         while (true) {
-            j.items.push(this->value(depth)?)?;
-            this->ws();
-            const auto c = this->cur();
-            this->i += 1;
+            j.items.push(this.value(depth)?)?;
+            this.ws();
+            const auto c = this.cur();
+            i += 1;
             if (c == ']') { break; }
             if (c != ',') { return error.BadJson; }
         }
@@ -157,26 +157,26 @@ struct JP {
     }
 
     !Json* obj(i64 depth) {
-        if (depth > this->max) { return error.BadJson; }
-        this->i += 1;
-        const auto j = new_json(this->a, .Obj)?;
-        this->ws();
-        if (this->cur() == '}') {
-            this->i += 1;
+        if (depth > max) { return error.BadJson; }
+        i += 1;
+        const auto j = new_json(a, JK::Obj)?;
+        this.ws();
+        if (this.cur() == '}') {
+            i += 1;
             return j;
         }
         while (true) {
-            this->ws();
-            if (this->cur() != '"') { return error.BadJson; }
-            const auto k = this->string()?;
-            this->ws();
-            if (this->cur() != ':') { return error.BadJson; }
-            this->i += 1;
+            this.ws();
+            if (this.cur() != '"') { return error.BadJson; }
+            const auto k = this.string()?;
+            this.ws();
+            if (this.cur() != ':') { return error.BadJson; }
+            i += 1;
             j.keys.push(k)?;
-            j.items.push(this->value(depth)?)?;
-            this->ws();
-            const auto c = this->cur();
-            this->i += 1;
+            j.items.push(this.value(depth)?)?;
+            this.ws();
+            const auto c = this.cur();
+            i += 1;
             if (c == '}') { break; }
             if (c != ',') { return error.BadJson; }
         }
@@ -184,23 +184,23 @@ struct JP {
     }
 
     !Json* value(i64 depth) {
-        this->ws();
-        const auto c = this->cur();
-        if (c == '{') { return this->obj(depth + 1); }
-        if (c == '[') { return this->arr(depth + 1); }
+        this.ws();
+        const auto c = this.cur();
+        if (c == '{') { return this.obj(depth + 1); }
+        if (c == '[') { return this.arr(depth + 1); }
         if (c == '"') {
-            const auto j = new_json(this->a, .Str)?;
-            j.s = this->string()?;
+            const auto j = new_json(a, JK::Str)?;
+            j.s = this.string()?;
             return j;
         }
         if (c == 't') {
-            const auto j = new_json(this->a, .Bool)?;
+            const auto j = new_json(a, JK::Bool)?;
             j.b = true;
-            return this->word("true", j);
+            return this.word("true", j);
         }
-        if (c == 'f') { return this->word("false", new_json(this->a, .Bool)?); }
-        if (c == 'n') { return this->word("null", new_json(this->a, .Null)?); }
-        if (c == '-' || is_digit(c)) { return this->number(); }
+        if (c == 'f') { return this.word("false", new_json(a, JK::Bool)?); }
+        if (c == 'n') { return this.word("null", new_json(a, JK::Null)?); }
+        if (c == '-' || is_digit(c)) { return this.number(); }
         return error.BadJson;
     }
 }
@@ -208,7 +208,7 @@ struct JP {
 !Json* new_json(Allocator a, JK k) {
     const auto j = a.create<Json>()?;
     j.k = k;
-    if (k == .Arr || k == .Obj) {
+    if (k == JK::Arr || k == JK::Obj) {
         j.items = List<Json*>::init(a);
         j.keys = List<str>::init(a);
     }
@@ -224,12 +224,12 @@ struct JP {
 }
 
 JK jkind(Json* j) {
-    if (j == null) { return .Null; }
+    if (j == null) { return JK::Null; }
     return j.k;
 }
 
 Json* jget(Json* j, str key) {
-    if (jkind(j) != .Obj) { return null };
+    if (jkind(j) != JK::Obj) { return null };
     auto i = j.items.len - 1;
     while (i >= 0) {
         if (j.keys.get(i) == key) { return j.items.get(i); }
@@ -239,32 +239,32 @@ Json* jget(Json* j, str key) {
 }
 
 Json* jat(Json* j, i64 i) {
-    if (jkind(j) != .Arr || i < 0 || i >= j.items.len) { return null; }
+    if (jkind(j) != JK::Arr || i < 0 || i >= j.items.len) { return null; }
     return j.items.get(i);
 }
 
 i64 jlen(Json* j) {
-    if (jkind(j) == .Arr || jkind(j) == .Obj) { return j.items.len };
+    if (jkind(j) == JK::Arr || jkind(j) == JK::Obj) { return j.items.len };
     return 0;
 }
 
 str jstr(Json* j, str d) {
-    if (jkind(j) == .Str) { return j.s };
+    if (jkind(j) == JK::Str) { return j.s };
     return d;
 }
 
 i64 jint(Json* j, i64 d) {
-    if (jkind(j) == .Num) { return j.n as i64 };
+    if (jkind(j) == JK::Num) { return j.n as i64 };
     return d;
 }
 
 f64 jnum(Json* j, f64 d) {
-    if (jkind(j) == .Num) { return j.n };
+    if (jkind(j) == JK::Num) { return j.n };
     return d;
 }
 
 bool jbool(Json* j, bool d) {
-    if (jkind(j) == .Bool) { return j.b };
+    if (jkind(j) == JK::Bool) { return j.b };
     return d;
 }
 
@@ -274,102 +274,102 @@ struct JW {
     List<u8> ends;
 
     !void comma() {
-        if (this->first.len == 0) { return; }
-        const auto i = this->first.len - 1;
-        if (this->first.items[i]) {
-            this->first.items[i] = false;
+        if (first.len == 0) { return; }
+        const auto i = first.len - 1;
+        if (first.items[i]) {
+            first.items[i] = false;
         } else {
-            this->out.push(',')?;
+            out.push(',')?;
         }
     }
 
     !void open(u8 c, u8 e) {
-        this->comma()?;
-        this->out.push(c)?;
-        this->first.push(true)?;
-        this->ends.push(e)?;
+        this.comma()?;
+        out.push(c)?;
+        first.push(true)?;
+        ends.push(e)?;
     }
 
-    !void obj() { this->open('{', '}')?; }
+    !void obj() { this.open('{', '}')?; }
 
-    !void arr() { this->open('[', ']')?; }
+    !void arr() { this.open('[', ']')?; }
 
     !void end() {
-        const auto e = this->ends.pop()?;
-        _ = this->first.pop()?;
-        this->out.push(e)?;
+        const auto e = ends.pop()?;
+        _ = first.pop()?;
+        out.push(e)?;
     }
 
     !void quoted(str s) {
         const auto hex = "0123456789abcdef";
-        this->out.push('"')?;
+        out.push('"')?;
         for (auto c : s) {
             if (c == '"') {
-                this->out.append("\\\"")?;
+                out.append("\\\"")?;
             } else if (c == '\\') {
-                this->out.append("\\\\")?;
+                out.append("\\\\")?;
             } else if (c == '\n') {
-                this->out.append("\\n")?;
+                out.append("\\n")?;
             } else if (c == '\r') {
-                this->out.append("\\r")?;
+                out.append("\\r")?;
             } else if (c == '\t') {
-                this->out.append("\\t")?;
+                out.append("\\t")?;
             } else if (c < 0x20) {
-                this->out.append("\\u00")?;
-                this->out.push(hex[c >> 4])?;
-                this->out.push(hex[c & 15])?;
+                out.append("\\u00")?;
+                out.push(hex[c >> 4])?;
+                out.push(hex[c & 15])?;
             } else {
-                this->out.push(c)?;
+                out.push(c)?;
             }
         }
-        this->out.push('"')?;
+        out.push('"')?;
     }
 
     !void key(str k) {
-        this->comma()?;
-        this->quoted(k)?;
-        this->out.push(':')?;
-        if (this->first.len > 0) { this->first.items[this->first.len - 1] = true; }
+        this.comma()?;
+        this.quoted(k)?;
+        out.push(':')?;
+        if (first.len > 0) { first.items[first.len - 1] = true; }
     }
 
     !void str(str s) {
-        this->comma()?;
-        this->quoted(s)?;
+        this.comma()?;
+        this.quoted(s)?;
     }
 
     !void int(i64 n) {
-        this->comma()?;
-        sprint(&this->out, "{n}")?;
+        this.comma()?;
+        sprint(&out, "{n}")?;
     }
 
     !void num(f64 f) {
-        this->comma()?;
+        this.comma()?;
         if (f != f || f - f != 0.0) {
-            this->out.append("null")?;
+            out.append("null")?;
             return;
         }
         u8[40] buf;
         auto t = bprint(buf[..], "{f:.15g}")?;
         if ((parse_float(t) catch 0.0) != f) { t = bprint(buf[..], "{f:.17g}")?; }
-        this->out.append(t)?;
+        out.append(t)?;
     }
 
     !void bool(bool b) {
-        this->comma()?;
-        if (b) { this->out.append("true")?; } else { this->out.append("false")?; }
+        this.comma()?;
+        if (b) { out.append("true")?; } else { out.append("false")?; }
     }
 
     !void nul() {
-        this->comma()?;
-        this->out.append("null")?;
+        this.comma()?;
+        out.append("null")?;
     }
 
     !void raw(str s) {
-        this->comma()?;
-        this->out.append(s)?;
+        this.comma()?;
+        out.append(s)?;
     }
 
-    str text() { return this->out.slice(); }
+    str text() { return out.slice(); }
 }
 
 JW new_jw(Allocator a) {

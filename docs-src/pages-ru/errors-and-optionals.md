@@ -25,8 +25,8 @@ description: Тип !T, error.Имя, ?, catch, errdefer, тип ?T и orelse в
 }
 
 void main() {
-    println(safe_div(10, 2) catch -1);
-    println(safe_div(1, 0) catch -1);
+    println("{safe_div(10, 2) catch -1}");
+    println("{safe_div(1, 0) catch -1}");
 }
 ```
 
@@ -58,7 +58,7 @@ void main() {
 void main() {
     const auto a = f(0);
     const auto b = f(2);
-    println(a, b);
+    println("{a} {b}");
 }
 ```
 
@@ -104,9 +104,9 @@ void main() {
 }
 
 void main() {
-    println(sum("10", "32") catch -1);
-    println(sum("10", "") catch -1);
-    println(sum("10", "x") catch -1);
+    println("{sum("10", "32") catch -1}");
+    println("{sum("10", "") catch -1}");
+    println("{sum("10", "x") catch -1}");
 }
 ```
 
@@ -117,7 +117,7 @@ void main() {
 i64 g() { return f()?; }
 
 void main() {
-    println(g());
+    println("{g()}");
 }
 ```
 
@@ -150,8 +150,8 @@ void main() {
 }
 
 void main() {
-    println(f(3) catch 0, f(0) catch 0);
-    println(parse_int("12") catch -1, parse_int("12x") catch -1);
+    println("{f(3) catch 0} {f(0) catch 0}");
+    println("{parse_int("12") catch -1} {parse_int("12x") catch -1}");
 }
 ```
 
@@ -171,7 +171,7 @@ void main() {
         println("ошибка: {e}");
         -1;
     };
-    println(r);
+    println("{r}");
 }
 ```
 
@@ -189,16 +189,16 @@ void main() {
         if (e == error.Zero) { v = 100 };
         v;
     };
-    println(r);
+    println("{r}");
 
     const auto r2 = f(1) catch |e| {
-        const auto m = match e {
+        const auto m = match (e) {
             error.Zero => 1,
             _ => 2,
         };
         m;
     };
-    println(r2);
+    println("{r2}");
 }
 ```
 
@@ -209,7 +209,7 @@ void main() {
 
 void main() {
     const auto v = f() catch |e| {
-        println(e);
+        println("{e}");
     }
 }
 ```
@@ -230,7 +230,7 @@ i64 twice(i64 n) {
 }
 
 void main() {
-    println(twice(0), twice(4));
+    println("{twice(0)} {twice(4)}");
     for (auto i : 0..3) {
         const auto v = f(i) catch continue;
         println("v = {v}");
@@ -278,8 +278,8 @@ void main() {
 }
 
 void main() {
-    println(make(5) catch 0);
-    println(make(-1) catch 0);
+    println("{make(5) catch 0}");
+    println("{make(-1) catch 0}");
 }
 ```
 
@@ -322,12 +322,12 @@ void main() {
 
 ```zark run
 void main() {
-    println(parse_int("42") catch -1);
+    println("{parse_int("42") catch -1}");
     const auto e = parse_int("abc") catch |e| {
         println("не число: {e}");
         0;
     };
-    println(e);
+    println("{e}");
 }
 ```
 
@@ -349,7 +349,7 @@ void main() {
     const auto xs = [5, 8, 13];
     const auto a = find(xs[..], 13);
     const auto b = find(xs[..], 99);
-    println(a, b);
+    println("{a} {b}");
 }
 ```
 
@@ -372,9 +372,9 @@ i64 index_or_bust(i64[] xs, i64 v) {
 
 void main() {
     const auto xs = [5, 8, 13];
-    println(find(xs[..], 8) orelse -1);
-    println(find(xs[..], 99) orelse -1);
-    println(index_or_bust(xs[..], 13), index_or_bust(xs[..], 0));
+    println("{find(xs[..], 8) orelse -1}");
+    println("{find(xs[..], 99) orelse -1}");
+    println("{index_or_bust(xs[..], 13)} {index_or_bust(xs[..], 0)}");
     for (auto i : 0..3) {
         const auto v = find(xs[..], i * 4 + 5) orelse continue;
         println("нашли на {v}");
@@ -395,15 +395,15 @@ void main() {
 void main() {
     const auto a = pick(5);
     const auto b = pick(-5);
-    println(a.is_some(), b.is_some(), b.unwrap_or(9));
-    println(a is .Some, b is .None);
-    match a {
-        .Some(v) => println("значение {v}");
-        .None => println("пусто");
+    println("{a.is_some()} {b.is_some()} {b.unwrap_or(9)}");
+    println("{a is Option::Some} {b is Option::None}");
+    match (a) {
+        Option::Some(v) => println("значение {v}");
+        Option::None => println("пусто");
     }
-    const ?i64 c = .Some(5);
-    const ?i64 d = .None;
-    println(c, d);
+    const ?i64 c = Option::Some(5);
+    const ?i64 d = Option::None;
+    println("{c} {d}");
 }
 ```
 
@@ -427,8 +427,8 @@ void main() {
     auto xs = [Node{ .v = 1 }, Node{ .v = 2 }];
     const auto p = find(xs[..], 2) orelse return;
     p.v = 20;
-    println(xs[1].v);
-    println(find(xs[..], 5) is .None);
+    println("{xs[1].v}");
+    println("{find(xs[..], 5) is Option::None}");
 }
 ```
 
@@ -448,7 +448,7 @@ void main() {
 void main() {
     const auto a = lookup("a") catch return;
     const auto b = lookup("zz") catch return;
-    println(a orelse -1, b orelse -1);
+    println("{a orelse -1} {b orelse -1}");
 }
 ```
 

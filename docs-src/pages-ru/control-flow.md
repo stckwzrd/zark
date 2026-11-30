@@ -43,13 +43,13 @@ void main() {
     const auto n = 7;
     auto kind = "мало";
     if (n > 5) { kind = "много"; }
-    println(kind);
+    println("{kind}");
 
-    const auto size = match n > 5 {
+    const auto size = match (n > 5) {
         true => "большой",
         false => "маленький",
     };
-    println(size);
+    println("{size}");
 }
 ```
 
@@ -67,7 +67,7 @@ void main() {
     while (n > 1) {
         n /= 3;
     }
-    println(n);
+    println("{n}");
 }
 ```
 
@@ -80,14 +80,14 @@ void main() {
 ```zark run
 void main() {
     for (auto i : 0..4) {
-        println(i);
+        println("{i}");
     }
     for (auto i : 5..5) { println("не печатается"); }
     for (auto i : 3..0) { println("тоже не печатается"); }
     const auto n = 3;
     auto sum = 0;
     for (auto i : 1..n + 1) { sum += i; }
-    println(sum);
+    println("{sum}");
 }
 ```
 
@@ -98,7 +98,7 @@ void main() {
     auto i = 3;
     while (i > 0) {
         i -= 1;
-        println(i);
+        println("{i}");
     }
 }
 ```
@@ -120,15 +120,15 @@ for (auto i : 0..3) {
 ```zark run
 void main() {
     const auto arr = [10, 20, 30];
-    for (auto x : arr) { println(x); }
+    for (auto x : arr) { println("{x}"); }
     for (auto [i, x] : arr) { println("{i}: {x}"); }
-    for (auto c : "abc") { println(c); }
+    for (auto c : "abc") { println("{c}"); }
 
     auto list = List<i64>::init(c_allocator());
     defer list.deinit();
     list.push(7) catch return;
     list.push(8) catch return;
-    for (auto [i, v] : list) { println(i, v); }
+    for (auto [i, v] : list) { println("{i} {v}"); }
 }
 ```
 
@@ -140,14 +140,14 @@ void main() {
     for (auto i : 0..xs.len) {
         xs[i] *= 10;
     }
-    println(xs);
+    println("{xs}");
 }
 ```
 
 Перебирать число нельзя:
 
 ```zark error fragment
-for (auto x : 5) { println(x); }
+for (auto x : 5) { println("{x}"); }
 ```
 
 ## `break` и `continue`
@@ -185,7 +185,7 @@ void main() {
             found += 1;
         }
     }
-    println(found);
+    println("{found}");
 }
 ```
 
@@ -194,12 +194,12 @@ void main() {
 ```zark run
 void main() {
     for (auto x : [1, 2, 3, 4, 5]) {
-        match x {
+        match (x) {
             2 => continue;
             4 => break;
             _ => {}
         }
-        println(x);
+        println("{x}");
     }
 }
 ```
@@ -212,15 +212,15 @@ void main() {
 enum Dir { North, East, South, West }
 
 void main() {
-    const Dir d = .East;
-    match d {
-        .North => println("вверх");
-        .East, .West => println("вбок");
+    const Dir d = Dir::East;
+    match (d) {
+        Dir::North => println("вверх");
+        Dir::East, Dir::West => println("вбок");
         _ => println("вниз");
     }
 
     const auto n = 3;
-    match n {
+    match (n) {
         1, 2 => println("мало");
         3 => {
             println("три");
@@ -229,7 +229,7 @@ void main() {
     }
 
     const auto cmd = "stop";
-    match cmd {
+    match (cmd) {
         "go" => println("едем");
         "stop" => println("стоим");
         _ => println("непонятно");
@@ -244,7 +244,7 @@ void main() {
 ```zark run
 void main() {
     const auto n = 5;
-    match n {
+    match (n) {
         1 => println("a");
     }
     println("после match");
@@ -263,17 +263,17 @@ union Shape {
 }
 
 void describe(Shape s) {
-    match s {
-        .Circle(r) => println("круг r = {r}");
-        .Rect(w) => println("квадрат {w}x{w}");
-        .Empty => println("пусто");
+    match (s) {
+        Shape::Circle(r) => println("круг r = {r}");
+        Shape::Rect(w) => println("квадрат {w}x{w}");
+        Shape::Empty => println("пусто");
     }
 }
 
 void main() {
-    describe(.Circle(1.5));
-    describe(.Rect(4));
-    describe(.Empty);
+    describe(Shape::Circle(1.5));
+    describe(Shape::Rect(4));
+    describe(Shape::Empty);
 }
 ```
 
@@ -287,30 +287,30 @@ void main() {
 enum Level { Low, Mid, High }
 
 i64 score(Level l) {
-    return match l {
-        .Low => 1,
-        .Mid => 5,
-        .High => 10,
+    return match (l) {
+        Level::Low => 1,
+        Level::Mid => 5,
+        Level::High => 10,
     }
 }
 
 void main() {
     const auto x = 4;
-    const auto word = match x {
+    const auto word = match (x) {
         1 => "один",
         2 => "два",
         _ => "много",
     };
-    println(word, score(.High));
+    println("{word} {score(Level::High)}");
 
-    const auto doubled = match x {
+    const auto doubled = match (x) {
         4 => {
             const auto t = x * 2;
             t + 1;
         },
         _ => 0,
     };
-    println(doubled);
+    println("{doubled}");
 }
 ```
 
@@ -320,11 +320,11 @@ void main() {
 enum D { N, E }
 
 void main() {
-    const D d = .E;
-    const auto v = match d {
-        .N => 1,
+    const D d = D::E;
+    const auto v = match (d) {
+        D::N => 1,
     };
-    println(v);
+    println("{v}");
 }
 ```
 
@@ -333,7 +333,7 @@ void main() {
 ```zark run
 i64 first_positive(i64[] xs) {
     for (auto x : xs) {
-        const auto ok = match x > 0 {
+        const auto ok = match (x > 0) {
             true => x,
             false => continue,
         };
@@ -343,8 +343,8 @@ i64 first_positive(i64[] xs) {
 }
 
 void main() {
-    println(first_positive([-3, 0, 4, 9]));
-    println(first_positive([-1, -2]));
+    println("{first_positive([-3, 0, 4, 9])}");
+    println("{first_positive([-1, -2])}");
 }
 ```
 
@@ -385,7 +385,7 @@ i64 work() {
 }
 
 void main() {
-    println(work());
+    println("{work()}");
 }
 ```
 
@@ -399,7 +399,7 @@ void main() {
     defer list.deinit();
     list.push(1)?;
     list.push(2)?;
-    println(list.slice());
+    println("{list.slice()}");
 }
 ```
 
@@ -416,8 +416,8 @@ void main() {
 }
 
 void main() {
-    println(make(5) catch 0);
-    println(make(-1) catch 0);
+    println("{make(5) catch 0}");
+    println("{make(-1) catch 0}");
 }
 ```
 

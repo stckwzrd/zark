@@ -12,7 +12,7 @@ Most of the time with a new language goes into reading what it tells you. This p
 ```zark error
 void main() {
     const auto total = 10;
-    println(totl);
+    println("{totl}");
 }
 ```
 
@@ -31,7 +31,7 @@ A type does not fit. The compiler does not narrow or change sign by itself:
 void main() {
     const i64 big = 1000;
     const i32 small = big;
-    println(small);
+    println("{small}");
 }
 ```
 
@@ -45,7 +45,7 @@ i64 sign(i64 x) {
     if (x > 0) { return 1; }
 }
 
-void main() { println(sign(5)); }
+void main() { println("{sign(5)}"); }
 ```
 
 Fix: add the `return 0;` for the remaining case.
@@ -68,14 +68,14 @@ A `match` that is missing a case:
 enum Dir { North, South, East, West }
 
 str name(Dir d) {
-    return match d {
-        .North => "n",
-        .South => "s",
-        .East => "e",
+    return match (d) {
+        Dir::North => "n",
+        Dir::South => "s",
+        Dir::East => "e",
     }
 }
 
-void main() { println(name(.West)); }
+void main() { println("{name(Dir::West)}"); }
 ```
 
 Fix: add `.West` (this is the check that makes adding a variant safe).
@@ -87,13 +87,13 @@ interface Shape { f64 area(); f64 perimeter(); }
 
 struct Square {
     f64 side;
-    f64 area() { return this->side * this->side; }
+    f64 area() { return side * side; }
 }
 
 void main() {
     auto s = Square{ .side = 2.0 };
     Shape sh = &s;
-    println(sh.area());
+    println("{sh.area()}");
 }
 ```
 
@@ -131,7 +131,7 @@ void main() {
     l.push(1) catch return;
     const auto view = l.slice();
     l.push(2) catch return;
-    println(view.len);
+    println("{view.len}");
 }
 ```
 
@@ -143,7 +143,7 @@ i64* make() {
     return &local;
 }
 
-void main() { println(*make()); }
+void main() { println("{*make()}"); }
 ```
 
 `returning something that points into local`: the local dies when the function returns. Return the value, let the caller pass in the storage, or allocate with an allocator.

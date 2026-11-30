@@ -38,7 +38,7 @@ void main() {
        a block comment can span
        several lines
     */
-    println(a);
+    println("{a}");
 }
 ```
 
@@ -67,7 +67,7 @@ void main() {
         2,
         3
     ];
-    println(total, r, xs);
+    println("{total} {r} {xs}");
 }
 ```
 
@@ -76,7 +76,7 @@ If you forget the `;`, the compiler points at the token where the statement shou
 ```zark error
 void main() {
     const auto total = 1
-    println(total);
+    println("{total}");
 }
 ```
 
@@ -85,7 +85,7 @@ Several statements fit on one line:
 ```zark run
 void main() {
     auto x = 1; x += 1; x *= 10;
-    println(x);
+    println("{x}");
 }
 ```
 
@@ -131,8 +131,8 @@ test is orelse catch sizeof alignof true false null nullptr error
 
 ```zark run
 void main() {
-    println(42, 0xff, 0b101, 0o17, 1_000_000);
-    println(0xDEAD_BEEF, 0b1111_0000);
+    println("{42} {0xff} {0b101} {0o17} {1_000_000}");
+    println("{0xDEAD_BEEF} {0b1111_0000}");
 }
 ```
 
@@ -144,7 +144,7 @@ void main() {
     const u8 b = 200;
     const i16 c = -5;
     u32 d = 4000000000;
-    println(a, b, c, d);
+    println("{a} {b} {c} {d}");
 }
 ```
 
@@ -153,7 +153,7 @@ A literal must fit into its type, otherwise it is a compile error:
 ```zark error
 void main() {
     const u8 b = 300;
-    println(b);
+    println("{b}");
 }
 ```
 
@@ -163,9 +163,9 @@ void main() {
 
 ```zark run
 void main() {
-    println(3.14, 1e9, 2.5e-3, 1_000.5);
+    println("{3.14} {1e9} {2.5e-3} {1_000.5}");
     const f32 f = 0.1;
-    println(f);
+    println("{f}");
 }
 ```
 
@@ -178,10 +178,10 @@ A character in single quotes is a number of type `u8` (a byte code). Unicode cha
 ```zark run
 void main() {
     const auto c = 'A';
-    println(c, c + 1, (c + 1) as u8 == 'B');
+    println("{c} {c + 1} {(c + 1) as u8 == 'B'}");
     println("{c:c} {'z':c}");
     const auto digit = '7' - '0';
-    println(digit);
+    println("{digit}");
 }
 ```
 
@@ -224,8 +224,8 @@ void main() {
     const auto text = "first
 second
 third";
-    println(text);
-    println(text.len);
+    println("{text}");
+    println("{text.len}");
 }
 ```
 

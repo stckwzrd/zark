@@ -23,7 +23,7 @@ i32 main() {
     i64 acc;
     acc = n * k;
     counter++;
-    println(n, k, acc, LIMIT, counter);
+    println("{n} {k} {acc} {LIMIT} {counter}");
     return 0;
 }
 ```
@@ -46,14 +46,14 @@ struct Point {
     i64 y;
 
     i64 len2() const { return x * x + y * y; }
-    void move(i64 dx, i64 dy) { x += dx; this->y += dy; }
+    void move(i64 dx, i64 dy) { x += dx; y += dy; }
     static Point origin() { return Point{}; }
 }
 
 i32 main() {
     auto p = Point{ .x = 3, .y = 4 };
     p.move(1, 1);
-    println(p.len2(), p, Point::origin());
+    println("{p.len2()} {p} {Point::origin()}");
     return 0;
 }
 ```
@@ -75,17 +75,17 @@ union Shape {
 enum Color { Red, Green }
 
 f64 area(Shape s) {
-    return match s {
-        .Circle(r) => r * r * 3.0,
-        .Rect(w) => w as f64,
-        .Empty => 0.0,
+    return match (s) {
+        Shape::Circle(r) => r * r * 3.0,
+        Shape::Rect(w) => w as f64,
+        Shape::Empty => 0.0,
     };
 }
 
 i32 main() {
     Shape s = Shape::Circle(2.0);
     Color c = Color::Green;
-    println(area(s), c);
+    println("{area(s)} {c}");
     return 0;
 }
 ```
@@ -108,8 +108,8 @@ template<T: Ord> T largest(T a, T b) {
 
 i32 main() {
     auto q = Pair<i64, str>{ .first = 7, .second = "seven" };
-    println(q.get_first(), q);
-    println(largest(3, 9), largest<f64>(2.5, 1.5));
+    println("{q.get_first()} {q}");
+    println("{largest(3, 9)} {largest<f64>(2.5, 1.5)}");
     return 0;
 }
 ```
@@ -137,7 +137,7 @@ i32 main() {
     for (i64 i : 0..3) { acc += i; }
     acc <<= 1;
     acc |= 1;
-    println(sum(arr[..]), acc);
+    println("{sum(arr[..])} {acc}");
     return 0;
 }
 ```
@@ -164,13 +164,13 @@ i32 main() {
     for (i64 i = 0; i < xs.len; i++) {
         if (xs[i] == want) { return i; }
     }
-    return nullptr;
+    return null;
 }
 
 i32 main() {
     i64[3] xs = [4, 5, 6];
-    println(parse("12") catch -1, parse("") catch -1);
-    println(find(xs[..], 6) orelse -1, find(xs[..], 9) orelse -1);
+    println("{parse("12") catch -1} {parse("") catch -1}");
+    println("{find(xs[..], 6) orelse -1} {find(xs[..], 9) orelse -1}");
     return 0;
 }
 ```
@@ -187,7 +187,7 @@ i32 main() {
         calls++;
         return x + n;
     };
-    println(add(5), add(6), calls);
+    println("{add(5)} {add(6)} {calls}");
     return 0;
 }
 ```
@@ -204,7 +204,7 @@ i64 twice(i64 x) { return x * 2; }
 import "cpp_lib.zk" as lib;
 
 i32 main() {
-    println(lib::twice(21));
+    println("{lib::twice(21)}");
     return 0;
 }
 ```

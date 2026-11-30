@@ -86,7 +86,7 @@ struct Conn {
     /// reads what is available (at least one byte); 0 means the peer closed the connection
     !i64 read(u8[] buf) {
         while (true) {
-            const auto n = recv(this->fd, buf.ptr, buf.len as u64, 0);
+            const auto n = recv(fd, buf.ptr, buf.len as u64, 0);
             if (n >= 0) { return n; }
             if (vrt_errno() == 4) { continue; }
             if (vrt_errno() == 11) { return error.TimedOut; }
@@ -98,7 +98,7 @@ struct Conn {
     !void write_all(str data) {
         auto off = 0;
         while (off < data.len) {
-            const auto n = vrt_send(this->fd, data.ptr + off, (data.len - off) as u64, MSG_NOSIGNAL);
+            const auto n = vrt_send(fd, data.ptr + off, (data.len - off) as u64, MSG_NOSIGNAL);
             if (n < 0) {
                 if (vrt_errno() == 4) { continue; }
                 errno_error()?;
@@ -109,7 +109,7 @@ struct Conn {
 
     /// formatted text straight to the socket (no allocation)
     !void print(Fmt f) {
-        auto w = this->writer();
+        auto w = this.writer();
         return w.put(f);
     }
 
@@ -120,23 +120,23 @@ struct Conn {
     /// gives up waiting for reads and writes after `ms` milliseconds (0 = wait forever)
     !void set_timeout(i64 ms) {
         auto tv = Timeval{ .sec = ms / 1000, .usec = (ms % 1000) * 1000 };
-        if (vrt_setsockopt(this->fd, 1, 20, &tv as *void, 16) != 0) { errno_error()?; }
-        if (vrt_setsockopt(this->fd, 1, 21, &tv as *void, 16) != 0) { errno_error()?; }
+        if (vrt_setsockopt(fd, 1, 20, &tv as *void, 16) != 0) { errno_error()?; }
+        if (vrt_setsockopt(fd, 1, 21, &tv as *void, 16) != 0) { errno_error()?; }
     }
 
     /// no more writes from this side; the peer reads end of stream
-    void close_write() { _ = shutdown(this->fd, 1); }
+    void close_write() { _ = shutdown(fd, 1); }
 
     void close() move {
-        if (this->fd >= 0) { _ = close(this->fd); }
-        this->fd = -1;
+        if (fd >= 0) { _ = close(fd); }
+        fd = -1;
     }
 
     /// "address:port" of the other side
     !str peer(u8[] buf) {
         u8[128] sa;
         u32 len = 128;
-        if (getpeername(this->fd, &sa[0], &len) != 0) { errno_error()?; }
+        if (getpeername(fd, &sa[0], &len) != 0) { errno_error()?; }
         return format_addr(buf, sa[..]);
     }
 }
@@ -171,7 +171,7 @@ struct Listener {
     /// waits for the next connection
     !Conn accept() {
         while (true) {
-            const auto fd = accept(this->fd, null, null);
+            const auto fd = accept(fd, null, null);
             if (fd >= 0) { return Conn{ .fd = fd }; }
             const auto e = vrt_errno();
             if (e == 4 || e == 103) { continue; }
@@ -185,17 +185,17 @@ struct Listener {
     i64 port() {
         u8[128] sa;
         u32 len = 128;
-        if (getsockname(this->fd, &sa[0], &len) != 0) { return 0; }
+        if (getsockname(fd, &sa[0], &len) != 0) { return 0; }
         return (((sa[2] as u64) << 8) | (sa[3] as u64)) as i64;
     }
 
     /// stops listening; a thread blocked in accept() gets error.Closed
     void close() move {
-        if (this->fd >= 0) {
-            _ = shutdown(this->fd, 2);
-            _ = close(this->fd);
+        if (fd >= 0) {
+            _ = shutdown(fd, 2);
+            _ = close(fd);
         }
-        this->fd = -1;
+        fd = -1;
     }
 }
 
@@ -215,32 +215,32 @@ struct Reader {
     static Reader init(Conn* c, u8[] buf) { return Reader{ .c = c, .buf = buf }; }
 
     !bool fill() {
-        if (this->start > 0) {
-            const auto n = this->end - this->start;
-            if (n > 0) { memmove(this->buf.ptr, this->buf.ptr + this->start, n as u64); }
-            this->start = 0;
-            this->end = n;
+        if (start > 0) {
+            const auto n = end - start;
+            if (n > 0) { memmove(buf.ptr, buf.ptr + start, n as u64); }
+            start = 0;
+            end = n;
         }
-        if (this->end == this->buf.len) { return error.LineTooLong; }
-        const auto got = this->c.read(this->buf[this->end..])?;
-        this->end += got;
+        if (end == buf.len) { return error.LineTooLong; }
+        const auto got = c.read(buf[end..])?;
+        end += got;
         return got > 0;
     }
 
     /// the next line without "\n" or "\r\n"; valid until the next read; error.EndOfStream at the end
     !str read_line() {
         while (true) {
-            const auto i = str_find_byte(this->buf[this->start..this->end], '\n');
+            const auto i = str_find_byte(buf[start..end], '\n');
             if (i >= 0) {
-                auto line = this->buf[this->start..this->start + i];
-                this->start += i + 1;
+                auto line = buf[start..start + i];
+                start += i + 1;
                 if (line.len > 0 && line[line.len - 1] == '\r') { line = line[0..line.len - 1]; }
                 return line;
             }
-            if (!this->fill()?) {
-                if (this->end > this->start) {
-                    const auto rest = this->buf[this->start..this->end];
-                    this->start = this->end;
+            if (!this.fill()?) {
+                if (end > start) {
+                    const auto rest = buf[start..end];
+                    start = end;
                     return rest;
                 }
                 return error.EndOfStream;
@@ -253,22 +253,22 @@ struct Reader {
     !void read_exact(List<u8>* out, i64 n) {
         auto left = n;
         while (left > 0) {
-            if (this->start == this->end && !this->fill()?) { return error.EndOfStream; }
-            const auto k = min(left, this->end - this->start);
-            out.append(this->buf[this->start..this->start + k])?;
-            this->start += k;
+            if (start == end && !this.fill()?) { return error.EndOfStream; }
+            const auto k = min(left, end - start);
+            out.append(buf[start..start + k])?;
+            start += k;
             left -= k;
         }
     }
 
     /// everything until the peer closes, appended to `out`
     !void read_all(List<u8>* out) {
-        out.append(this->buf[this->start..this->end])?;
-        this->start = 0;
-        this->end = 0;
+        out.append(buf[start..end])?;
+        start = 0;
+        end = 0;
         u8[16384] chunk;
         while (true) {
-            const auto n = this->c.read(chunk[..])?;
+            const auto n = c.read(chunk[..])?;
             if (n == 0) { return; }
             out.append(chunk[0..n])?;
         }

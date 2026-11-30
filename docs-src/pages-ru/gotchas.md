@@ -14,7 +14,7 @@ description: Частые ошибки новичков в Zark, неочеви�
 ```zark error
 void main() {
     const u8 b = 300;
-    println(b);
+    println("{b}");
 }
 ```
 
@@ -26,7 +26,7 @@ void main() {
 void main() {
     const u8 a = 250;
     const auto b = a + 10;
-    println(b);
+    println("{b}");
 }
 ```
 
@@ -38,7 +38,7 @@ void main() {
 void main() {
     const auto a = 10;
     const auto z = a - 10;
-    println(a / z);
+    println("{a / z}");
 }
 ```
 
@@ -125,7 +125,7 @@ void f(i64 x) {
 void main() {
     auto n = 1;
     f(n);
-    println(n);
+    println("{n}");
 }
 ```
 
@@ -167,7 +167,7 @@ const auto x = 2;
 ```zark error
 void main() {
     const auto total = 1
-    println(total);
+    println("{total}");
 }
 ```
 
@@ -203,7 +203,7 @@ i64 f(i64 n) {
 }
 
 void main() {
-    println(f(1));
+    println("{f(1)}");
 }
 ```
 
@@ -254,13 +254,13 @@ void main() {
 ```zark run
 struct C {
     i64 n;
-    void inc() { this->n += 1; }
+    void inc() { n += 1; }
 }
 
 void main() {
     const auto c = C{ .n = 0 };
     c.inc();
-    println(c.n);
+    println("{c.n}");
 }
 ```
 

@@ -8,32 +8,32 @@ struct Text {
 
     i64 line_of(i64 off) {
         auto lo = 0;
-        auto hi = this->starts.len - 1;
+        auto hi = starts.len - 1;
         while (lo < hi) {
             const auto mid = (lo + hi + 1) / 2;
-            if (this->starts.get(mid) <= off) { lo = mid; } else { hi = mid - 1; }
+            if (starts.get(mid) <= off) { lo = mid; } else { hi = mid - 1; }
         }
         return lo;
     }
 
     i64 line_end(i64 line) {
-        if (line + 1 < this->starts.len) {
-            auto e = this->starts.get(line + 1) - 1;
-            if (e > this->starts.get(line) && this->text[e - 1] == '\r') { e -= 1; }
+        if (line + 1 < starts.len) {
+            auto e = starts.get(line + 1) - 1;
+            if (e > starts.get(line) && text[e - 1] == '\r') { e -= 1; }
             return e;
         }
-        return this->text.len;
+        return text.len;
     }
 
     i64 col_of(i64 off) {
-        const auto line = this->line_of(off);
-        return utf16_between(this->text, this->starts.get(line), off);
+        const auto line = this.line_of(off);
+        return utf16_between(text, starts.get(line), off);
     }
 
     i64 offset(i64 line, i64 col) {
         if (line < 0) { return 0; }
-        if (line >= this->starts.len) { return this->text.len; }
-        return offset_of_utf16(this->text, this->starts.get(line), this->line_end(line), col);
+        if (line >= starts.len) { return text.len; }
+        return offset_of_utf16(text, starts.get(line), this.line_end(line), col);
     }
 }
 

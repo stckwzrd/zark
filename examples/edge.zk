@@ -1,18 +1,18 @@
 enum Dir { North, East, South, West;
     Dir turn() {
-        match *this {
-            .North => return .East;
-            .East => return .South;
-            .South => return .West;
-            _ => return .North;
+        match (*this) {
+            Dir::North => return Dir::East;
+            Dir::East => return Dir::South;
+            Dir::South => return Dir::West;
+            _ => return Dir::North;
         }
-        return .North;
+        return Dir::North;
     }
 }
 
 struct Stack<T> { List<T> items;
-    !void push(T v) { this->items.push(v)?; }
-    !T pop() { return this->items.pop(); }
+    !void push(T v) { items.push(v)?; }
+    !T pop() { return items.pop(); }
 }
 
 !void main() {
@@ -36,7 +36,7 @@ struct Stack<T> { List<T> items;
     st.push("b")?;
     println("pop: {st.pop()?} {st.pop()?}");
     const auto empty = st.pop() catch |e| { println("  empty -> {e}"); "none"; };
-    println(empty);
+    println("{empty}");
 
     const str[] words = ["zig", "zark", "c++"];
     for (auto w : words) { print("{w}:{w.len} "); }
@@ -44,5 +44,5 @@ struct Stack<T> { List<T> items;
     const auto hex = 0xff + 0b101;
     println("hex+bin = {hex}, args = {arg_count()}, first = {arg(0)}");
     const auto raw = "braces: {{ literal }}";
-    println(raw);
+    println("{raw}");
 }

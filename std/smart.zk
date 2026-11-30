@@ -14,18 +14,18 @@ owned struct Box<T> {
         return Self{ .ptr = p, .a = a, .cleanup = cleanup };
     }
 
-    T* get() borrows { return this->ptr; }
+    T* get() borrows { return ptr; }
 
     T take() move {
-        const auto p = this->ptr;
+        const auto p = ptr;
         const auto value = move_out(p);
-        this->a.destroy(p);
+        a.destroy(p);
         return value;
     }
 
     void deinit() move {
-        if (this->cleanup != null) { this->cleanup(this->ptr); }
-        this->a.destroy(this->ptr);
+        if (cleanup != null) { this.cleanup(ptr); }
+        a.destroy(ptr);
     }
 }
 
@@ -55,21 +55,21 @@ owned struct Rc<T> {
     }
 
     Self clone() {
-        assert(this->block.refs > 0 && this->block.refs < 9223372036854775807);
-        this->block.refs += 1;
-        return Self{ .block = this->block };
+        assert(block.refs > 0 && block.refs < 9223372036854775807);
+        block.refs += 1;
+        return Self{ .block = block };
     }
 
-    T* get() borrows { return &this->block.value; }
+    T* get() borrows { return &block.value; }
 
     Weak<T> downgrade() {
-        assert(this->block.weak > 0 && this->block.weak < 9223372036854775807);
-        this->block.weak += 1;
-        return Weak<T>{ .block = this->block };
+        assert(block.weak > 0 && block.weak < 9223372036854775807);
+        block.weak += 1;
+        return Weak<T>{ .block = block };
     }
 
     void deinit() move {
-        const auto p = this->block;
+        const auto p = block;
         p.refs -= 1;
         if (p.refs == 0) {
             if (p.cleanup != null) { p.cleanup(&p.value); }
@@ -84,13 +84,13 @@ owned struct Weak<T> {
     RcBlock<T>* block;
 
     Self clone() {
-        assert(this->block.weak > 0 && this->block.weak < 9223372036854775807);
-        this->block.weak += 1;
-        return Self{ .block = this->block };
+        assert(block.weak > 0 && block.weak < 9223372036854775807);
+        block.weak += 1;
+        return Self{ .block = block };
     }
 
     ?Rc<T> upgrade() {
-        const auto p = this->block;
+        const auto p = block;
         if (p.refs == 0) { return null; }
         assert(p.refs > 0 && p.refs < 9223372036854775807);
         p.refs += 1;
@@ -98,7 +98,7 @@ owned struct Weak<T> {
     }
 
     void deinit() move {
-        const auto p = this->block;
+        const auto p = block;
         p.weak -= 1;
         if (p.weak == 0) { const auto a = p.a; a.destroy(p); }
     }

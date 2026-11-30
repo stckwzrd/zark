@@ -5,15 +5,15 @@ union U { i64 A; bool B; }
 
 void by_enum(Color c) {
     auto g = mk();
-    match c {
-        .Red => g.rel();
-        .Green => g.rel();
+    match (c) {
+        Color::Red => g.rel();
+        Color::Green => g.rel();
     }
 }
 
 void by_int(i64 n) {
     auto g = mk();
-    match n {
+    match (n) {
         1 => g.rel();
         _ => g.rel();
     }
@@ -21,7 +21,7 @@ void by_int(i64 n) {
 
 void by_bool(bool b) {
     auto g = mk();
-    match b {
+    match (b) {
         true => g.rel();
         false => g.rel();
     }
@@ -29,15 +29,15 @@ void by_bool(bool b) {
 
 void by_union(U u) {
     auto g = mk();
-    match u {
-        .A(x) => { g.rel(); }
-        .B(y) => { g.rel(); }
+    match (u) {
+        U::A(x) => { g.rel(); }
+        U::B(y) => { g.rel(); }
     }
 }
 
 i64 by_value(bool b) {
     auto g = mk();
-    const auto v = match b {
+    const auto v = match (b) {
         true => { g.rel(); 1 }
         false => { g.rel(); 2 }
     };
@@ -45,9 +45,9 @@ i64 by_value(bool b) {
 }
 
 i64 color_value(Color c) {
-    match c {
-        .Red => return 10;
-        .Green => return 20;
+    match (c) {
+        Color::Red => return 10;
+        Color::Green => return 20;
     }
 }
 
@@ -73,7 +73,7 @@ i64 color_value(Color c) {
             l.push(j)?;
         }
     }
-    println(total, l.len);
+    println("{total} {l.len}");
 }
 
 void drop(move i64* p) { }
@@ -95,11 +95,11 @@ void and_rhs_consumes() {
 }
 
 !void main() {
-    by_enum(.Red);
+    by_enum(Color::Red);
     by_int(1);
     by_bool(true);
-    by_union(.A(1));
-    println(by_value(true), color_value(.Green));
+    by_union(U::A(1));
+    println("{by_value(true)} {color_value(Color::Green)}");
     nested_loops()?;
     reinit_in_both_arms();
     and_rhs_consumes();

@@ -28,7 +28,7 @@ import "shapes.zk";
 
 void main() {
     const auto r = Rect{ .w = 3, .h = 4 };
-    println(area(r), SIDES);
+    println("{area(r)} {SIDES}");
 }
 ```
 
@@ -50,7 +50,7 @@ If the names from a file might collide with yours, import it with an alias. Then
 struct Point {
     i64 x;
     i64 y;
-    i64 sum() { return this->x + this->y; }
+    i64 sum() { return x + y; }
 }
 
 enum Axis { X, Y }
@@ -71,14 +71,14 @@ import "geometry.zk" as geo;
 
 void main() {
     const auto p = geo::Point{ .x = 3, .y = 4 };
-    println(geo::dist2(p), p.sum(), geo::ORIGIN_X);
-    const geo::Axis a = .Y;
-    const auto b = geo::Axis.X;
-    println(a, b);
-    const geo::Hit h = .Yes(5);
-    println(h);
+    println("{geo::dist2(p)} {p.sum()} {geo::ORIGIN_X}");
+    const geo::Axis a = geo::Axis::Y;
+    const auto b = geo::Axis::X;
+    println("{a} {b}");
+    const geo::Hit h = geo::Hit::Yes(5);
+    println("{h}");
     const geo::Coord c = 7;
-    println(c);
+    println("{c}");
 }
 ```
 
@@ -100,7 +100,7 @@ i64 tool() { return 1; }
 import "util.zk" as a;
 import "util.zk" as b;
 
-void main() { println(a::tool() + b::tool()); }
+void main() { println("{a::tool() + b::tool()}"); }
 ```
 
 This is what lets a library import `std/thread` as `thread` while your program imports it as `t`. Two rules remain: a name belongs to one file, and a file imported with a name somewhere cannot also be imported plainly (without `as`).
@@ -123,8 +123,8 @@ i64 helper() { return base_val() + 1; }
 import "lib/util.zk" as u;
 
 void main() {
-    println(u::helper());
-    println(base_val());
+    println("{u::helper()}");
+    println("{base_val()}");
 }
 ```
 
@@ -163,7 +163,7 @@ import "one.zk";
 import "two.zk";
 
 void main() {
-    println(helper());
+    println("{helper()}");
 }
 ```
 
@@ -209,7 +209,7 @@ i64 never_called() {
 import "maybe.zk";
 
 void main() {
-    println(used());
+    println("{used()}");
 }
 ```
 

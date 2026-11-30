@@ -129,11 +129,11 @@ test "for over a resource element is a non-owning copy" {
 union MaybeList { List<i64> xs; i64 n; }
 
 test "match on a resource union takes it over" {
-    const MaybeList m = .xs(List<i64>::init(c_allocator()));
+    const MaybeList m = MaybeList::xs(List<i64>::init(c_allocator()));
     auto got = 0;
     match (m) {
-        .xs(v) => { v.push(5)?; got = v.len; v.deinit(); },
-        .n => {},
+        MaybeList::xs(v) => { v.push(5)?; got = v.len; v.deinit(); },
+        MaybeList::n => {},
     }
     assert(got == 1);
 }
@@ -142,21 +142,21 @@ test "match on a for element is a non-owning view" {
     const auto a = c_allocator();
     auto inner = List<i64>::init(a);
     inner.push(3)?;
-    const MaybeList m = .xs(inner);
+    const MaybeList m = MaybeList::xs(inner);
     auto l = List<MaybeList>::init(a);
     l.push(m)?;
     auto total = 0;
     for (auto x : l) {
         match (x) {
-            .xs(v) => { total += v.len; },
-            .n => {},
+            MaybeList::xs(v) => { total += v.len; },
+            MaybeList::n => {},
         }
     }
     assert(total == 1);
     const auto e = move_out(&l.items[0]);
     match (e) {
-        .xs(v) => { v.deinit(); },
-        .n => {},
+        MaybeList::xs(v) => { v.deinit(); },
+        MaybeList::n => {},
     }
     l.deinit();
 }
@@ -175,7 +175,7 @@ test "orelse and catch take a resource over" {
     w.deinit();
 }
 
-struct Owned { List<i64> l; void deinit() move { this->l.deinit(); } }
+struct Owned { List<i64> l; void deinit() move { l.deinit(); } }
 
 test "a move method may consume a resource field of the receiver" {
     auto o = Owned{ .l = List<i64>::init(c_allocator()) };

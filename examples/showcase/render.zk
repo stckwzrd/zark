@@ -21,20 +21,20 @@ Vec3 sky(Ray r) {
 
 Vec3 shade(Scene* sc, Ray r, i64 depth) {
     const auto hit = sc.closest(r) orelse return sky(r);
-    match hit.mat {
-        .Emissive(c) => return c;
-        .Mirror(c) => {
+    match (hit.mat) {
+        Material::Emissive(c) => return c;
+        Material::Mirror(c) => {
             if (depth >= 3) { return c * 0.2; }
             const auto bounce = Ray{ .origin = hit.point, .dir = r.dir.reflect(hit.normal) };
             return shade(sc, bounce, depth + 1).mul(c);
         }
-        .Diffuse(c) => {
+        Material::Diffuse(c) => {
             const auto to_light = sc.light - hit.point;
             const auto dist = to_light.length();
             const auto dir = to_light * (1.0 / dist);
             auto lit = clamp(hit.normal.dot(dir), 0.0, 1.0);
             const auto blocker = sc.closest(Ray{ .origin = hit.point, .dir = dir });
-            if (blocker is .Some && (blocker orelse hit).t < dist) { lit = 0.0; }
+            if (blocker is Option::Some && (blocker orelse hit).t < dist) { lit = 0.0; }
             return c * (0.12 + 0.88 * lit);
         }
     }
@@ -87,7 +87,7 @@ u64 checksum(Grid<Vec3>* img) {
             const auto c = img.get(x, y);
             const auto lum = 0.299 * c.x() + 0.587 * c.y() + 0.114 * c.z();
             const auto idx = clamp((lum * 9.99) as i64, 0, 9);
-            out.put(ramp[idx..idx + 1])?;
+            out.put("{ramp[idx..idx + 1]}")?;
         }
         out.put("\n")?;
     }
