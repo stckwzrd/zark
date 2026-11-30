@@ -57,6 +57,14 @@ struct Block { str label; List<Ins*> ins; }
 
 !void ins_text(List<u8>* w, Ins* x) {
     const auto op = x.op;
+    if (op == "label") {
+        sprint(w, "{x.dest}:\n")?;
+        return;
+    }
+    if (op == "loc") {
+        sprint(w, "  ;@L {x.n}\n")?;
+        return;
+    }
     if (x.dest.len > 0) { sprint(w, "  {x.dest} = ")?; } else { w.append("  ")?; }
     if (op == "load") {
         w.append("load ")?;

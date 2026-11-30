@@ -26,7 +26,9 @@ struct ZipState {
     at_line = s.line;
     at_off = s.off;
     if (dbg && s.k != SK::Block && s.line != last_line && !terminated) {
-        sprint(this.rawtext()?, "  ;@L {s.line}\n")?;
+        const auto lx = this.mk_ins("loc", "")?;
+        lx.n = s.line;
+        code.push(lx)?;
         last_line = s.line;
     }
     this.gen_stmt_at(s)?;

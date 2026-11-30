@@ -939,6 +939,13 @@ struct Native {
                     eprintln("native: cannot parse in {name}: {ln}");
                     return e;
                 };
+            } else if (ins.op == "label") {
+                blocks.push(Block{ .label = ins.dest, .ins = List<Ins*>::init(a) })?;
+                continue;
+            } else if (ins.op == "loc") {
+                cur_line = ins.n;
+                if (fn_line == 0) { fn_line = cur_line; }
+                continue;
             } else {
                 if (ins.args.a.alloc_fn == null) { ins.args = List<Arg>::init(a); }
                 if (ins.phis.a.alloc_fn == null) { ins.phis = List<PhiIn>::init(a); }
