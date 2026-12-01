@@ -1,5 +1,17 @@
 import "std/fs" as fs;
 import "std/path" as path;
+import "std/builtin" as builtin;
+
+test "read_file reads a file that reports no size" {
+    comptime if (builtin::is_linux) {
+        auto dbg = DebugAllocator::init();
+        const auto a = dbg.allocator();
+        const auto t = read_file(a, "/proc/self/status")?;
+        assert(str_starts_with(t, "Name:") && t[t.len - 1] == '\n');
+        a.free(t);
+        dbg.deinit()?;
+    }
+}
 
 test "path strings" {
     assert(path::ext("a/b.tar.gz") == ".gz");

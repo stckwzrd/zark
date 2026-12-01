@@ -21,7 +21,7 @@ No separate starting compiler is needed. The repository contains a "seed" (`boot
 ## Building the compiler
 
 ```sh
-git clone https://github.com/stckwzrd/zark.git
+git clone https://github.com/zark-lang/zark.git
 cd zark
 ./bootstrap.sh
 ```

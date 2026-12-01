@@ -1,0 +1,38 @@
+import "std/os" as os;
+
+struct Cpu { i64 cores; }
+struct Proc { i64 pid; str name; }
+
+i64 run(i64 x) { return x * 2; }
+str env(str name) { return "mine"; }
+i64 min(i64 a, i64 b) { if (a < b) { return a * 10; } return b * 10; }
+
+const auto A = 2;
+const auto B = 4;
+
+void take_i32(i32 x) { println("i32 {x}"); }
+void take_u8(u8 x) { println("u8 {x}"); }
+void take_u32(u32 x) { println("u32 {x}"); }
+
+!void main() {
+    const auto c = Cpu{ .cores = 8 };
+    const auto p = Proc{ .pid = 1, .name = "init" };
+    println("{c.cores} {p.pid} {p.name} {run(21)} {env("X")} {min(3, 4)}");
+    println("{os::env_or("ZARK_SHADOW_TEST_UNSET", "prelude env")}");
+    auto xs = List<i64>::init(c_allocator());
+    defer xs.deinit();
+    for (auto i : 0..5) { xs.push(5 - i)?; }
+    xs.truncate(3);
+    xs.sort();
+    println("{xs.slice()}");
+
+    const auto flags = A | B;
+    take_i32(flags);
+    take_u32(flags | 1);
+    const auto ch = 'z';
+    take_u8(ch);
+    const auto big = flags * 1000;
+    auto wide = big;
+    wide += 1;
+    println("{wide}");
+}

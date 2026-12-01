@@ -58,7 +58,7 @@ What you get:
 - an `extern` variable becomes a function `name_ptr()` that returns its address, a struct with bitfields gets `get_f()` and `set_f(v)` for each bitfield, and a struct aligned above 8 becomes an `align(N) struct` (see [variables, bitfields and alignment](#c-variables-bitfields-and-alignment));
 - a field or parameter named like a Zark keyword gets a trailing `_` (`type` becomes `type_`).
 
-The header is looked up next to the importing file, then in the `-I` directories, then in the system include path, and it sees the same `-D` and `-I` flags as the C sources. The result is cached in `.zark-cache/cbind/` and rebuilt when the header, anything it includes, the flags, the clang version or the Zark compiler change.
+The header is looked up next to the importing file, then in the `-I` directories, then in the system include path, and it sees the same `-D` and `-I` flags as the C sources. What gets bound: the header itself, every header outside the system include path, the headers a system header includes in quotes (`zlib.h` includes `"zconf.h"`, so `z::MAX_WBITS` is there), and, when the header is your own, the system headers it includes directly. A wrapper `app.h` with `#include <SDL2/SDL.h>` and `#include <GL/gl.h>` therefore binds both libraries into one namespace, so their types are shared. Headers of the C and C++ standard libraries and POSIX are never bound this way. The result is cached in `.zark-cache/cbind/` and rebuilt when the header, anything it includes, the flags, the clang version or the Zark compiler change.
 
 Some C constructs have no Zark equivalent yet and are skipped: `long double`, `_Complex`, `_Atomic`, `__int128`, SIMD vector types, function-like macros, thread-local, `static` and `volatile` variables, bitfields inside unions, and structs passed by value through function pointer types. `import` skips them silently; `zark cbind` lists them.
 
@@ -337,7 +337,7 @@ void main() {
 
 The libc functions that are often needed are already declared in the prelude (`printf`, `malloc`, `calloc`, `free`, `exit`, `memcpy`, `memset`, `strlen`, `sqrt`, `sin`, `cos`, `pow`, `floor`, `fopen`, `fork` and so on). You can simply call them, and declaring them again is not required.
 
-> **Gotcha:** if you declare an `extern` with a name that is already taken by a **Zark function** from the prelude (`abs`, `min`, `max`, `sort`), you get the error "duplicate function". Choose another approach, or import the C version into a wrapper with a different name.
+> An `extern` with the name of a Zark function from the prelude (`abs`, `min`, `max`, `sort`) hides the prelude's function in your files, like any declaration of yours.
 
 ## Strings at the boundary
 

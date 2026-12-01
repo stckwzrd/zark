@@ -78,7 +78,7 @@ fuzz_own() {
 }
 
 edge() {
-  for n in ints memory nan move move_resource parse_types zero_init async_result async_join closure_capture borrow borrow_elem comptime mulcheck iterate fn_struct threads flow flow2 alias_comptime narrow_div async_names async_basic async_try async_flow async_borrows async_infer async_cancel fwd_types resource_index module_field; do check edge_$n $ZARK run tests/edge/$n.zk $FLAGS; done
+  for n in ints memory nan move move_resource parse_types zero_init async_result async_join closure_capture borrow borrow_elem comptime mulcheck iterate fn_struct threads flow flow2 alias_comptime narrow_div async_names async_basic async_try async_flow async_borrows async_infer async_cancel fwd_types resource_index module_field shadow_prelude; do check edge_$n $ZARK run tests/edge/$n.zk $FLAGS; done
 }
 
 panics() {

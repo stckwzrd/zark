@@ -17,6 +17,18 @@ test "split, fields and lines" {
     assert(n == 4);
 }
 
+test "string iterators in a for loop" {
+    str[4] want = ["a", "b", "", "c"];
+    for (auto [i, p] : str_split("a,b,,c", ",")) { assert(p == want[i]); }
+    auto n = 0;
+    for (auto w : str_fields("  hello   big\tworld \n")) { n += w.len; }
+    assert(n == 13);
+    str[4] lw = ["one", "two", "", "three"];
+    for (auto [i, l] : str_lines("one\r\ntwo\n\nthree\n")) { assert(l == lw[i]); }
+    u32[2] cw = [0x61, 0x436];
+    for (auto [i, c] : utf8_runes("aж")) { assert(c == cw[i]); }
+}
+
 test "building strings has no leaks" {
     auto dbg = DebugAllocator::init();
     const auto a = dbg.allocator();

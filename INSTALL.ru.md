@@ -3,7 +3,7 @@
 Zark собирается из исходников одной командой. В репозитории лежит seed для бутстрапа (LLVM IR самого компилятора), поэтому нужен только clang.
 
 ```
-git clone https://github.com/stckwzrd/zark.git
+git clone https://github.com/zark-lang/zark.git
 cd zark
 sh scripts/install-deps.sh
 ./bootstrap.sh
@@ -65,7 +65,7 @@ Windows без WSL не поддерживается: рантайм испол�
 ```
 sudo apt-get update
 sudo apt-get install -y clang binutils diffutils gzip make bash git python3
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 
@@ -73,7 +73,7 @@ git clone https://github.com/stckwzrd/zark.git && cd zark
 
 ```
 sudo dnf install -y clang binutils diffutils gzip make bash git python3 glibc-devel
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 
@@ -81,7 +81,7 @@ git clone https://github.com/stckwzrd/zark.git && cd zark
 
 ```
 sudo pacman -Syu --needed clang binutils diffutils gzip make bash git python glibc linux-api-headers
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 
@@ -89,7 +89,7 @@ git clone https://github.com/stckwzrd/zark.git && cd zark
 
 ```
 sudo zypper install -y clang binutils diffutils gzip make bash git python3 glibc-devel
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 
@@ -97,7 +97,7 @@ git clone https://github.com/stckwzrd/zark.git && cd zark
 
 ```
 sudo apk add clang gcc binutils musl-dev diffutils gzip make bash git python3
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 
@@ -107,7 +107,7 @@ git clone https://github.com/stckwzrd/zark.git && cd zark
 
 ```
 sudo xbps-install -Sy clang binutils diffutils gzip make bash git python3
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 
@@ -123,7 +123,7 @@ git clone https://github.com/stckwzrd/zark.git && cd zark
 
 ```
 xcode-select --install
-git clone https://github.com/stckwzrd/zark.git && cd zark
+git clone https://github.com/zark-lang/zark.git && cd zark
 ./bootstrap.sh && ./install.sh
 ```
 

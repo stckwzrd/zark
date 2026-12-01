@@ -7,6 +7,34 @@ and the standard library may still change before the release.
 
 ## [Unreleased]
 
+Fixes found by writing small real programs against SQLite, zlib, libcurl, raylib and Dear ImGui with SDL.
+
+### Changed
+- A function, struct, constant or type alias of your program hides a prelude declaration of the
+  same name (`run`, `min`, `env`, `struct Proc`); the prelude and the std modules keep theirs.
+  `Fmt`, `Writer`, `Option`, `Poll`, `Context` and `__` names cannot be hidden.
+- `const auto x = <constant integer expression>;` inside a function is an untyped constant like a
+  top-level one, so `const auto flags = c::A | c::B;` passes to an `i32` parameter.
+- C and C++ imports bind a system header that a bound header includes in quotes (`zconf.h` from
+  `zlib.h`) and the system headers that your own wrapper header includes directly, so SDL and
+  OpenGL can share one namespace. The C and C++ standard libraries and POSIX are never bound this way.
+- Macros that expand to a compound literal of numbers (`RAYWHITE`) and float constants with an
+  `f` suffix (`PI`) are bound.
+- `zark cbind` inside a project uses the include directories, defines, `std` and `by_value` of
+  `zark.toml`, and knows `--help`.
+- A git dependency's `std` key is applied, and the C sources of dependencies compile without
+  warnings.
+- `str_split`, `str_fields`, `str_lines` and `utf8_runes` work in `for` loops.
+
+### Fixed
+- `read_file` returned an empty string for files that report no size (`/proc`, `/sys`, pipes).
+- `Allocator.grow` to a smaller size copied past the new buffer.
+- The C++ binder hung on `typedef enum E {...} E;` and skipped a struct declared ahead inside
+  `extern "C"` (both in SDL2).
+- Every error shows its source line, module names print with `::`, and calling a field, storing
+  a local's address and using a module name like a variable say what to do.
+- `zark new` names the program after the project.
+
 ## [0.6.0-pre.2] - 2026-11-30
 
 One way to write each thing. The old spellings are compile errors that say what to write.

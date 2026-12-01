@@ -21,7 +21,7 @@ Zark распространяется как исходный код: компи
 ## Сборка компилятора
 
 ```sh
-git clone https://github.com/stckwzrd/zark.git
+git clone https://github.com/zark-lang/zark.git
 cd zark
 ./bootstrap.sh
 ```

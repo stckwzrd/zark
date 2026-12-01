@@ -144,10 +144,6 @@ In a nested block you can shadow, in the same one you cannot.
 
 `const auto max = 5;` makes the call `max(1, 2)` impossible in that block.
 
-### The names from the prelude are taken
-
-You cannot declare functions `max`, `min`, `abs`, `sort`, `swap`, `run`, `env`, `arg`, `cstr`: "duplicate function". Choose other names.
-
 
 
 ### A global array requires an initializer

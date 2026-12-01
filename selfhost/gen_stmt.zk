@@ -66,7 +66,9 @@ struct ZipState {
             if (ty.k == TK::Null) { this.err(s.line); eprintln("cannot infer type of '{s.name}' from null; add a type"); return error.CompileFailed };
             const auto slot = this.alloca(ty, s.name)?;
             if (has_val) { this.store(val, slot)?; } else { this.zero_fill(ty, slot)?; }
-            this.declare_var(s.name, Var{ .ptr = slot, .ty = ty, .mutable = s.mutable }, s.line)?;
+            Expr* cexpr = null;
+            if (s.ty == null && !s.mutable && has_val && ty.k == TK::Int && this.untyped_int(s.e)) { cexpr = s.e; }
+            this.declare_var(s.name, Var{ .ptr = slot, .ty = ty, .mutable = s.mutable, .cexpr = cexpr }, s.line)?;
             if (has_val) {
                 this.set_origin(slot, s.name, s.e, s.line)?;
                 if (s.e.k != EK::StructLit) {

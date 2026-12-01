@@ -7,7 +7,7 @@ description: All the functions and types of the Zark prelude: output, strings, n
 
 The standard library is a single file, `std/std.zk`, written in Zark itself. It is attached to every program **automatically** (the prelude). Nothing needs to be imported.
 
-The names from the prelude share a namespace with yours: you cannot declare your own function named `min`, `max`, `abs`, `sort`, `swap`, `run`, `env`, `cstr`, `arg` and so on; you will get the error "duplicate function".
+The names from the prelude share a namespace with yours. Your own declaration wins: a function `run` or `min`, or a `struct Proc` in your program hides the prelude's in your files, while the prelude and the std modules keep using their own. Only the names the compiler relies on (`Fmt`, `Writer`, `Option`, `Poll`, `Context` and names starting with `__`) cannot be reused.
 
 Names with the prefix `__` (`__find`, `__qsort`) are internal. Do not call them.
 
@@ -307,9 +307,9 @@ All of these return slices of the input or take an `Allocator` for a new string.
 
 | Function | What it does |
 |---|---|
-| `str_split(s, sep)` | an iterator: `auto it = str_split(s, ","); while (it.next()) { it.part }` |
+| `str_split(s, sep)` | an iterator: `for (auto part : str_split(s, ",")) { ... }` |
 | `str_fields(s)` | the same over runs of whitespace |
-| `str_lines(s)` | lines without `\n` / `\r\n`: `while (it.next()) { it.line }` |
+| `str_lines(s)` | lines without `\n` / `\r\n`: `for (auto line : str_lines(s)) { ... }` |
 | `!List<str> str_split_all(a, s, sep)` | all the parts at once |
 | `!str str_join(a, str[] parts, sep)`, `str_concat(a, parts)` | joining |
 | `!str str_replace(a, s, from, to)` | replaces every occurrence |
@@ -319,15 +319,14 @@ All of these return slices of the input or take an `Allocator` for a new string.
 | `str_eq_ignore_case`, `str_cmp`, `str_less` | comparing (`str_less` fits `sort_by`) |
 | `is_space`, `is_lower`, `to_lower(c)`, `to_upper(c)` | characters |
 
-UTF-8: `utf8_len(s)` counts code points, `utf8_valid(s)`, `utf8_decode(s, i)` gives a `Rune{ code, size }`, `utf8_encode(buf, cp)`, and `utf8_runes(s)` iterates (`it.code`, `it.at`).
+UTF-8: `utf8_len(s)` counts code points, `utf8_valid(s)`, `utf8_decode(s, i)` gives a `Rune{ code, size }`, `utf8_encode(buf, cp)`, and `for (auto c : utf8_runes(s))` iterates over code points (the iterator also has `it.at`, the byte offset).
 
 ```zark run
 !void main() {
     const auto a = c_allocator();
-    auto it = str_split("name=Zark;year=2026", ";");
-    while (it.next()) {
-        const auto eq = str_find_byte(it.part, '=');
-        println("{it.part[0..eq]} -> {it.part[eq + 1..]}");
+    for (auto part : str_split("name=Zark;year=2026", ";")) {
+        const auto eq = str_find_byte(part, '=');
+        println("{part[0..eq]} -> {part[eq + 1..]}");
     }
     println("{str_replace(a, "a-b-c", "-", " + ")?} {utf8_len("привет")}");
 }

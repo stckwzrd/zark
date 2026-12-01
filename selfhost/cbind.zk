@@ -17,6 +17,21 @@ struct CLex {
     List<str> deps;
     List<str> from;
     str header;
+    Map<bool> relset;
+}
+
+/// a header of the C or C++ standard library or of POSIX: never bound just because a
+/// library header next to it, or the user's own wrapper, includes it
+bool cb_libc_header(str file) {
+    const auto base = path::base(file);
+    if (str_find_byte(base, '.') < 0) { return true; }
+    for (auto d : ["/sys/", "/bits/", "/gnu/", "/asm/", "/asm-generic/", "/linux/", "/netinet/", "/arpa/", "/net/"]) {
+        if (str_contains(file, d)) { return true; }
+    }
+    for (auto h : ["assert.h", "complex.h", "ctype.h", "errno.h", "fenv.h", "float.h", "inttypes.h", "iso646.h", "limits.h", "locale.h", "math.h", "setjmp.h", "signal.h", "stdalign.h", "stdarg.h", "stdatomic.h", "stdbit.h", "stdbool.h", "stdckdint.h", "stddef.h", "stdint.h", "stdio.h", "stdlib.h", "stdnoreturn.h", "string.h", "tgmath.h", "threads.h", "time.h", "uchar.h", "wchar.h", "wctype.h", "unistd.h", "fcntl.h", "pthread.h", "sched.h", "semaphore.h", "dirent.h", "dlfcn.h", "poll.h", "strings.h", "termios.h", "features.h", "alloca.h", "endian.h", "malloc.h", "memory.h", "stdc-predef.h", "byteswap.h", "netdb.h", "pwd.h", "grp.h", "syslog.h", "utime.h", "spawn.h", "glob.h", "fnmatch.h", "libgen.h", "langinfo.h", "iconv.h", "search.h", "wordexp.h", "regex.h", "ucontext.h", "utmp.h", "getopt.h", "err.h", "link.h", "elf.h", "values.h", "xlocale.h", "ifaddrs.h", "mntent.h", "paths.h", "resolv.h", "shadow.h", "sgtty.h", "stdio_ext.h", "sysexits.h", "termio.h", "ulimit.h", "unwind.h", "mm_malloc.h", "immintrin.h", "xmmintrin.h", "emmintrin.h", "arm_neon.h", "intrin.h", "x86intrin.h", "cpuid.h", "TargetConditionals.h", "Availability.h", "AvailabilityMacros.h"]) {
+        if (base == h) { return true; }
+    }
+    return false;
 }
 
 bool cb_ident_char(u8 c) { return is_alnum(c) || c == '_' || c == '$'; }
@@ -56,6 +71,7 @@ struct CLexer {
     i64 pack;
     List<i64> packs;
     Map<bool> seen;
+    bool quoted;
     CLex out;
 
     !void marker(str line) {
@@ -73,8 +89,12 @@ struct CLexer {
         j = min(j, line.len);
         const auto file = cb_unquote(a, line[start..j])?;
         auto sys = false;
+        auto enter = false;
         auto it = str_fields(line[min(j + 1, line.len)..]);
-        while (it.next()) { if (it.part == "3") { sys = true; } }
+        while (it.next()) {
+            if (it.part == "3") { sys = true; }
+            if (it.part == "1") { enter = true; }
+        }
         const auto prev = this.file;
         this.file = file;
         const auto was_stub = in_stub;
@@ -92,8 +112,14 @@ struct CLexer {
             out.deps.push(file)?;
             out.from.push(prev)?;
         }
+        if (out.relset.a.alloc_fn == null) { out.relset = Map<bool>::init(a); }
+        if (enter && sys && file != out.header && !cb_libc_header(file)) {
+            const auto wrapper = prev == out.header && !hsys;
+            if (wrapper || (rel && quoted)) { out.relset.put(file, true)?; }
+        }
+        if (enter) { quoted = false; }
         const auto top = hsys && str_find(name, "/") < 0;
-        rel = file == out.header || !sys || (!top && path::dir(file) == path::dir(out.header));
+        rel = file == out.header || !sys || out.relset.has(file) || (!top && path::dir(file) == path::dir(out.header));
     }
 
     !void define(str rest, bool undef) {
@@ -131,6 +157,10 @@ struct CLexer {
         const auto s = str_trim_start(line);
         if (s.len > 0 && is_digit(s[0])) {
             this.marker(s)?;
+        } else if (str_starts_with(s, "include") || str_starts_with(s, "import ")) {
+            const auto q = str_find_byte(s, '"');
+            const auto lt = str_find_byte(s, '<');
+            quoted = q >= 0 && (lt < 0 || q < lt);
         } else if (str_starts_with(s, "define ")) {
             this.define(str_trim_start(s[7..]), false)?;
         } else if (str_starts_with(s, "undef ")) {
@@ -571,6 +601,13 @@ bool cb_fits(CVal x, i64 width, bool signed) {
     }
     b.push('"')?;
     return b.slice();
+}
+
+/// a C floating literal as Zark writes it (`0.5f` is `0.5`), or "" when it is not one
+str cb_float_text(str s) {
+    if (cb_zfloat(s)) { return s; }
+    if (s.len > 1 && (s[s.len - 1] == 'f' || s[s.len - 1] == 'F') && cb_zfloat(s[0..s.len - 1])) { return s[0..s.len - 1]; }
+    return "";
 }
 
 bool cb_zfloat(str s) {
@@ -1506,6 +1543,7 @@ struct CParser {
             d.reason = "";
             return;
         }
+        if (this.literal_value(d, ts.slice())?) { return; }
         auto i = 0;
         auto j = ts.len;
         while (j - i >= 2 && ts.get(i).text == "(" && ts.get(j - 1).text == ")") {
@@ -1517,8 +1555,8 @@ struct CParser {
             sign = "-";
             i += 1;
         }
-        const auto f = ts.get(i).text;
-        if (j - i == 1 && ts.get(i).k == CTK::Num && cb_zfloat(f)) {
+        const auto f = cb_float_text(ts.get(i).text);
+        if (j - i == 1 && ts.get(i).k == CTK::Num && f.len > 0) {
             auto b = List<u8>::init(a);
             sprint(&b, "{sign}{f}")?;
             d.body = b.slice();
@@ -1540,6 +1578,61 @@ struct CParser {
         d.body = cb_num(a, v)?;
         if (cb_big(v)) { d.ty = this.int_ty(64, false)?; }
         d.reason = "";
+    }
+
+    /// `(T){ 1, 2, 3 }` with a struct T of numbers, like raylib's `RAYWHITE`, becomes `T{ .a = 1, ... }`
+    !bool literal_value(CDecl* d, CTok[] all) {
+        auto ts = all;
+        if (ts.len > 0 && ts[0].k == CTK::Ident) {
+            const auto m = macs.get_or(ts[0].text, null);
+            if (m == null || !m.func_like) { return false; }
+            ts = ts[1..];
+        }
+        if (ts.len < 6 || ts[0].text != "(" || ts[1].k != CTK::Ident || ts[2].text != ")" || ts[3].text != "{{" || ts[ts.len - 1].text != "}") { return false; }
+        const auto t = typedefs.get_or(ts[1].text, null);
+        if (t == null || t.k != CK::Named || t.tag != 1) { return false; }
+        CDecl* rec = t.rec;
+        for (auto x : decls.slice()) { if (rec == null && x.k == CDK::Struct && x.complete && !x.is_union && x.name == t.name) { rec = x; } }
+        if (rec == null || rec.is_union) { return false; }
+        const auto fields = rec.fields.slice();
+        auto b = List<u8>::init(a);
+        sprint(&b, "{ts[1].text}{{ ")?;
+        auto k = 0;
+        auto at = 4;
+        while (at < ts.len - 1) {
+            auto end = at;
+            while (end < ts.len - 1 && ts[end].text != ",") { end += 1; }
+            if (k >= fields.len || end == at) { return false; }
+            const auto f = fields[k];
+            if (f.bits || (f.ty.k != CK::Int && f.ty.k != CK::Float) || keyword(f.name) != Tag::ident || f.name == "type" || cb_is_prim(f.name)) { return false; }
+            if (k > 0) { sprint(&b, ", ")?; }
+            sprint(&b, ".{f.name} = ")?;
+            auto part = List<CTok>::init(a);
+            part.append(ts[at..end])?;
+            if (part.len == 1 && part.get(0).k == CTK::Num && cb_float_text(part.get(0).text).len > 0) {
+                sprint(&b, "{cb_float_text(part.get(0).text)}")?;
+            } else {
+                part.push(CTok{ .k = CTK::Eof, .text = "" })?;
+                const auto toks = toks;
+                const auto pos = pos;
+                defer this.toks = toks;
+                defer this.pos = pos;
+                this.toks = part.slice();
+                this.pos = 0;
+                const auto v = this.eval_const() catch |e| {
+                    if (e != error.ParseFailed && e != error.OutOfRange) { return e; }
+                    return false;
+                };
+                if (!this.at_eof()) { return false; }
+                sprint(&b, "{cb_num(a, v)?}")?;
+            }
+            k += 1;
+            at = end + 1;
+        }
+        sprint(&b, " }")?;
+        d.body = b.slice();
+        d.reason = "";
+        return true;
     }
 
     !void macros() {
@@ -1786,10 +1879,12 @@ struct CEmit {
 
     CType* expand(CType* t) {
         auto x = t;
+        auto steps = 0;
         while (x.k == CK::Named && x.tag == 0 && cb_known(x.name).len == 0 && !typed.has(x.name)) {
             const auto n = typedefs.get_or(x.name, null);
-            if (n == null) { return x; }
+            if (n == null || steps > 64) { return x; }
             x = n;
+            steps += 1;
         }
         return x;
     }
@@ -3072,7 +3167,7 @@ str struct_line_name(str l) {
     sprint(&body, "#include \"{header}\"\n")?;
     write_file(stub, body.slice())?;
     auto argv = List<str>::init(a);
-    argv.append(["clang", "-E", "-dD", "-iquote", from_dir])?;
+    argv.append(["clang", "-E", "-dD", "-dI", "-iquote", from_dir])?;
     argv.append(flags)?;
     if (cross_parse_x86()) { argv.push("-D__x86_64__")?; }
     argv.append(["-x", "c", stub])?;
@@ -3125,36 +3220,48 @@ str struct_line_name(str l) {
     return CBind{ .zk = attach_members(a, e.out.slice())?, .inline_c = ic.slice(), .deps = lx.out.deps, .from = lx.out.from, .warnings = e.warnings };
 }
 
-!i32 cbind_main(Allocator a) {
+!i32 cbind_main(Allocator a, str[] project) {
     auto header = "";
     auto out_path = "";
     auto c_path = "";
     auto flags = List<str>::init(a);
     c_by_value = List<str>::init(a);
-    auto i = 2;
-    while (i < arg_count()) {
-        const auto x = arg(i);
-        if (x == "-o" && i + 1 < arg_count()) {
+    auto args = List<str>::init(a);
+    args.append(project)?;
+    for (auto k : 2..arg_count()) { args.push(arg(k))?; }
+    const auto usage = "usage: zark cbind <header.h> [compile flags] [-o out.zk] [--inline-c out.c] [--arch x86_64|aarch64] [--os linux|macos]\ninside a project the include directories, defines, std and by_value of zark.toml are added";
+    auto i = 0;
+    while (i < args.len) {
+        const auto x = args.get(i);
+        const auto has_next = i + 1 < args.len;
+        if (x == "--help" || x == "-h") {
+            println("{usage}");
+            return 0;
+        } else if (x == "-o" && has_next) {
             i += 1;
-            out_path = arg(i);
-        } else if (x == "--inline-c" && i + 1 < arg_count()) {
+            out_path = args.get(i);
+        } else if (x == "--inline-c" && has_next) {
             i += 1;
-            c_path = arg(i);
-        } else if ((x == "--arch" || x == "--os") && i + 1 < arg_count()) {
+            c_path = args.get(i);
+        } else if ((x == "--arch" || x == "--os") && has_next) {
             i += 1;
-            if (!set_target(x, arg(i))) { return 1; }
+            if (!set_target(x, args.get(i))) { return 1; }
         } else if (str_starts_with(x, "--by-value=")) {
             auto it = str_split(x[11..], ",");
             while (it.next()) { if (it.part.len > 0) { c_by_value.push(it.part)?; } }
-        } else if (pairs_next(x) && i + 1 < arg_count()) {
+        } else if (pairs_next(x) && has_next) {
             flags.push(x)?;
             i += 1;
-            flags.push(arg(i))?;
-        } else if (joins_next(x) && i + 1 < arg_count()) {
+            flags.push(args.get(i))?;
+        } else if (joins_next(x) && has_next) {
             i += 1;
-            flags.push(str_concat(a, [x, arg(i)])?)?;
+            flags.push(str_concat(a, [x, args.get(i)])?)?;
         } else if (is_compile_flag(x)) {
             flags.push(x)?;
+        } else if (x.len > 0 && x[0] == '-') {
+            eprintln("error: unknown option '{x}'");
+            eprintln("{usage}");
+            return 1;
         } else if (header.len == 0) {
             header = x;
         } else {
@@ -3164,7 +3271,7 @@ str struct_line_name(str l) {
         i += 1;
     }
     if (header.len == 0) {
-        eprintln("usage: zark cbind <header.h> [compile flags] [-o out.zk] [--inline-c out.c] [--arch x86_64|aarch64] [--os linux|macos]");
+        eprintln("{usage}");
         return 1;
     }
     if (cross_target()) { flags.push(target_flag())?; }
