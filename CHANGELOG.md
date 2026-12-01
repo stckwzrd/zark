@@ -7,6 +7,8 @@ and the standard library may still change before the release.
 
 ## [Unreleased]
 
+## [0.6.0-pre.3] - 2026-12-01
+
 Fixes found by writing small real programs against SQLite, zlib, libcurl, raylib and Dear ImGui with SDL.
 
 ### Changed

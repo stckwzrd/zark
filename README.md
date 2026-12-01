@@ -1,6 +1,6 @@
 # Zark
 
-> **Pre-release 0.6.0-pre.2.** Every construct now has one spelling (`::` for types and modules, `match (x)`, `null`, one-string prints) and the old forms are compile errors that say what to write; the release also adds a package manager (`zark.lock`) and many standard library modules. See [CHANGELOG.md](CHANGELOG.md). The checks and the standard library may still change before 0.6.0.
+> **Pre-release 0.6.0-pre.3.** Fixes found by writing real programs against SQLite, zlib, libcurl, raylib and Dear ImGui with SDL (see [zark-samples](https://github.com/zark-lang/zark-samples)): your own names hide prelude names, C headers bind their config headers and your wrapper headers, and the C++ binder handles SDL2. See [CHANGELOG.md](CHANGELOG.md). The checks and the standard library may still change before 0.6.0.
 
 **Self-hosted, with its own x86-64 backend.** The compiler is written in Zark (`selfhost/`) and builds itself (see [BOOTSTRAP.md](BOOTSTRAP.md)). Debug builds use our own machine-code generator and ELF writer, with no LLVM involved; `--release` uses LLVM -O2.
 
@@ -410,6 +410,7 @@ point or a failed test stops the build before `build/zark` is installed.
 - [x] **v0.5: own x86-64 backend + ELF writer** (default); the native-built compiler reaches its own fixed point. Next steps: [ROADMAP.md](ROADMAP.md)
 - [ ] **v0.6.0-pre: soundness release.** A resource element cannot be copied by a runtime index (#78) or moved/mutated out of a `for` (#58); `List.pop/remove_at/swap_remove/take/clear` are `invalidates`; `move_out` is the explicit escape; errors inside a generic name it. Both fixed points and the seed reproduce byte for byte.
 - [ ] **v0.6.0-pre.2: one way to write each thing.** One spelling per construct (old forms are errors), a typed sema layer, function bodies kept as instructions instead of IR text, `zark.lock` with `fetch`/`update`/`add`/`remove`, and new std modules (smart pointers, collections, streaming I/O, CSV, encodings, sync primitives, processes).
+- [ ] **v0.6.0-pre.3: real programs.** Samples against SQLite, zlib, libcurl, raylib and Dear ImGui with SDL; prelude names can be hidden, wrapper and config headers bind, the C++ binder handles SDL2, diagnostics show what to do.
 - [ ] `comptime` blocks, `inline for`
 - [x] passing structs by value across the C ABI (`extern`)
 - [ ] `@cImport` via libclang
