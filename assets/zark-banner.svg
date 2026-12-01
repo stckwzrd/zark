@@ -1,19 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Zark">
   <defs>
     <radialGradient id="glow">
-      <stop offset="0" stop-color="#2ee6c5" stop-opacity="0.28"/>
+      <stop offset="0" stop-color="#2ee6c5" stop-opacity="0.26"/>
       <stop offset="1" stop-color="#2ee6c5" stop-opacity="0"/>
     </radialGradient>
     <style>
-      .d { stroke-dasharray: 1 2; stroke-dashoffset: 1; animation: draw 0.55s ease-out forwards; }
-      .tile { opacity: 0; transform-box: fill-box; transform-origin: center; animation: pop 0.5s ease-out forwards; }
-      .glow { opacity: 0; animation: fade 1s ease-out 1s forwards, pulse 4s ease-in-out 2s infinite alternate; }
-      @keyframes draw { to { stroke-dashoffset: 0; } }
-      @keyframes pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: scale(1); } }
+      .d { stroke-dasharray: 1 2; stroke-dashoffset: 1; animation: draw 0.9s cubic-bezier(0.16, 1, 0.3, 1) var(--t) forwards; }
+      .s { animation-name: cut; animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.7, 0, 0.25, 1); }
+      .k { stroke: #d9fff7; stroke-dasharray: 0.1 2; stroke-dashoffset: 0.1; opacity: 0; animation: spark 0.5s cubic-bezier(0.7, 0, 0.25, 1) var(--t) both, sweep 7s linear var(--w) infinite; }
+      .tile { opacity: 0; transform-box: fill-box; transform-origin: center; animation: pop 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+      .glow { opacity: 0; animation: fade 1.4s ease-out 0.5s forwards, breathe 7s ease-in-out 3.5s infinite; }
+      @keyframes draw { from { stroke-dashoffset: 1; transform: translateY(5px); } to { stroke-dashoffset: 0; transform: translateY(0); } }
+      @keyframes cut { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+      @keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
       @keyframes fade { to { opacity: 0.6; } }
-      @keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
+      @keyframes spark { 0% { stroke-dashoffset: 0.1; opacity: 0; } 15% { opacity: 1; } 100% { stroke-dashoffset: -0.9; opacity: 0; } }
+      @keyframes sweep { 0% { stroke-dashoffset: 0.1; opacity: 0; } 2% { opacity: 1; } 12% { stroke-dashoffset: -0.85; opacity: 1; } 14% { stroke-dashoffset: -0.9; opacity: 0; } 100% { stroke-dashoffset: -0.9; opacity: 0; } }
+      @keyframes breathe { 0% { opacity: 0.6; } 8% { opacity: 1; } 40% { opacity: 0.6; } 100% { opacity: 0.6; } }
       @media (prefers-reduced-motion: reduce) {
-        .d, .tile, .glow { animation: none; stroke-dashoffset: 0; opacity: 1; transform: none; }
+        .d, .tile { animation: none; stroke-dashoffset: 0; opacity: 1; transform: none; }
+        .glow { animation: none; opacity: 0.6; }
+        .k { animation: none; opacity: 0; }
       }
     </style>
   </defs>
@@ -22,21 +29,23 @@
   <g transform="translate(240 40) scale(2)" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <g transform="scale(0.6667)">
       <rect class="tile" width="180" height="180" rx="40" fill="#1b2328" stroke="none"/>
-      <path class="d" pathLength="1" d="M52 56 H128" stroke="#e8f0f2" stroke-width="20" style="animation-delay:0.4s"/>
-      <path class="d" pathLength="1" d="M52 124 H128" stroke="#e8f0f2" stroke-width="20" style="animation-delay:0.55s"/>
-      <path class="d" pathLength="1" d="M128 56 L52 124" stroke="#1b2328" stroke-width="38" style="animation-delay:0.9s"/>
-      <path class="d" pathLength="1" d="M128 56 L52 124" stroke="#2ee6c5" stroke-width="20" style="animation-delay:0.9s"/>
+      <path class="d" pathLength="1" d="M52 56 H128" stroke="#e8f0f2" stroke-width="20" style="--t:0.2s"/>
+      <path class="d" pathLength="1" d="M52 124 H128" stroke="#e8f0f2" stroke-width="20" style="--t:0.3s"/>
+      <path class="d s" pathLength="1" d="M128 56 L52 124" stroke="#1b2328" stroke-width="38" style="--t:0.6s"/>
+      <path class="d s" pathLength="1" d="M128 56 L52 124" stroke="#2ee6c5" stroke-width="20" style="--t:0.6s"/>
+      <path class="k" pathLength="1" d="M128 56 L52 124" stroke-width="8" style="--t:0.6s;--w:3.5s"/>
     </g>
     <g transform="translate(152 6)" stroke-width="12" stroke="#e8f0f2">
-      <path class="d" pathLength="1" d="M6 34 H42" style="animation-delay:1.3s"/>
-      <path class="d" pathLength="1" d="M6 78 H42" style="animation-delay:1.4s"/>
-      <path class="d" pathLength="1" d="M42 34 L6 78" stroke="#2ee6c5" style="animation-delay:1.6s"/>
-      <circle class="d" pathLength="1" cx="92" cy="56" r="22" style="animation-delay:1.8s"/>
-      <path class="d" pathLength="1" d="M114 34 V78" style="animation-delay:2.2s"/>
-      <path class="d" pathLength="1" d="M142 34 V78" style="animation-delay:2.4s"/>
-      <path class="d" pathLength="1" d="M142 64 C142 46 154 34 172 34" style="animation-delay:2.55s"/>
-      <path class="d" pathLength="1" d="M198 6 V78" style="animation-delay:2.7s"/>
-      <path class="d" pathLength="1" d="M236 34 L202 56 L238 78" style="animation-delay:2.9s"/>
+      <path class="d" pathLength="1" d="M6 34 H42" style="--t:0.95s"/>
+      <path class="d" pathLength="1" d="M6 78 H42" style="--t:1.02s"/>
+      <path class="d s" pathLength="1" d="M42 34 L6 78" stroke="#2ee6c5" style="--t:1.12s"/>
+      <path class="k" pathLength="1" d="M42 34 L6 78" stroke-width="5" style="--t:1.12s;--w:3.8s"/>
+      <circle class="d" pathLength="1" cx="92" cy="56" r="22" style="--t:1.25s"/>
+      <path class="d" pathLength="1" d="M114 34 V78" style="--t:1.5s"/>
+      <path class="d" pathLength="1" d="M142 34 V78" style="--t:1.6s"/>
+      <path class="d" pathLength="1" d="M142 64 C142 46 154 34 172 34" style="--t:1.7s"/>
+      <path class="d" pathLength="1" d="M198 6 V78" style="--t:1.8s"/>
+      <path class="d" pathLength="1" d="M236 34 L202 56 L238 78" style="--t:1.9s"/>
     </g>
   </g>
 </svg>
