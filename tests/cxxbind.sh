@@ -329,6 +329,16 @@ grep -q "operator+" oporder/a.zk && fail "op order: unsuffixed operator+ with tw
 grep -q "op_add_" oporder/a.zk || fail "op order: the second overload was dropped"
 grep -q "operator overloads are not supported" oporder/a.err && fail "op order: an overload was dropped"
 
+mkdir -p sysw/sdlish
+printf '#include "sdlish_conf.h"\nextern "C" {\ntypedef struct Win Win;\ntypedef enum Flag { FLAG_A = 1, FLAG_B = 2 } Flag;\nWin* make_win(Flag f);\n}\n' > sysw/sdlish/sdlish.h
+printf '#define SDLISH_MAX 15\n' > sysw/sdlish/sdlish_conf.h
+printf '#include <sdlish/sdlish.h>\n#include <string>\n' > wrapsys.hpp
+timeout 60 "$ZARK" cbind wrapsys.hpp -isystem sysw > wrapsys.zk 2> wrapsys.err || fail "system wrapper: cbind exit $?: $(cat wrapsys.err)"
+for want in "struct Win" "extern Win\* make_win(Flag f);" "type Flag = i32;" "const auto FLAG_B = 2;" "const auto SDLISH_MAX = 15;"; do
+    grep -q "$want" wrapsys.zk || fail "system wrapper: missing '$want': $(cat wrapsys.zk)"
+done
+grep -q "basic_string" wrapsys.zk && fail "system wrapper: bound the C++ standard library"
+
 # The ImGui example needs its pinned dependency; skip this part without it.
 if [ -f "$R/examples/imgui/deps/imgui/imgui.h" ]; then
     (cd "$R/examples/imgui" && "$ZARK" cbind imgui_all.hpp -I deps/imgui > /dev/null 2> "$T/imgui.err") || fail "imgui: cbind exit $?"

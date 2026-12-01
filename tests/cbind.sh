@@ -122,11 +122,21 @@ out=$("$ZARK" cbind chars.h -fsigned-char 2>&1) || fail "signed char: exit $?: $
 out=$("$ZARK" cbind chars.h -funsigned-char 2>&1) || fail "unsigned char: exit $?: $out"
 [ "$out" = "$(printf 'const auto HI = 255;\nconst auto HC = 255;')" ] || fail "unsigned char: got: $out"
 
-mkdir -p sysd
-printf '#undef KEEP\n#define SYSM 1\n' > sysd/s.h
+mkdir -p sysd sysd2
+printf '#include <t.h>\n#define SYSM 1\n' > sysd/s.h
+printf '#undef KEEP\n#define SYST 3\n' > sysd2/t.h
 printf '#define KEEP 1\n#include <s.h>\n#define USE_SYSM (SYSM + 1)\n' > undef.h
-out=$("$ZARK" cbind undef.h -isystem sysd 2>&1) || fail "system undef: exit $?: $out"
-[ "$out" = "$(printf 'skipped KEEP: undefined in system header\nconst auto USE_SYSM = 2;')" ] || fail "system undef: got: $out"
+out=$("$ZARK" cbind undef.h -isystem sysd -isystem sysd2 2>&1) || fail "system undef: exit $?: $out"
+[ "$out" = "$(printf 'skipped KEEP: undefined in system header\nconst auto SYSM = 1;\nconst auto USE_SYSM = 2;')" ] || fail "system undef: got: $out"
+
+mkdir -p libd
+printf '#include "libconf.h"\n#include <stdio.h>\nint lib_f(void);\n' > libd/lib.h
+printf '#define LIB_MAX 15\n' > libd/libconf.h
+out=$("$ZARK" cbind lib.h -isystem libd 2>&1) || fail "system header with a config header: exit $?: $out"
+[ "$out" = "$(printf 'const auto LIB_MAX = 15;\nextern i32 lib_f();')" ] || fail "system header with a config header: got: $out"
+printf '#include <lib.h>\n#include <string.h>\n' > wrap.h
+out=$("$ZARK" cbind wrap.h -isystem libd 2>&1) || fail "wrapper of system headers: exit $?: $out"
+[ "$out" = "$(printf 'const auto LIB_MAX = 15;\nextern i32 lib_f();')" ] || fail "wrapper of system headers: got: $out"
 printf '#define A "abc\n#define B "ok"\n' > unterm.h
 out=$("$ZARK" cbind unterm.h 2>&1) || fail "unterminated string: exit $?: $out"
 [ "$out" = "$(printf 'skipped A: not a constant\nconst auto B = "ok";')" ] || fail "unterminated string: got: $out"

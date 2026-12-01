@@ -594,6 +594,9 @@ struct CxWalk {
     str cur;
     str stub;
     List<str> sys;
+    Map<str> inc;
+    Map<bool> relmemo;
+    Map<bool> relset;
     List<CDecl*> decls;
     Map<CType*> typedefs;
     Map<str> names;
@@ -665,12 +668,22 @@ struct CxWalk {
         for (auto i : 0..jlen(k)) { this.scan(jat(k, i)); }
     }
 
+    bool in_sys(str f) {
+        for (auto d : sys.slice()) {
+            if (f.len > d.len && str_starts_with(f, d) && f[d.len] == '/') { return true; }
+        }
+        return false;
+    }
+
+    /// a file of the binding: not a system header, or the header itself, or a system header
+    /// that the user's own wrapper includes, or one next to a relevant header that includes it
     bool rel(str f) {
         if (f.len == 0 || f == stub) { return false; }
-        for (auto d : sys.slice()) {
-            if (f.len > d.len && str_starts_with(f, d) && f[d.len] == '/') { return false; }
-        }
-        return true;
+        if (!this.in_sys(f)) { return true; }
+        if (relmemo.has(f)) { return relmemo.get_or(f, false); }
+        const auto r = inc.get_or(path::absolute(a, f) catch f, "") == stub || relset.has(f) || relset.has(path::absolute(a, f) catch f);
+        relmemo.put(f, r) catch {};
+        return r;
     }
 
     !CDecl* decl(CDK k, str name) {
@@ -1067,7 +1080,7 @@ struct CxWalk {
             const auto z = str_replace(a, s, "::", "_")?;
             return this.enum_decl(x, s, name, p, cx_zname(a, z, name)?, z);
         }
-        if (kind == "CXXRecordDecl" && out) {
+        if (kind == "CXXRecordDecl" && out && (jget(x, "completeDefinition") != null || jget(x, "previousDecl") != null)) {
             const auto p = byid.get_or(jstr(jget(x, "previousDecl"), ""), "");
             const auto r = recs.get_or(p, null);
             if (r == null) {
@@ -2379,6 +2392,12 @@ struct CxWalk {
         auto t = this.anon_of(x);
         if (t == null) { t = this.type_of(jget(x, "type"), scope)?; }
         if (t.k == CK::Bad) { return this.skip(qn, t.name); }
+        if (t.k == CK::Named && t.name == zn) {
+            const auto sid = jstr(jget(x, "id"), "");
+            if (!names.has(qn)) { names.put(qn, zn)?; }
+            byid.put(sid, qn)?;
+            return tid.put(qn, sid);
+        }
         if (!this.claim(zn, qn)?) { return; }
         const auto d = this.decl(CDK::Typedef, zn)?;
         d.ty = t;
@@ -4165,7 +4184,7 @@ bool cx_is_operator(str n) {
     return n;
 }
 
-!void cx_macros(Allocator a, CxWalk* w, str header, str from_dir, str[] flags) {
+!CLex cx_pre(Allocator a, str header, str from_dir, str[] flags) {
     const auto dir = ".zark-cache/cbind";
     fs::make_dirs(dir)?;
     auto sb = List<u8>::init(a);
@@ -4175,7 +4194,7 @@ bool cx_is_operator(str n) {
     sprint(&body, "#include \"{header}\"\n")?;
     write_file(stub, body.slice())?;
     auto argv = List<str>::init(a);
-    argv.append(["clang++", "-E", "-dD", "-iquote", from_dir])?;
+    argv.append(["clang++", "-E", "-dD", "-dI", "-iquote", from_dir])?;
     argv.append(flags)?;
     argv.append(["-x", "c++", stub])?;
     const auto r = os::exec(a, argv.slice()) catch |e| {
@@ -4190,11 +4209,15 @@ bool cx_is_operator(str n) {
     }
     auto lx = CLexer{ .a = a, .src = r.out, .stub = stub, .name = header, .packs = List<i64>::init(a), .seen = Map<bool>::init(a), .out = CLex{ .toks = List<CTok>::init(a), .defs = List<CDef>::init(a), .deps = List<str>::init(a), .from = List<str>::init(a) } };
     lx.run()?;
+    return lx.out;
+}
+
+!void cx_macros(Allocator a, CxWalk* w, CLex* lx) {
     auto et = List<CTok>::init(a);
     et.push(CTok{ .k = CTK::Eof, .text = "" })?;
-    auto p = CParser{ .a = a, .toks = et.slice(), .defs = share_list(&lx.out.defs), .typedefs = Map<CType*>::init(a), .tags = Map<bool>::init(a), .vol_tds = Map<bool>::init(a), .enum_tys = Map<CType*>::init(a), .enums = Map<CVal>::init(a), .macs = Map<CMac*>::init(a), .decls = List<CDecl*>::init(a) };
-    for (auto d : lx.out.defs.slice()) { if (d.name == "__CHAR_UNSIGNED__" && !d.undef) { p.uchar = true; } }
-    p.flush(lx.out.toks.len)?;
+    auto p = CParser{ .a = a, .toks = et.slice(), .defs = share_list(&lx.defs), .typedefs = Map<CType*>::init(a), .tags = Map<bool>::init(a), .vol_tds = Map<bool>::init(a), .enum_tys = Map<CType*>::init(a), .enums = Map<CVal>::init(a), .macs = Map<CMac*>::init(a), .decls = List<CDecl*>::init(a) };
+    for (auto d : lx.defs.slice()) { if (d.name == "__CHAR_UNSIGNED__" && !d.undef) { p.uchar = true; } }
+    p.flush(lx.toks.len)?;
     p.macros()?;
     for (auto d : p.decls.slice()) {
         if (d.k != CDK::Macro || !d.rel) { continue; }
@@ -4259,7 +4282,8 @@ bool cx_is_operator(str n) {
     };
     auto sflags = List<str>::init(a);
     for (auto f : cflags.slice()) { if (!str_starts_with(f, "-I")) { sflags.push(f)?; } }
-    auto w = CxWalk{ .a = a, .stub = stub, .sys = cb_sys_dirs(a, sflags.slice(), true)?, .decls = List<CDecl*>::init(a), .typedefs = Map<CType*>::init(a), .names = Map<str>::init(a), .anon = Map<CType*>::init(a), .vals = Map<CVal>::init(a), .enums = Map<CVal>::init(a), .tparms = Map<List<str>>::init(a), .fvals = Map<f64>::init(a), .bases = Map<List<str>>::init(a), .declared = Map<bool>::init(a), .tid = Map<str>::init(a), .byid = Map<str>::init(a), .zq = Map<str>::init(a), .zd = Map<CDecl*>::init(a), .bad = Map<bool>::init(a), .recs = Map<CxRec*>::init(a), .zrec = Map<CxRec*>::init(a), .anonr = Map<CxRec*>::init(a), .rlist = List<CxRec*>::init(a), .lays = Map<CxLay*>::init(a), .specs = Map<CxRec*>::init(a), .pend = Map<List<Json*>>::init(a), .tzn = Map<str>::init(a), .tmpl = List<str>::init(a), .inl = List<str>::init(a), .bykey = Map<CxRec*>::init(a), .tused = Map<bool>::init(a), .src = Map<str>::init(a), .inls = Map<List<str>>::init(a), .fbyid = Map<CDecl*>::init(a), .anon_ns = 0, .anon_depth = 0 };
+    auto pre = cx_pre(a, header, from_dir, cflags.slice())?;
+    auto w = CxWalk{ .a = a, .stub = stub, .sys = cb_sys_dirs(a, sflags.slice(), true)?, .inc = inc.clone()?, .relmemo = Map<bool>::init(a), .relset = share_map(&pre.relset), .decls = List<CDecl*>::init(a), .typedefs = Map<CType*>::init(a), .names = Map<str>::init(a), .anon = Map<CType*>::init(a), .vals = Map<CVal>::init(a), .enums = Map<CVal>::init(a), .tparms = Map<List<str>>::init(a), .fvals = Map<f64>::init(a), .bases = Map<List<str>>::init(a), .declared = Map<bool>::init(a), .tid = Map<str>::init(a), .byid = Map<str>::init(a), .zq = Map<str>::init(a), .zd = Map<CDecl*>::init(a), .bad = Map<bool>::init(a), .recs = Map<CxRec*>::init(a), .zrec = Map<CxRec*>::init(a), .anonr = Map<CxRec*>::init(a), .rlist = List<CxRec*>::init(a), .lays = Map<CxLay*>::init(a), .specs = Map<CxRec*>::init(a), .pend = Map<List<Json*>>::init(a), .tzn = Map<str>::init(a), .tmpl = List<str>::init(a), .inl = List<str>::init(a), .bykey = Map<CxRec*>::init(a), .tused = Map<bool>::init(a), .src = Map<str>::init(a), .inls = Map<List<str>>::init(a), .fbyid = Map<CDecl*>::init(a), .anon_ns = 0, .anon_depth = 0 };
     cx_exc = true;
     for (auto f : flags) {
         if (f == "-fshort-enums") { w.short_enums = true; }
@@ -4268,7 +4292,7 @@ bool cx_is_operator(str n) {
         if (f == "-fexceptions" || f == "-fcxx-exceptions") { cx_exc = true; }
     }
     w.walk(root, "", "", false, false, true)?;
-    cx_macros(a, &w, header, from_dir, cflags.slice())?;
+    cx_macros(a, &w, &pre)?;
     for (auto q : w.tmpl.slice()) {
         auto used = false;
         const auto pp = w.pend.get_ptr(q);

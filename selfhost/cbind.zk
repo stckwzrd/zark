@@ -17,6 +17,21 @@ struct CLex {
     List<str> deps;
     List<str> from;
     str header;
+    Map<bool> relset;
+}
+
+/// a header of the C or C++ standard library or of POSIX: never bound just because a
+/// library header next to it, or the user's own wrapper, includes it
+bool cb_libc_header(str file) {
+    const auto base = path::base(file);
+    if (str_find_byte(base, '.') < 0) { return true; }
+    for (auto d : ["/sys/", "/bits/", "/gnu/", "/asm/", "/asm-generic/", "/linux/", "/netinet/", "/arpa/", "/net/"]) {
+        if (str_contains(file, d)) { return true; }
+    }
+    for (auto h : ["assert.h", "complex.h", "ctype.h", "errno.h", "fenv.h", "float.h", "inttypes.h", "iso646.h", "limits.h", "locale.h", "math.h", "setjmp.h", "signal.h", "stdalign.h", "stdarg.h", "stdatomic.h", "stdbit.h", "stdbool.h", "stdckdint.h", "stddef.h", "stdint.h", "stdio.h", "stdlib.h", "stdnoreturn.h", "string.h", "tgmath.h", "threads.h", "time.h", "uchar.h", "wchar.h", "wctype.h", "unistd.h", "fcntl.h", "pthread.h", "sched.h", "semaphore.h", "dirent.h", "dlfcn.h", "poll.h", "strings.h", "termios.h", "features.h", "alloca.h", "endian.h", "malloc.h", "memory.h", "stdc-predef.h", "byteswap.h", "netdb.h", "pwd.h", "grp.h", "syslog.h", "utime.h", "spawn.h", "glob.h", "fnmatch.h", "libgen.h", "langinfo.h", "iconv.h", "search.h", "wordexp.h", "regex.h", "ucontext.h", "utmp.h", "getopt.h", "err.h", "link.h", "elf.h", "values.h", "xlocale.h", "ifaddrs.h", "mntent.h", "paths.h", "resolv.h", "shadow.h", "sgtty.h", "stdio_ext.h", "sysexits.h", "termio.h", "ulimit.h", "unwind.h", "mm_malloc.h", "immintrin.h", "xmmintrin.h", "emmintrin.h", "arm_neon.h", "intrin.h", "x86intrin.h", "cpuid.h", "TargetConditionals.h", "Availability.h", "AvailabilityMacros.h"]) {
+        if (base == h) { return true; }
+    }
+    return false;
 }
 
 bool cb_ident_char(u8 c) { return is_alnum(c) || c == '_' || c == '$'; }
@@ -56,6 +71,7 @@ struct CLexer {
     i64 pack;
     List<i64> packs;
     Map<bool> seen;
+    bool quoted;
     CLex out;
 
     !void marker(str line) {
@@ -73,8 +89,12 @@ struct CLexer {
         j = min(j, line.len);
         const auto file = cb_unquote(a, line[start..j])?;
         auto sys = false;
+        auto enter = false;
         auto it = str_fields(line[min(j + 1, line.len)..]);
-        while (it.next()) { if (it.part == "3") { sys = true; } }
+        while (it.next()) {
+            if (it.part == "3") { sys = true; }
+            if (it.part == "1") { enter = true; }
+        }
         const auto prev = this.file;
         this.file = file;
         const auto was_stub = in_stub;
@@ -92,8 +112,14 @@ struct CLexer {
             out.deps.push(file)?;
             out.from.push(prev)?;
         }
+        if (out.relset.a.alloc_fn == null) { out.relset = Map<bool>::init(a); }
+        if (enter && sys && file != out.header && !cb_libc_header(file)) {
+            const auto wrapper = prev == out.header && !hsys;
+            if (wrapper || (rel && quoted)) { out.relset.put(file, true)?; }
+        }
+        if (enter) { quoted = false; }
         const auto top = hsys && str_find(name, "/") < 0;
-        rel = file == out.header || !sys || (!top && path::dir(file) == path::dir(out.header));
+        rel = file == out.header || !sys || out.relset.has(file) || (!top && path::dir(file) == path::dir(out.header));
     }
 
     !void define(str rest, bool undef) {
@@ -131,6 +157,10 @@ struct CLexer {
         const auto s = str_trim_start(line);
         if (s.len > 0 && is_digit(s[0])) {
             this.marker(s)?;
+        } else if (str_starts_with(s, "include") || str_starts_with(s, "import ")) {
+            const auto q = str_find_byte(s, '"');
+            const auto lt = str_find_byte(s, '<');
+            quoted = q >= 0 && (lt < 0 || q < lt);
         } else if (str_starts_with(s, "define ")) {
             this.define(str_trim_start(s[7..]), false)?;
         } else if (str_starts_with(s, "undef ")) {
@@ -1786,10 +1816,12 @@ struct CEmit {
 
     CType* expand(CType* t) {
         auto x = t;
+        auto steps = 0;
         while (x.k == CK::Named && x.tag == 0 && cb_known(x.name).len == 0 && !typed.has(x.name)) {
             const auto n = typedefs.get_or(x.name, null);
-            if (n == null) { return x; }
+            if (n == null || steps > 64) { return x; }
             x = n;
+            steps += 1;
         }
         return x;
     }
@@ -3072,7 +3104,7 @@ str struct_line_name(str l) {
     sprint(&body, "#include \"{header}\"\n")?;
     write_file(stub, body.slice())?;
     auto argv = List<str>::init(a);
-    argv.append(["clang", "-E", "-dD", "-iquote", from_dir])?;
+    argv.append(["clang", "-E", "-dD", "-dI", "-iquote", from_dir])?;
     argv.append(flags)?;
     if (cross_parse_x86()) { argv.push("-D__x86_64__")?; }
     argv.append(["-x", "c", stub])?;
