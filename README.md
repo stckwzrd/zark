@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/zark-logo-dark-bg.svg">
+    <img src="assets/zark-logo-light-bg.svg" alt="Zark" width="320">
+  </picture>
+</p>
+
 # Zark
 
 > **Pre-release 0.6.0-pre.3.** Fixes found by writing real programs against SQLite, zlib, libcurl, raylib and Dear ImGui with SDL (see [zark-samples](https://github.com/zark-lang/zark-samples)): your own names hide prelude names, C headers bind their config headers and your wrapper headers, and the C++ binder handles SDL2. See [CHANGELOG.md](CHANGELOG.md). The checks and the standard library may still change before 0.6.0.

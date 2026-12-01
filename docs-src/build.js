@@ -153,6 +153,7 @@ async function main() {
   fs.mkdirSync(path.join(OUT, "assets"), { recursive: true })
   fs.copyFileSync(path.join(__dirname, "style.css"), path.join(OUT, "assets", "style.css"))
   fs.copyFileSync(path.join(__dirname, "site.js"), path.join(OUT, "assets", "site.js"))
+  fs.copyFileSync(path.join(__dirname, "zark-mark.svg"), path.join(OUT, "assets", "zark-mark.svg"))
   fs.writeFileSync(path.join(OUT, ".nojekyll"), "")
   fs.mkdirSync(TMP, { recursive: true })
   pending = new Map()
@@ -275,9 +276,10 @@ async function buildSite(hl, L) {
 <title>${esc(p.title)} · ${SITE}</title>
 <meta name="description" content="${esc(p.meta.description || U.desc)}">
 <link rel="stylesheet" href="${L.up}assets/style.css">
+<link rel="icon" type="image/svg+xml" href="${L.up}assets/zark-mark.svg">
 </head>
 <body class="${p.name === "index" ? "home" : ""}">
-<header class="top"><button class="menu" aria-label="${U.menu}">☰</button><a class="logo" href="index.html">${SITE}</a><div class="search"><input id="q" type="search" placeholder="${U.search}" autocomplete="off"><div id="results"></div></div><a class="lang" href="${L.other === "ru" ? "ru/" : "../"}${p.name}.html">${L.switchTo}</a><button id="theme" aria-label="${U.theme}">◐</button></header>
+<header class="top"><button class="menu" aria-label="${U.menu}">☰</button><a class="logo" href="index.html"><img src="${L.up}assets/zark-mark.svg" alt="" width="28" height="28">${SITE}</a><div class="search"><input id="q" type="search" placeholder="${U.search}" autocomplete="off"><div id="results"></div></div><a class="lang" href="${L.other === "ru" ? "ru/" : "../"}${p.name}.html">${L.switchTo}</a><button id="theme" aria-label="${U.theme}">◐</button></header>
 <div class="layout">
 ${nav(p.name)}
 <main><article>
