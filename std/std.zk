@@ -97,7 +97,7 @@ struct Allocator {
         if (n < 0 || (n as u64) > 0x4000000000000000 / max(sizeof(T), 1 as u64)) { return error.OutOfMemory; }
         if (alloc_fn != __c_alloc || old.len == 0) {
             const auto fresh = this.alloc<T>(n)?;
-            if (old.len > 0) { memcpy(fresh.ptr, old.ptr, (old.len as u64) * sizeof(T)); }
+            if (old.len > 0) { memcpy(fresh.ptr, old.ptr, (min(old.len, n) as u64) * sizeof(T)); }
             this.free(old);
             return fresh;
         }
@@ -649,6 +649,7 @@ extern u64 fread(void* buf, u64 size, u64 n, void* f);
 extern u64 fwrite(void* buf, u64 size, u64 n, void* f);
 extern i32 fseek(void* f, i64 off, i32 whence);
 extern i64 ftell(void* f);
+extern i32 ferror(void* f);
 extern i32 remove(u8* path);
 extern i32 mkdir(u8* path, u32 mode);
 
@@ -659,15 +660,35 @@ extern i32 mkdir(u8* path, u32 mode);
     if (f == null) { return error.FileNotFound; }
     defer _ = fclose(f);
     _ = fseek(f, 0, 2);
-    const auto n = ftell(f);
+    auto size = ftell(f);
     _ = fseek(f, 0, 0);
-    if (n < 0) { return error.ReadFailed; }
-    const auto buf = a.alloc<u8>(n)?;
-    if (n > 0 && fread(buf.ptr, 1, n as u64, f) != n as u64) {
+    if (size <= 0) { size = 4096; } else { size += 1; }
+    auto buf = a.alloc<u8>(size)?;
+    i64 n = 0;
+    while (true) {
+        if (n == buf.len) {
+            buf = a.grow(buf, buf.len * 2) catch |e| {
+                a.free(buf);
+                return e;
+            };
+        }
+        const auto got = fread(buf[n..].ptr, 1, (buf.len - n) as u64, f);
+        if (got == 0) { break; }
+        n += got as i64;
+    }
+    if (ferror(f) != 0) {
         a.free(buf);
         return error.ReadFailed;
     }
-    return buf;
+    if (n == 0) {
+        a.free(buf);
+        return "";
+    }
+    if (n == buf.len) { return buf; }
+    return a.grow(buf, n) catch |e| {
+        a.free(buf);
+        return e;
+    };
 }
 
 !void write_file(str path, str data) {
@@ -1651,6 +1672,7 @@ struct Split {
         rest = rest[i + sep.len..];
         return true;
     }
+    str value() { return part; }
 }
 
 Split str_split(str s, str sep) { return Split{ .rest = s, .sep = sep }; }
@@ -1676,6 +1698,7 @@ struct Lines {
         if (line.len > 0 && line[line.len - 1] == '\r') { line = line[0..line.len - 1]; }
         return true;
     }
+    str value() { return line; }
 }
 
 Lines str_lines(str s) { return Lines{ .rest = s }; }
@@ -1834,6 +1857,7 @@ struct Runes {
         i += r.size;
         return true;
     }
+    u32 value() { return code; }
 }
 
 Runes utf8_runes(str s) { return Runes{ .s = s }; }
