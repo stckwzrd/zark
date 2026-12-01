@@ -109,7 +109,7 @@ bool Gen::names_type(Expr* e) {
             const auto vt = this.vec_type(name)?;
             if (vt != null) { return this.gen_vec_ctor(vt, e); }
         }
-        if (!consts.has(name)) { this.err(e.line); eprintln("unknown function '{name}'{this.hint(name, this.visible_names())}"); return error.CompileFailed; }
+        if (!consts.has(name)) { this.err(e.line); eprintln("unknown function '{str_replace(a, name, ".", "::")?}'{this.hint(name, this.visible_names())}"); return error.CompileFailed; }
     }
     if (callee.k == EK::Index && (callee.l.k == EK::Ident || callee.l.k == EK::Field)) {
         if (callee.op != Tag::lt) { this.err(e.line); eprintln("type arguments are written with '<...>', as in 'max<i64>(a, b)'"); return error.CompileFailed; }
@@ -201,6 +201,7 @@ bool Gen::names_type(Expr* e) {
         }
     }
     this.err(line);
+    if (this.field_hint(recv.ty, f.name)) { return error.CompileFailed; }
     eprintln("'{this.type_name(recv.ty)?}' has no method '{f.name}'{this.hint(f.name, this.method_names(rname))}");
     return error.CompileFailed;
 }
@@ -1250,4 +1251,18 @@ bool Gen::sig_needs_c(Type*[] params, Type* ret) {
         sprint(&b, "{cword_ty(cls)} {part.v}")?;
     }
     return b.slice();
+}
+
+/// `xs.len()` on a struct whose `len` is a field
+bool Gen::field_hint(Type* t, str name) {
+    auto st = t;
+    if (st.k == TK::Ptr) { st = st.elem; }
+    if (st.k != TK::Strct || st.si == null) { return false; }
+    for (auto f : st.si.fields) {
+        if (f.name == name) {
+            eprintln("'{this.type_name(st) catch "?"}' has no method '{name}'; '{name}' is a field, write '.{name}' without parentheses");
+            return true;
+        }
+    }
+    return false;
 }

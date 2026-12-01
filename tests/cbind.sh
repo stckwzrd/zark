@@ -129,6 +129,11 @@ printf '#define KEEP 1\n#include <s.h>\n#define USE_SYSM (SYSM + 1)\n' > undef.h
 out=$("$ZARK" cbind undef.h -isystem sysd -isystem sysd2 2>&1) || fail "system undef: exit $?: $out"
 [ "$out" = "$(printf 'skipped KEEP: undefined in system header\nconst auto SYSM = 1;\nconst auto USE_SYSM = 2;')" ] || fail "system undef: got: $out"
 
+printf 'typedef struct Col { unsigned char r, g, b, a; } Col;\ntypedef struct Vec { float x; int y; } Vec;\n#define LIT(t) (t)\n#define RED LIT(Col){ 255, 0, 0, 255 }\n#define HALF (Vec){ 0.5f, -1 + 3 }\n' > lit.h
+printf 'import "lit.h" as l;\nvoid show(l::Col c) { println("{c.r} {c.g} {c.a}"); }\nvoid main() { show(l::RED); const auto h = l::HALF; println("{h.x} {h.y}"); }\n' > use_lit.zk
+out=$("$ZARK" run use_lit.zk 2>&1) || fail "compound literal macro: $out"
+[ "$out" = "$(printf '255 0 255\n0.5 2')" ] || fail "compound literal macro: got: $out"
+
 mkdir -p libd
 printf '#include "libconf.h"\n#include <stdio.h>\nint lib_f(void);\n' > libd/lib.h
 printf '#define LIB_MAX 15\n' > libd/libconf.h

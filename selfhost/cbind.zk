@@ -603,6 +603,13 @@ bool cb_fits(CVal x, i64 width, bool signed) {
     return b.slice();
 }
 
+/// a C floating literal as Zark writes it (`0.5f` is `0.5`), or "" when it is not one
+str cb_float_text(str s) {
+    if (cb_zfloat(s)) { return s; }
+    if (s.len > 1 && (s[s.len - 1] == 'f' || s[s.len - 1] == 'F') && cb_zfloat(s[0..s.len - 1])) { return s[0..s.len - 1]; }
+    return "";
+}
+
 bool cb_zfloat(str s) {
     auto i = 0;
     while (i < s.len && is_digit(s[i])) { i += 1; }
@@ -1536,6 +1543,7 @@ struct CParser {
             d.reason = "";
             return;
         }
+        if (this.literal_value(d, ts.slice())?) { return; }
         auto i = 0;
         auto j = ts.len;
         while (j - i >= 2 && ts.get(i).text == "(" && ts.get(j - 1).text == ")") {
@@ -1547,8 +1555,8 @@ struct CParser {
             sign = "-";
             i += 1;
         }
-        const auto f = ts.get(i).text;
-        if (j - i == 1 && ts.get(i).k == CTK::Num && cb_zfloat(f)) {
+        const auto f = cb_float_text(ts.get(i).text);
+        if (j - i == 1 && ts.get(i).k == CTK::Num && f.len > 0) {
             auto b = List<u8>::init(a);
             sprint(&b, "{sign}{f}")?;
             d.body = b.slice();
@@ -1570,6 +1578,61 @@ struct CParser {
         d.body = cb_num(a, v)?;
         if (cb_big(v)) { d.ty = this.int_ty(64, false)?; }
         d.reason = "";
+    }
+
+    /// `(T){ 1, 2, 3 }` with a struct T of numbers, like raylib's `RAYWHITE`, becomes `T{ .a = 1, ... }`
+    !bool literal_value(CDecl* d, CTok[] all) {
+        auto ts = all;
+        if (ts.len > 0 && ts[0].k == CTK::Ident) {
+            const auto m = macs.get_or(ts[0].text, null);
+            if (m == null || !m.func_like) { return false; }
+            ts = ts[1..];
+        }
+        if (ts.len < 6 || ts[0].text != "(" || ts[1].k != CTK::Ident || ts[2].text != ")" || ts[3].text != "{{" || ts[ts.len - 1].text != "}") { return false; }
+        const auto t = typedefs.get_or(ts[1].text, null);
+        if (t == null || t.k != CK::Named || t.tag != 1) { return false; }
+        CDecl* rec = t.rec;
+        for (auto x : decls.slice()) { if (rec == null && x.k == CDK::Struct && x.complete && !x.is_union && x.name == t.name) { rec = x; } }
+        if (rec == null || rec.is_union) { return false; }
+        const auto fields = rec.fields.slice();
+        auto b = List<u8>::init(a);
+        sprint(&b, "{ts[1].text}{{ ")?;
+        auto k = 0;
+        auto at = 4;
+        while (at < ts.len - 1) {
+            auto end = at;
+            while (end < ts.len - 1 && ts[end].text != ",") { end += 1; }
+            if (k >= fields.len || end == at) { return false; }
+            const auto f = fields[k];
+            if (f.bits || (f.ty.k != CK::Int && f.ty.k != CK::Float) || keyword(f.name) != Tag::ident || f.name == "type" || cb_is_prim(f.name)) { return false; }
+            if (k > 0) { sprint(&b, ", ")?; }
+            sprint(&b, ".{f.name} = ")?;
+            auto part = List<CTok>::init(a);
+            part.append(ts[at..end])?;
+            if (part.len == 1 && part.get(0).k == CTK::Num && cb_float_text(part.get(0).text).len > 0) {
+                sprint(&b, "{cb_float_text(part.get(0).text)}")?;
+            } else {
+                part.push(CTok{ .k = CTK::Eof, .text = "" })?;
+                const auto toks = toks;
+                const auto pos = pos;
+                defer this.toks = toks;
+                defer this.pos = pos;
+                this.toks = part.slice();
+                this.pos = 0;
+                const auto v = this.eval_const() catch |e| {
+                    if (e != error.ParseFailed && e != error.OutOfRange) { return e; }
+                    return false;
+                };
+                if (!this.at_eof()) { return false; }
+                sprint(&b, "{cb_num(a, v)?}")?;
+            }
+            k += 1;
+            at = end + 1;
+        }
+        sprint(&b, " }")?;
+        d.body = b.slice();
+        d.reason = "";
+        return true;
     }
 
     !void macros() {
