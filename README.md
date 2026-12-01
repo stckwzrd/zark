@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/zark-logo-dark-bg.svg">
-    <img src="assets/zark-logo-light-bg.svg" alt="Zark" width="320">
-  </picture>
+  <img src="assets/zark-banner.svg" alt="Zark" width="100%">
 </p>
 
 # Zark
