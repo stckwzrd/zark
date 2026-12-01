@@ -4245,11 +4245,20 @@ bool cx_is_operator(str n) {
     argv.append(["clang++", "-fsyntax-only", "-Xclang", "-skip-function-bodies", "-Xclang", "-ast-dump=json", "-H", "-MD", "-MF", dep, "-iquote", from_dir])?;
     argv.append(cflags.slice())?;
     argv.append(["-x", "c++", stub])?;
-    const auto r = os::exec(a, argv.slice()) catch |e| {
+    auto r = os::exec(a, argv.slice()) catch |e| {
         drop(stub);
         eprintln("error: cannot run clang++: {e}");
         return error.CompileFailed;
     };
+    if (r.code != 0 && str_contains(r.err, "-skip-function-bodies")) {
+        _ = argv.remove_at(2)?;
+        _ = argv.remove_at(2)?;
+        r = os::exec(a, argv.slice()) catch |e| {
+            drop(stub);
+            eprintln("error: cannot run clang++: {e}");
+            return error.CompileFailed;
+        };
+    }
     drop(stub);
     const auto dtext = cb_text(a, dep)?;
     drop(dep);

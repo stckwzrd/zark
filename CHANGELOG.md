@@ -36,6 +36,8 @@ Fixes found by writing small real programs against SQLite, zlib, libcurl, raylib
 - Every error shows its source line, module names print with `::`, and calling a field, storing
   a local's address and using a module name like a variable say what to do.
 - `zark new` names the program after the project.
+- C++ headers did not bind with clang 18 (Ubuntu 24.04): the binder now drops
+  `-skip-function-bodies` when clang does not know it.
 
 ## [0.6.0-pre.2] - 2026-11-30
 

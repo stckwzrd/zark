@@ -339,6 +339,14 @@ for want in "struct Win" "extern Win\* make_win(Flag f);" "type Flag = i32;" "co
 done
 grep -q "basic_string" wrapsys.zk && fail "system wrapper: bound the C++ standard library"
 
+mkdir -p oldclang
+real_cxx=$(command -v clang++)
+printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = -skip-function-bodies ] && { echo "error: unknown argument: '"'"'-skip-function-bodies'"'"'" >&2; exit 1; }; done\nexec %s "$@"\n' "$real_cxx" > oldclang/clang++
+chmod +x oldclang/clang++
+printf 'struct Pt { int x; };\nint px(const Pt* p);\n' > oldc.hpp
+PATH="$T/oldclang:$PATH" "$ZARK" cbind oldc.hpp > oldc.zk 2> oldc.err || fail "clang without -skip-function-bodies: $(cat oldc.err)"
+grep -q "struct Pt" oldc.zk || fail "clang without -skip-function-bodies: $(cat oldc.zk)"
+
 # The ImGui example needs its pinned dependency; skip this part without it.
 if [ -f "$R/examples/imgui/deps/imgui/imgui.h" ]; then
     (cd "$R/examples/imgui" && "$ZARK" cbind imgui_all.hpp -I deps/imgui > /dev/null 2> "$T/imgui.err") || fail "imgui: cbind exit $?"
