@@ -451,9 +451,9 @@ A function inside a `struct` is a method of the type. They are described on the 
 
 ## Standard library names
 
-The functions of the standard library live in the same namespace as yours. You cannot declare your own `min`, `max`, `abs`, `sort`, `run`, `env` and so on: you will get a duplicate error.
+The functions of the standard library live in the same namespace as yours, and your declaration wins: your own `max` hides the prelude's in your files, while the prelude and the std modules keep using theirs.
 
-```zark error
+```zark run
 i64 max(i64 a, i64 b) { return a; }
 
 void main() {
@@ -461,7 +461,7 @@ void main() {
 }
 ```
 
-Choose other names. The full list is in the [reference](stdlib.md).
+Only the names the compiler relies on (`Fmt`, `Writer`, `Option`, `Poll`, `Context` and names starting with `__`) cannot be reused. The full list of prelude names is in the [reference](stdlib.md).
 
 ## What next
 

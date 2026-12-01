@@ -157,6 +157,7 @@ bool can_coerce(Type* from, Type* to) {
             const auto n = e.name;
             if (this.has_var(n)) {
                 const auto v = this.lookup_var(n)?;
+                if (v.cexpr != null && expected != null && expected.k == TK::Int) { return this.coerce(this.gen_expr(v.cexpr, expected)?, expected, e.line); }
                 this.move_use(n, e.line)?;
                 this.mark_escaped(n, v.ty)?;
                 return this.load(v.ty, v.ptr);
@@ -1504,4 +1505,29 @@ Type* scalar_hint(Type* t) {
     if (src.k == TK::Slice && to.k == TK::Slice) { return Value{ .ty = to, .v = v.v } };
     this.err(line); eprintln("cannot cast '{this.type_name(src)?}' to '{this.type_name(to)?}'");
     return error.CompileFailed;
+}
+
+/// an integer expression made only of literals and untyped constants: a `const auto` local
+/// initialized with one stays untyped, like a top-level constant
+bool Gen::untyped_int(Expr* e) {
+    match (e.k) {
+        EK::IntLit => return true;
+        EK::Ident => {
+            if (this.has_var(e.name)) {
+                const auto v = this.lookup_var(e.name) catch { return false; };
+                return v.cexpr != null;
+            }
+            if (!consts.has(e.name)) { return false; }
+            const auto c = consts.get(e.name) catch { return false; };
+            return c.ty == null && !c.mutable && c.value != null && this.untyped_int(c.value);
+        }
+        EK::Unary => return (e.op == Tag::minus || e.op == Tag::tilde) && this.untyped_int(e.l);
+        EK::Binary => {
+            match (e.op) {
+                Tag::plus, Tag::minus, Tag::star, Tag::slash, Tag::percent, Tag::amp, Tag::pipe, Tag::caret, Tag::shl, Tag::shr => return this.untyped_int(e.l) && this.untyped_int(e.r);
+                _ => return false;
+            }
+        }
+        _ => return false;
+    }
 }

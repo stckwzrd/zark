@@ -337,7 +337,7 @@ void main() {
 
 The libc functions that are often needed are already declared in the prelude (`printf`, `malloc`, `calloc`, `free`, `exit`, `memcpy`, `memset`, `strlen`, `sqrt`, `sin`, `cos`, `pow`, `floor`, `fopen`, `fork` and so on). You can simply call them, and declaring them again is not required.
 
-> **Gotcha:** if you declare an `extern` with a name that is already taken by a **Zark function** from the prelude (`abs`, `min`, `max`, `sort`), you get the error "duplicate function". Choose another approach, or import the C version into a wrapper with a different name.
+> An `extern` with the name of a Zark function from the prelude (`abs`, `min`, `max`, `sort`) hides the prelude's function in your files, like any declaration of yours.
 
 ## Strings at the boundary
 

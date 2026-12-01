@@ -7,7 +7,7 @@ description: Все функции и типы прелюдии Zark: вывод
 
 Стандартная библиотека — один файл `std/std.zk`, написанный на самом Zark. Он подключается к каждой программе **автоматически** (прелюдия). Ничего импортировать не нужно.
 
-Имена из прелюдии занимают общее пространство имён с вашими: свою функцию с именем `min`, `max`, `abs`, `sort`, `swap`, `run`, `env`, `cstr`, `arg` и т. п. объявить нельзя, будет ошибка «duplicate function».
+Имена из прелюдии живут в общем пространстве имён с вашими, и ваше объявление побеждает: своя функция `run` или `min`, своя `struct Proc` закрывают прелюдийные в ваших файлах, а сама прелюдия и модули std продолжают пользоваться своими. Нельзя переиспользовать только имена, на которые опирается компилятор (`Fmt`, `Writer`, `Option`, `Poll`, `Context` и имена, начинающиеся с `__`).
 
 Имена с префиксом `__` (`__find`, `__qsort`) внутренние. Не вызывайте их.
 
@@ -307,9 +307,9 @@ enum Color { Red, Green }
 
 | Функция | Что делает |
 |---|---|
-| `str_split(s, sep)` | итератор: `auto it = str_split(s, ","); while (it.next()) { it.part }` |
+| `str_split(s, sep)` | итератор: `for (auto part : str_split(s, ",")) { ... }` |
 | `str_fields(s)` | то же по пробельным промежуткам |
-| `str_lines(s)` | строки без `\n` / `\r\n`: `while (it.next()) { it.line }` |
+| `str_lines(s)` | строки без `\n` / `\r\n`: `for (auto line : str_lines(s)) { ... }` |
 | `!List<str> str_split_all(a, s, sep)` | все части сразу |
 | `!str str_join(a, str[] parts, sep)`, `str_concat(a, parts)` | склейка |
 | `!str str_replace(a, s, from, to)` | замена всех вхождений |
@@ -319,15 +319,14 @@ enum Color { Red, Green }
 | `str_eq_ignore_case`, `str_cmp`, `str_less` | сравнение (`str_less` подходит для `sort_by`) |
 | `is_space`, `is_lower`, `to_lower(c)`, `to_upper(c)` | символы |
 
-UTF-8: `utf8_len(s)` считает кодовые точки, `utf8_valid(s)`, `utf8_decode(s, i)` даёт `Rune{ code, size }`, `utf8_encode(buf, cp)`, а `utf8_runes(s)` перебирает (`it.code`, `it.at`).
+UTF-8: `utf8_len(s)` считает кодовые точки, `utf8_valid(s)`, `utf8_decode(s, i)` даёт `Rune{ code, size }`, `utf8_encode(buf, cp)`, а `for (auto c : utf8_runes(s))` перебирает кодовые точки (у итератора есть и `it.at`, смещение в байтах).
 
 ```zark run
 !void main() {
     const auto a = c_allocator();
-    auto it = str_split("name=Zark;year=2026", ";");
-    while (it.next()) {
-        const auto eq = str_find_byte(it.part, '=');
-        println("{it.part[0..eq]} -> {it.part[eq + 1..]}");
+    for (auto part : str_split("name=Zark;year=2026", ";")) {
+        const auto eq = str_find_byte(part, '=');
+        println("{part[0..eq]} -> {part[eq + 1..]}");
     }
     println("{str_replace(a, "a-b-c", "-", " + ")?} {utf8_len("привет")}");
 }

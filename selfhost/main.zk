@@ -263,7 +263,18 @@ void restore_stack() {
     cfg_arch = c_arch;
     cfg_macos = c_apple;
     if (arg_count() == 2 && arg(1) == "lsp") { return lsp_main(); }
-    if (arg_count() >= 2 && arg(1) == "cbind") { return cbind_main(a); }
+    if (arg_count() >= 2 && arg(1) == "cbind") {
+        auto pre = List<str>::init(a);
+        const auto pdir = find_project(a, ".")?;
+        if (pdir.len > 0) {
+            auto st = load_state(a, pdir, false) catch { return 1; };
+            const auto proj = load_project(a, pdir, true, 0, &st) catch { return 1; };
+            for (auto f : project_c_args(a, proj)?.slice()) {
+                if (is_compile_flag(f) || str_starts_with(f, "--by-value=")) { pre.push(f)?; }
+            }
+        }
+        return cbind_main(a, pre.slice());
+    }
     if (arg_count() >= 2 && arg(1) == "new") {
         if (arg_count() != 3) {
             eprintln("usage: zark new NAME");
@@ -512,6 +523,10 @@ void restore_stack() {
     c_by_value = sp.by_value;
     if (cross_target()) { c_flags.push(target_flag())?; }
     loader.load_file(src_file, "") catch {
+        g.flush_diag();
+        return 1;
+    };
+    loader.finish() catch {
         g.flush_diag();
         return 1;
     };

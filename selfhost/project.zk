@@ -516,6 +516,12 @@ str canon_git(Allocator a, str base, str url) {
                 sprint(&b, "-D{d}")?;
                 p.cflags.push(b.slice())?;
             }
+            const auto dstd = toml_str(spec, "std", "", manifest)?;
+            if (dstd.len > 0) {
+                auto b = List<u8>::init(a);
+                sprint(&b, "-std={dstd}")?;
+                p.cflags.push(b.slice())?;
+            }
             toml_strs(spec, "cflags", &p.cflags, manifest)?;
             toml_strs(spec, "pkg-config", &p.pkgs, manifest)?;
         }
@@ -972,7 +978,9 @@ bool has_main(Manifest* p) {
     auto t = List<u8>::init(a);
     sprint(&t, "[package]\nname = \"{path::base(name)}\"\nversion = \"0.1.0\"\nmain = \"src/main.zk\"\n\n[build]\n# sources = [\"c/helper.c\"]\n# libs = [\"m\"]\n# flags = [\"-O\"]\n\n[dependencies]\n# utils = {{ path = \"../utils\" }\n")?;
     write_file(path::join(a, [name, "zark.toml"])?, t.slice())?;
-    write_file(path::join(a, [name, "src/main.zk"])?, "import \"std/args\" as args;\n\n!void main() {{\n    auto p = args::Parser::init(c_allocator(), \"app\", \"A new Zark program.\");\n    defer p.deinit();\n    p.option(\"name\", 'n', \"who to greet\", \"world\")?;\n    p.parse() catch |e| {{\n        if (e == error.Help) {{ return; }\n        return e;\n    };\n    println(\"Hello, {{p.get(\"name\")}!\");\n}\n\ntest \"greeting\" {{\n    assert(1 + 1 == 2);\n}\n")?;
+    auto m = List<u8>::init(a);
+    sprint(&m, "import \"std/args\" as args;\n\n!void main() {{\n    auto p = args::Parser::init(c_allocator(), \"{path::base(name)}\", \"A new Zark program.\");\n    defer p.deinit();\n    p.option(\"name\", 'n', \"who to greet\", \"world\")?;\n    p.parse() catch |e| {{\n        if (e == error.Help) {{ return; }\n        return e;\n    };\n    println(\"Hello, {{p.get(\"name\")}!\");\n}\n\ntest \"greeting\" {{\n    assert(1 + 1 == 2);\n}\n")?;
+    write_file(path::join(a, [name, "src/main.zk"])?, m.slice())?;
     write_file(path::join(a, [name, ".gitignore"])?, ".zark-cache/\n.zark/\nbuild/\n")?;
     println("created {name}: cd {name} && zark run");
     return 0;

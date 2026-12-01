@@ -279,6 +279,6 @@ test "arithmetic" {
 - `catch` and `orelse` take everything to the right: use parentheses.
 - `{` in a string is an interpolation, a literal brace is `{{`.
 - A closure must not outlive the variables it captures; a function without a `return` on every path does not compile.
-- The prelude names (`min`, `max`, `abs`, `sort`, `run`, `env`) are taken.
+- Your own `min`, `run`, `env` or `struct Proc` hide the prelude's in your files; the prelude and std modules keep theirs.
 
 The full list: [pitfalls and FAQ](gotchas.md).

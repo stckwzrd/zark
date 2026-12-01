@@ -253,3 +253,11 @@ struct Resolver {
     }
     r.walk(decls)?;
 }
+
+/// renames the prelude's declarations named in `names` to `__std.NAME`, and the references to
+/// them in `decls` (the prelude itself, or a module that still means the prelude's)
+!void shadow_prelude(Allocator a, Decl[] decls, Map<bool>* names) {
+    auto r = Resolver{ .a = a, .prefix = "__std", .names = Map<bool>::init(a), .locals = List<str>::init(a), .fields = List<str>::init(a) };
+    for (auto e : names.entries) { if (e.used) { r.names.put(e.key, true)?; } }
+    r.walk(decls)?;
+}

@@ -3125,36 +3125,48 @@ str struct_line_name(str l) {
     return CBind{ .zk = attach_members(a, e.out.slice())?, .inline_c = ic.slice(), .deps = lx.out.deps, .from = lx.out.from, .warnings = e.warnings };
 }
 
-!i32 cbind_main(Allocator a) {
+!i32 cbind_main(Allocator a, str[] project) {
     auto header = "";
     auto out_path = "";
     auto c_path = "";
     auto flags = List<str>::init(a);
     c_by_value = List<str>::init(a);
-    auto i = 2;
-    while (i < arg_count()) {
-        const auto x = arg(i);
-        if (x == "-o" && i + 1 < arg_count()) {
+    auto args = List<str>::init(a);
+    args.append(project)?;
+    for (auto k : 2..arg_count()) { args.push(arg(k))?; }
+    const auto usage = "usage: zark cbind <header.h> [compile flags] [-o out.zk] [--inline-c out.c] [--arch x86_64|aarch64] [--os linux|macos]\ninside a project the include directories, defines, std and by_value of zark.toml are added";
+    auto i = 0;
+    while (i < args.len) {
+        const auto x = args.get(i);
+        const auto has_next = i + 1 < args.len;
+        if (x == "--help" || x == "-h") {
+            println("{usage}");
+            return 0;
+        } else if (x == "-o" && has_next) {
             i += 1;
-            out_path = arg(i);
-        } else if (x == "--inline-c" && i + 1 < arg_count()) {
+            out_path = args.get(i);
+        } else if (x == "--inline-c" && has_next) {
             i += 1;
-            c_path = arg(i);
-        } else if ((x == "--arch" || x == "--os") && i + 1 < arg_count()) {
+            c_path = args.get(i);
+        } else if ((x == "--arch" || x == "--os") && has_next) {
             i += 1;
-            if (!set_target(x, arg(i))) { return 1; }
+            if (!set_target(x, args.get(i))) { return 1; }
         } else if (str_starts_with(x, "--by-value=")) {
             auto it = str_split(x[11..], ",");
             while (it.next()) { if (it.part.len > 0) { c_by_value.push(it.part)?; } }
-        } else if (pairs_next(x) && i + 1 < arg_count()) {
+        } else if (pairs_next(x) && has_next) {
             flags.push(x)?;
             i += 1;
-            flags.push(arg(i))?;
-        } else if (joins_next(x) && i + 1 < arg_count()) {
+            flags.push(args.get(i))?;
+        } else if (joins_next(x) && has_next) {
             i += 1;
-            flags.push(str_concat(a, [x, arg(i)])?)?;
+            flags.push(str_concat(a, [x, args.get(i)])?)?;
         } else if (is_compile_flag(x)) {
             flags.push(x)?;
+        } else if (x.len > 0 && x[0] == '-') {
+            eprintln("error: unknown option '{x}'");
+            eprintln("{usage}");
+            return 1;
         } else if (header.len == 0) {
             header = x;
         } else {
@@ -3164,7 +3176,7 @@ str struct_line_name(str l) {
         i += 1;
     }
     if (header.len == 0) {
-        eprintln("usage: zark cbind <header.h> [compile flags] [-o out.zk] [--inline-c out.c] [--arch x86_64|aarch64] [--os linux|macos]");
+        eprintln("{usage}");
         return 1;
     }
     if (cross_target()) { flags.push(target_flag())?; }

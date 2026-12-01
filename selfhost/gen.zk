@@ -39,7 +39,7 @@ struct EnumInfo { EnumDecl* decl; str names_global; }
 struct CodeMark { i64 n; i64 tail; }
 struct Value { Type* ty; str v; }
 struct Addr { Type* ty; str v; bool imm; }
-struct Var { str ptr; Type* ty; bool mutable; }
+struct Var { str ptr; Type* ty; bool mutable; Expr* cexpr; }
 struct Defer { Stmt* stmt; bool is_err; }
 struct ColdIn { str pred; List<str> vals; }
 struct Cold { str helper; str label; i64 nlead; List<ColdIn> ins; }
@@ -289,7 +289,7 @@ struct Gen {
     }
 
     // ------------------------------------------------------------------ registration
-    !void add_decls(List<Decl> decls, str file) {
+    !void add_decls(Decl[] decls, str file) {
         this.file = file;
         for (auto d : decls) {
             match (d.k) {

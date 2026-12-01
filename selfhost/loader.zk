@@ -105,6 +105,8 @@ Map<str> dep_libs = Map<str>{};
 
 extern u8* realpath(u8* path, u8* resolved);
 
+struct Loaded { Decl[] decls; str path; str prefix; }
+
 struct Loader {
     Allocator a;
     Gen* g;
@@ -112,6 +114,7 @@ struct Loader {
     Map<str> prefixes;
     Map<str> overrides;
     Map<str> ctypes;
+    List<Loaded> files;
 
     !void load_source(str src, str path, str prefix) {
         auto toks = tokenize(a, src, path)?;
@@ -146,7 +149,43 @@ struct Loader {
             alias_module(a, decls.slice(), renames.get(k), renames.get(k + 1))?;
             k += 2;
         }
-        g.add_decls(decls, path)?;
+        if (files.a.alloc_fn == null) { files = List<Loaded>::init(a); }
+        files.push(Loaded{ .decls = decls.slice(), .path = path, .prefix = prefix })?;
+    }
+
+    /// hands every loaded file to the generator; a name the program declares in its own
+    /// namespace hides the prelude's, which the prelude and the modules keep as `__std.NAME`
+    !void finish() {
+        auto prelude = Map<bool>::init(a);
+        for (auto f : files) {
+            if (f.path != "<std>") { continue; }
+            for (auto d : f.decls) {
+                if (d.k == DK::Func && d.f.is_extern) { continue; }
+                const auto name = decl_name(d);
+                if (name.len > 0) { prelude.put(name, true)?; }
+            }
+        }
+        auto shadow = Map<bool>::init(a);
+        for (auto f : files) {
+            if (f.path == "<std>" || f.prefix.len > 0 || is_std_path(f.path)) { continue; }
+            for (auto d : f.decls) {
+                const auto name = decl_name(d);
+                if (name.len == 0 || !prelude.has(name)) { continue; }
+                if (compiler_name(name)) {
+                    g.file = f.path;
+                    g.err(decl_line(d));
+                    eprintln("'{name}' is a prelude name the compiler relies on; pick another name");
+                    return error.CompileFailed;
+                }
+                shadow.put(name, true)?;
+            }
+        }
+        if (shadow.len > 0) {
+            for (auto f : files) {
+                if (f.path == "<std>" || f.prefix.len > 0 || is_std_path(f.path)) { shadow_prelude(a, f.decls, &shadow)?; }
+            }
+        }
+        for (auto f : files) { g.add_decls(f.decls, f.path)?; }
     }
 
     !void claim_c_types(Decl[] decls, str header) {
@@ -228,4 +267,36 @@ struct Loader {
     auto b = List<u8>::init(a);
     sprint(&b, "{dir}/{rel}")?;
     return b.slice();
+}
+
+str decl_name(Decl d) {
+    match (d.k) {
+        DK::Func => {
+            if (d.f.receiver.len > 0 || d.f.is_test || d.f.is_export) { return ""; }
+            return d.f.name;
+        }
+        DK::Struct => return d.s.name;
+        DK::Enum => return d.en.name;
+        DK::Const => return d.c.name;
+        DK::Alias => return d.path;
+        _ => return "";
+    }
+}
+
+i64 decl_line(Decl d) {
+    match (d.k) {
+        DK::Func => return d.f.line;
+        DK::Struct => return d.s.line;
+        DK::Enum => return d.en.line;
+        DK::Const => return d.c.line;
+        _ => return d.line;
+    }
+}
+
+bool compiler_name(str name) {
+    if (str_starts_with(name, "__")) { return true; }
+    for (auto x : ["Fmt", "Writer", "FmtPiece", "Option", "Poll", "Context", "Self"]) {
+        if (x == name) { return true; }
+    }
+    return false;
 }

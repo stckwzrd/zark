@@ -9,6 +9,7 @@ cd "$T"
 (cd hello && [ "$("$ZARK" run -- --name Zark)" = "Hello, Zark!" ]) || fail "run in a new project"
 (cd hello && "$ZARK" build >/dev/null && [ "$(./build/hello)" = "Hello, world!" ]) || fail "build in a new project"
 (cd hello && "$ZARK" test | grep -q "1 passed, 0 failed") || fail "test in a new project"
+(cd hello && "$ZARK" run -- --help 2>&1 | grep -q "usage: hello ") || fail "a new project names itself in --help"
 
 mkdir -p utils/src app/src/sub app/c app/tests
 printf '[package]\nname = "utils"\nlib = "src/lib.zk"\n' > utils/zark.toml
@@ -55,6 +56,11 @@ want="42 42 42 42 helper 4"
 [ "$("$ZARK" run "$T/app/src/main.zk")" = "$want" ] || fail "run an explicit file of a project"
 (cd app && "$ZARK" build -O >/dev/null && [ "$(./build/app)" = "$want" ]) || fail "build -O with dependencies"
 (cd app && "$ZARK" test | grep -q "ok   answer") || fail "test in a project"
+mkdir -p hdr/inc hdr/src
+printf '[package]\nname = "hdr"\n[build]\ninclude = ["inc"]\ndefines = ["GADGET_N=7"]\n' > hdr/zark.toml
+printf 'enum { GADGET = GADGET_N };\nint gadget(void);\n' > hdr/inc/gadget.h
+(cd hdr/src && "$ZARK" cbind gadget.h 2>/dev/null | grep -q "const auto GADGET = 7;") || fail "cbind in a project uses zark.toml"
+"$ZARK" cbind --help | grep -q "usage: zark cbind" || fail "cbind --help"
 printf '[package]\nname = "x\n' > app/zark.toml
 (cd app && "$ZARK" run 2>&1 | grep -q "zark.toml:2: error: unterminated string") || fail "manifest error message"
 echo "ok   projects (zark new, zark.toml, path and git dependencies, C sources)"

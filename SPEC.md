@@ -78,6 +78,7 @@ Only reachable functions are compiled. The body of a generic is checked at its d
 - A file is loaded once; it may be imported under several names, which all refer to it. A name belongs to one file, and a file imported with a name somewhere cannot also be imported plainly.
 - A plain `import "file.zk"` still puts everything in the global namespace.
 - The alias is reserved in the importing file: `net::x` always means the module member.
+- A function, struct, union, enum, constant or type alias that the program declares in the global namespace (the root file and files imported plainly) hides a prelude declaration of the same name. The prelude and the modules keep using the prelude's own. The names the compiler relies on (`Fmt`, `Writer`, `FmtPiece`, `Option`, `Poll`, `Context`, `Self` and every name starting with `__`) cannot be hidden.
 
 ### Tests
 
@@ -86,6 +87,8 @@ Only reachable functions are compiled. The body of a generic is checked at its d
 ## 4. Statements
 
 `T x = e;`, `auto x = e;`, `const T x = e;`, `T x;` (the zero value of `T`: `0`, `false`, `null`, or an all-zero struct, array or slice); `x = e;` and `x op= e;`; `x++;` and `x--;`; `_ = e;` discards a value; `if (c) {} else if (d) {} else {}`; `while (c) {}`; `for (auto i : a..b) {}` (half-open); `for (auto x : seq) {}` and `for (auto [i, x] : seq) {}` over arrays, slices and anything with `slice()`; `break`, `continue` (`name: for ...` labels a loop, `break name;` and `continue name;` leave or continue that loop), `return [e]`; `defer stmt`, `errdefer stmt`; `match`.
+
+`const auto x = e;` where `e` is built only from integer literals, untyped constants (`const auto` without a type) and `+ - * / % & | ^ << >> ~` is an untyped constant like a top-level one: where an integer type is expected, the expression is evaluated in that type (`const auto flags = c::A | c::B; f(flags);` passes an `i32` to an `i32` parameter), and elsewhere it is an `i64`.
 
 `const` forbids reassigning the variable and changing it through fields or array elements. Data reached through a pointer or slice can still be changed. Variables and parameters are mutable by default; a parameter is a copy.
 

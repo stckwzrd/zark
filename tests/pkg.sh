@@ -85,13 +85,14 @@ if grep -q '^\[package.dep\]' zark.lock; then echo "FAIL: update kept a dependen
 
 mkdir -p "$tmp/clib/include" "$tmp/clib/src"
 printf 'int cadd(int a, int b);\n' > "$tmp/clib/include/clib.h"
-printf '#include "clib.h"\nint cadd(int a, int b) { return a + b; }\n' > "$tmp/clib/src/clib.c"
+printf '#include "clib.h"\n#if __STDC_VERSION__ != 199901L\n#error not c99\n#endif\nint cadd(int a, int b) { if (a == a) { return a + b; } return 0; }\n' > "$tmp/clib/src/clib.c"
 ( cd "$tmp/clib" && git init -q -b main && git add -A && commit clib )
 "$ZARK" add "$tmp/clib" --rev main --c >/dev/null 2>&1
 grep -q 'include = \["include"\]' zark.toml || { echo "FAIL: add --c did not find the include directory"; exit 1; }
-python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace("include = [\"include\"]", "include = [\"include\"], sources = [\"src/*.c\"]"))' zark.toml
+python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace("include = [\"include\"]", "include = [\"include\"], sources = [\"src/*.c\"], std = \"c99\""))' zark.toml
 printf 'import "clib.h" as clib;\n!void main() { println("{clib::cadd(40, 2)}"); }\n' > src/main.zk
-[ "$("$ZARK" run 2>/dev/null)" = 42 ] || { echo "FAIL: a C dependency did not compile and link"; exit 1; }
+[ "$("$ZARK" run 2>"$tmp/clib.err")" = 42 ] || { echo "FAIL: a C dependency did not compile and link"; cat "$tmp/clib.err"; exit 1; }
+if grep -q "warning:" "$tmp/clib.err"; then echo "FAIL: warnings of a dependency's C sources were shown"; exit 1; fi
 
 mkdir -p "$tmp/reldep/src" "$tmp/relapp/src"
 printf '[package]\nname = "reldep"\nversion = "0.1.0"\nlib = "src/lib.zk"\n' > "$tmp/reldep/zark.toml"
