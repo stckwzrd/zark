@@ -16,7 +16,7 @@ The syntax follows C++: type-first declarations (`i64 x = 1;`, `auto`, `const`),
 
 ## 1. Lexical
 
-- Comments: `// ...` and `/* ... */`.
+- Comments: `// ...` and `/* ... */`. A block comment does not nest and must be closed: an unterminated `/*` is an error.
 - A statement ends with `;`. It is not written after the `}` that closes a block, a function, a `struct`, an `enum`, a `union`, an `if`, a `while`, a `for` or a `match`. Newlines mean nothing.
 - `type` is contextual: it starts an alias declaration only as `type Name = ...;`. Everywhere else (`i64 type;`, `s.type`, `f(i64 type)`) it is an ordinary name.
 - `} else` may go on the next line.

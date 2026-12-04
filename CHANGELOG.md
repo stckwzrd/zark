@@ -7,6 +7,10 @@ and the standard library may still change before the release.
 
 ## [Unreleased]
 
+### Fixed
+- An unterminated `/*` comment is an error. It used to be accepted and silently dropped the rest
+  of the file.
+
 ## [0.6.0-pre.3] - 2026-12-01
 
 Fixes found by writing small real programs against SQLite, zlib, libcurl, raylib and Dear ImGui with SDL.

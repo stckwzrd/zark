@@ -234,10 +234,17 @@ struct Lexer {
                 continue;
             }
             if (c == '/' && this.peek(1) == '*') {
+                const auto open = i;
+                const auto open_line = line;
                 i += 2;
                 while (i + 1 < src.len && !(src[i] == '*' && src[i + 1] == '/')) {
                     if (src[i] == '\n') { line += 1; }
                     i += 1;
+                }
+                if (i + 1 >= src.len) {
+                    i = open;
+                    line = open_line;
+                    this.fail("unterminated comment")?;
                 }
                 i += 2;
                 continue;
